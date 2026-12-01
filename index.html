@@ -489,7 +489,8 @@
     <div class="panel no-print">
       <h2>Jobs <span class="h2sub" id="jbMeta"></span></h2>
       <div class="jb-btnrow" style="margin-bottom:8px;"><button class="btn-ghost" id="jbTest">Print test labels</button>
-        <button class="btn-ghost" id="jbSetNext">Set next job number…</button></div>
+        <button class="btn-ghost" id="jbSetNext">Set next job number…</button>
+        <select id="jbOlderDays" title="How far back"><option value="30">last 30 days</option><option value="90">last 90 days</option><option value="365">last year</option></select><button class="btn-ghost" id="jbOlder">Load finished jobs</button></div>
       <div class="table-scroll" style="max-height:420px;"><table>
         <thead><tr><th>Job</th><th>SKU / design</th><th>Flats and steps</th><th style="text-align:right;">Boxes</th><th style="text-align:right;">Guns</th><th>Created</th><th></th></tr></thead>
         <tbody id="jbBody"></tbody></table></div>
@@ -670,7 +671,7 @@ const QRX=(function(){
 // "Your apps" → the web app (</>) → SDK setup and configuration.
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -1953,8 +1954,8 @@ function apImage(p){
   const k=apOrionKey(p); return k ? {src:ORION_MAP[k].i, name:ORION_MAP[k].n, key:k, guessed:!p.orion} : null;
 }
 const STAGE_ORDER=['Disassembly','CNC','Blast','Paint','Laser','Assembly'];
-function jobProgress(job){
-  const boxes=APP.boxes.filter(b=>b.job===job.num), flats=APP.flats.filter(f=>f.job===job.num);
+function jobProgress(job, allBoxes, allFlats){
+  const boxes=(allBoxes||APP.boxes).filter(b=>b.job===job.num), flats=(allFlats||APP.flats).filter(f=>f.job===job.num);
   if(!boxes.length) return null;
   const st={}, now=[]; let bad=0, over=0;
   const add=(stage,rec,label)=>{ const e=st[stage]||(st[stage]={done:0,total:0,active:0}); e.total++;
@@ -1985,6 +1986,32 @@ function apGroups(){                                                  // buildin
     if(!e){ e=g[j.sku]={sku:j.sku, mod:j.mod_sku||j.sku, qty:j.total||0, rows:[], first:{design:j.design, mfr:j.mfr, model:j.model}}; }
     (e.jobs=e.jobs||[]).push({job:j, pr}); });
   return Object.values(g).sort((a,b)=>String(a.sku).localeCompare(String(b.sku)));
+}
+// ---------- keeping the live data small ----------
+let autoCloseOff=false, autoCloseT=0;
+async function autoCloseJobs(){                    // finished jobs get open:false so they stop being downloaded
+  if(autoCloseOff || Date.now()-autoCloseT<60000) return; autoCloseT=Date.now();
+  const done=[];
+  APP.jobs.forEach(j=>{ if(j.open===false || !j.groups) return; const pr=jobProgress(j); if(!pr||!pr.complete) return;
+    const boxes=APP.boxes.filter(b=>b.job===j.num), flats=APP.flats.filter(f=>f.job===j.num);
+    if(boxes.length!==j.groups.length || flats.length!==j.groups.length*(j.parts||[]).length) return;      // wait until everything has arrived
+    done.push({j,boxes,flats}); });
+  for(const {j,boxes,flats} of done){
+    try{ const batch=writeBatch(db); batch.update(doc(db,'jobs',j.num),{open:false}); boxes.forEach(b=>batch.update(doc(db,'boxes',b.id),{open:false})); flats.forEach(f=>batch.update(doc(db,'flats',f.id),{open:false})); await batch.commit(); }
+    catch(e){ if(e && e.code==='permission-denied'){ autoCloseOff=true; return; } console.error(e); }
+  }
+}
+async function migrateOpenFlags(){                 // one time: stamp every earlier job/box/flat as open or closed
+  try{
+    const mk=await getDoc(doc(db,'counters','open_flags_v1')); if(mk.exists()) return;
+    const rd=async col=>{ const a=[]; (await getDocs(collection(db,col))).forEach(d=>a.push(d.data())); return a; };
+    const jobs=await rd('jobs'), boxes=await rd('boxes'), flats=await rd('flats');
+    const ops=[];
+    jobs.forEach(j=>{ const pr=j.groups?jobProgress(j,boxes,flats):null; const open=!!(pr && !pr.complete);
+      ops.push([doc(db,'jobs',j.num),open]); boxes.filter(b=>b.job===j.num).forEach(b=>ops.push([doc(db,'boxes',b.id),open])); flats.filter(f=>f.job===j.num).forEach(f=>ops.push([doc(db,'flats',f.id),open])); });
+    for(let i=0;i<ops.length;i+=400){ const batch=writeBatch(db); ops.slice(i,i+400).forEach(([r,o])=>batch.update(r,{open:o})); await batch.commit(); }
+    await setDoc(doc(db,'counters','open_flags_v1'),{at:new Date().toISOString(), by:userEmail(), jobs:jobs.length});
+  }catch(e){ console.error('open-flag upgrade skipped', e && e.code); }
 }
 let apBlockedOpen=false;
 function renderBlockedList(){
@@ -2065,9 +2092,9 @@ async function makeRework(){
       const fresh=[]; for(const d of sel){ const ds=await tx.get(doc(db,'defects',d.id)); if(!ds.exists()||ds.data().rework!=='waiting') throw new Error('claimed'); fresh.push(ds.data()); }
       const n=(cs.exists()?cs.data().n:0)+1, num='R'+padJob(n), group={idx:1,label:'RW',qty,cases:[]};
       tx.set(cref,{n});
-      tx.set(doc(db,'jobs',num),{num, kind:'rework', sku:g0.sku, mod_sku:oj.mod_sku||g0.sku, design:g0.design||oj.design||'', mfr:oj.mfr||'', model:oj.model||'', type:oj.type||'', total:qty, parts:[partName], partRoutes:{[partName]:route}, boxStages, groups:[group], origJobs:orig, origDefects:sel.map(d=>d.id), created_by:by, created_at:at});
-      tx.set(doc(db,'boxes',num+'-1'),{id:num+'-1', job:num, idx:1, label:'RW', cases:[], qty, goodQty:qty, nFlats:1, boxStages, kind:'rework', status:'new', stages:{}, created_by:by, created_at:at});
-      tx.set(doc(db,'flats',num+'-1-1'),{id:num+'-1-1', job:num, box:1, boxLabel:'RW', n:1, of:1, part:partName, qty, route, kind:'rework', status:'new', stages:{}, created_by:by, created_at:at});
+      tx.set(doc(db,'jobs',num),{num, kind:'rework', sku:g0.sku, mod_sku:oj.mod_sku||g0.sku, design:g0.design||oj.design||'', mfr:oj.mfr||'', model:oj.model||'', type:oj.type||'', total:qty, parts:[partName], partRoutes:{[partName]:route}, boxStages, groups:[group], origJobs:orig, origDefects:sel.map(d=>d.id), open:true, created_by:by, created_at:at});
+      tx.set(doc(db,'boxes',num+'-1'),{id:num+'-1', job:num, idx:1, label:'RW', cases:[], qty, goodQty:qty, nFlats:1, boxStages, kind:'rework', status:'new', stages:{}, open:true, created_by:by, created_at:at});
+      tx.set(doc(db,'flats',num+'-1-1'),{id:num+'-1-1', job:num, box:1, boxLabel:'RW', n:1, of:1, part:partName, qty, route, kind:'rework', status:'new', stages:{}, open:true, created_by:by, created_at:at});
       fresh.forEach(d=>tx.set(doc(db,'defects',d.id),{...d, rework:'created', reworkJob:num}));
       return num;
     });
@@ -2174,12 +2201,13 @@ const jb = { source:'', info:null, boxes:[], parts:[], routes:{}, disasm:true, a
 const padJob = n => String(n).padStart(5,'0');
 function attachJobListeners(){
   const note = err=>console.error('Jobs listener failed', err);
-  const arr = (col, set)=>unsubs.push(onSnapshot(collection(db,col), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); set(a); if(appReady) scheduleRefresh(); }, note));
-  arr('jobs',  a=>{ APP.jobs=a.sort((x,y)=>String(y.num).localeCompare(String(x.num))); });
-  arr('boxes', a=>{ APP.boxes=a; });
-  arr('flats', a=>{ APP.flats=a; });
-  arr('bins',  a=>{ APP.bins=a; });                                 // phase-1 jobs only; kept so they can be deleted
-  arr('defects', a=>{ APP.defects=a; });
+  // Only OPEN jobs (and defects still waiting for rework) are loaded live. Finished jobs stay in the database
+  // but are not downloaded on every refresh; the Jobs tab can fetch older ones on demand.
+  const arrQ = (q, set)=>unsubs.push(onSnapshot(q, snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); set(a); if(appReady) scheduleRefresh(); }, note));
+  arrQ(query(collection(db,'jobs'),  where('open','==',true)), a=>{ APP.jobs=a.sort((x,y)=>String(y.num).localeCompare(String(x.num))); });
+  arrQ(query(collection(db,'boxes'), where('open','==',true)), a=>{ APP.boxes=a; });
+  arrQ(query(collection(db,'flats'), where('open','==',true)), a=>{ APP.flats=a; });
+  arrQ(query(collection(db,'defects'), where('rework','==','waiting')), a=>{ APP.defects=a; });
   try{ const since=new Date(Date.now()-86400000).toISOString();
     unsubs.push(onSnapshot(query(collection(db,'events'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
   unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; }, note));
@@ -2237,7 +2265,7 @@ function renderJobForm(){
     : 'Pick a schedule row (or any BOM card) to begin.';
   const groups=buildGroups(jb.boxes);
   // each box row is labelled from the group it belongs to (1, or 2A / 2B when combined)
-  const labels=[]; groups.forEach(g=>g.cases.forEach(c=>labels.push(c.label)));
+  const labels=[]; groups.forEach(g=>(g.cases||[]).forEach(c=>labels.push(c.label)));
   document.getElementById('jbBins').innerHTML = jb.boxes.length
     ? jb.boxes.map((b,i)=>`<div class="jb-box"><span class="lbl">Box ${escH(labels[i]||'')}</span><input type="number" min="1" value="${b.qty}" data-jbbin="${i}"> guns
         ${i>0?`<label class="jb-chk"><input type="checkbox" data-jbcomb="${i}" ${b.withPrev?'checked':''}> combine with previous (shares flats)</label>`:''}
@@ -2324,10 +2352,10 @@ async function createJob(){
       const cref=doc(db,'counters','job'), cs=await tx.get(cref);
       const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n);
       tx.set(cref,{n});
-      tx.set(doc(db,'jobs',num),{num, sku:info.sku, mod_sku:info.mod_sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, created_by:by, created_at:at});
+      tx.set(doc(db,'jobs',num),{num, sku:info.sku, mod_sku:info.mod_sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at});
       groups.forEach(g=>{
-        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, created_by:by, created_at:at});
-        parts.forEach((p,i)=>tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, created_by:by, created_at:at}));
+        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at});
+        parts.forEach((p,i)=>tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at}));
       });
       tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, updated_by:by, updated_at:at});
       return num;
@@ -2359,7 +2387,7 @@ let lastLabels={box:[],flat:[],all:[]};
 function labelsForJob(j){
   const parts=j.parts||[], out={box:[],flat:[],all:[]};
   (j.groups||[]).forEach(g=>{
-    g.cases.forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
+    (g.cases||[]).forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
     parts.forEach((p,i)=>{ const h=flatLabelHtml(j,g,i+1,parts.length,p,g.qty); out.flat.push(h); out.all.push(h); });
   });
   return out;
@@ -2386,33 +2414,41 @@ document.getElementById('jbTest').addEventListener('click', ()=>{
   showLabels({num:'00000', sku:'TEST-SKU-LABEL', design:'TEST DESIGN', parts:['Frame','Slide'], groups:[{idx:1,label:'1A/1B',qty:8,cases:[{label:'1A',qty:4},{label:'1B',qty:4}]}]});
 });
 
+APP.oldJobs=[];
+document.getElementById('jbOlder').addEventListener('click', async ()=>{
+  const days=+document.getElementById('jbOlderDays').value||30, since=new Date(Date.now()-days*86400000).toISOString();
+  try{ const a=[]; (await getDocs(query(collection(db,'jobs'), where('created_at','>=',since)))).forEach(d=>{ const j=d.data(); if(j.open===false) a.push(j); });
+    APP.oldJobs=a; renderJobsList(); toast(a.length+' finished job'+(a.length===1?'':'s')+' loaded'); }
+  catch(e){ console.error(e); toast('Could not load finished jobs'); }
+});
 function jobFlats(j){ return APP.flats.filter(f=>f.job===j.num); }
 function renderJobsList(){
   const body=document.getElementById('jbBody'); if(!body) return;
-  document.getElementById('jbMeta').textContent=`${APP.jobs.length} job${APP.jobs.length===1?'':'s'}`;
-  body.innerHTML = APP.jobs.length ? APP.jobs.map(j=>{
+  const shown=[...APP.jobs, ...(APP.oldJobs||[]).filter(o=>!APP.jobs.some(j=>j.num===o.num))].sort((x,y)=>String(y.num).localeCompare(String(x.num)));
+  document.getElementById('jbMeta').textContent=`${APP.jobs.length} open job${APP.jobs.length===1?'':'s'}`+((APP.oldJobs||[]).length?` · ${APP.oldJobs.length} finished loaded`:'');
+  body.innerHTML = shown.length ? shown.map(j=>{
     const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num);
     const untouched = legacy ? lb.every(b=>b.status==='new') : (fl.length>0 && fl.every(f=>f.status==='new'));
     const desc = legacy ? '<span class="colornote">earlier test format</span>'
       : (j.kind==='rework'?`<span class="flag mixed">REWORK of JOB ${escH((j.origJobs||[]).join(', '))}</span><br>`:'')+(j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
-    return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span></td>
+    return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span>${j.open===false?'<div class="colornote">finished</div>':''}</td>
       <td>${escH(j.sku)}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(j.design||'')}</div></td>
       <td style="font-size:.74rem;">${desc}</td>
-      <td class="num">${legacy?(j.bins||[]).length:(j.groups||[]).reduce((s,g)=>s+g.cases.length,0)}</td><td class="num">${j.total||0}</td>
+      <td class="num">${legacy?(j.bins||[]).length:(j.groups||[]).reduce((s,g)=>s+(g.cases||[]).length,0)}</td><td class="num">${j.total||0}</td>
       <td style="font-size:.72rem;color:var(--paper-dim);">${escH(String(j.created_at||'').slice(0,10))}<br>${escH(j.created_by||'')}</td>
       <td>${legacy?'':`<button class="btn-ghost" data-jblabels="${escH(j.num)}">Labels</button> `}${untouched?`<button class="btn-ghost" data-jbdel="${escH(j.num)}">Delete</button>`:''}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="colornote">No jobs yet.</td></tr>';
 }
 document.getElementById('jbBody').addEventListener('click', async e=>{
   const lab=e.target.dataset.jblabels, del=e.target.dataset.jbdel;
-  if(lab){ const j=APP.jobs.find(x=>x.num===lab); if(j) showLabels(j); }
+  if(lab){ const j=APP.jobs.find(x=>x.num===lab) || (APP.oldJobs||[]).find(x=>x.num===lab); if(j) showLabels(j); }
   else if(del){
     if(!confirm('Delete JOB-'+del+' with its boxes and flats? Nothing has been scanned yet, so no history is lost.')) return;
     const batch=writeBatch(db); batch.delete(doc(db,'jobs',del));
     APP.boxes.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'boxes',b.id)));
     APP.flats.filter(f=>f.job===del).forEach(f=>batch.delete(doc(db,'flats',f.id)));
     APP.bins.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'bins',b.id)));
-    (APP.defects||[]).filter(d=>d.reworkJob===del).forEach(d=>batch.set(doc(db,'defects',d.id),{...d, rework:'waiting', reworkJob:null}));
+    { const jd=APP.jobs.find(x=>x.num===del)||{}; (jd.origDefects||[]).forEach(id=>batch.update(doc(db,'defects',id),{rework:'waiting', reworkJob:null})); }
     try{ await batch.commit(); toast('Job deleted'); }catch(err){ console.error(err); toast('Could not delete the job'); }
   }
 });
@@ -2457,6 +2493,7 @@ function doRefresh(){
   if(t==='sched') renderSchedEditor();
   if(t==='active') renderActiveProjects();
   if(t==='jobs') renderJobsList();
+  autoCloseJobs();
   [...document.getElementById('qtyBasisSeg').children].forEach(b=>b.classList.toggle('active', b.dataset.v===APP.qtyBasis));
 }
 function stopListeners(){ unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; Object.keys(lastSynced).forEach(k=>delete lastSynced[k]); appReady=false; }
@@ -2505,6 +2542,7 @@ async function startApp(){
   initial.push(single('qty_basis', v=>{ APP.qtyBasis = v || 'remaining'; }));
   initial.push(single('inventory_raw', v=>{ if(v!==undefined) APP.invRaw = v; }));
   const results = await Promise.all(initial);
+  await migrateOpenFlags();
   attachJobListeners();
 
   // One-time move from the old "one big document per list" layout (the old documents are left untouched as a backup).
