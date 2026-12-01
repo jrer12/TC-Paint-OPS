@@ -94,6 +94,8 @@ const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not 
 const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cget=(k,ttl)=>{ try{ const o=JSON.parse(localStorage.getItem('tcc_'+k)||'null'); if(o && Date.now()-o.t<ttl) return o.v; }catch(e){} return undefined; };
+const cset=(k,v)=>{ try{ localStorage.setItem('tcc_'+k,JSON.stringify({t:Date.now(),v})); }catch(e){} };
 const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
 const params = new URLSearchParams(location.search);
 const flatId = params.get('f'), boxId = params.get('b');
@@ -153,9 +155,11 @@ onAuthStateChanged(auth, async user=>{
   $('scanBar').hidden=true; closeScan();
   if(!user){ show('login'); return; }
   const email=String(user.email||'').toLowerCase();
-  let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
-  if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
-  me={email, name:sd.data().name||email, role:sd.data().role||'operator'};
+  let sdata=cget('staff_'+email, 10*60*1000);
+  if(!sdata){ let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
+    if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
+    sdata=sd.data(); cset('staff_'+email, sdata); }
+  me={email, name:sdata.name||email, role:sdata.role||'operator'};
   $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
   show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
@@ -200,7 +204,7 @@ $('stationChips').addEventListener('click', e=>{
 
 // ---------- data ----------
 function start(){
-  try{ onSnapshot(doc(db,'settings','defect_reasons'), s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length) defects=s.data().list; }, ()=>{}); }catch(e){}
+  { const c=cget('defects',30*60*1000); if(Array.isArray(c)&&c.length) defects=c; else getDoc(doc(db,'settings','defect_reasons')).then(s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length){ defects=s.data().list; cset('defects',defects); } cset('defects',defects); }).catch(()=>{}); }
   if(!flatId && !boxId){ homeStart(); return; }
   const m=boxId ? /^(R?\d{5})-(\d+)$/.exec(boxId) : /^(R?\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
   const job=m[1], boxIdx=+m[2];
@@ -210,8 +214,10 @@ function start(){
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('job','==',job), where('box','==',boxIdx)), s=>{
     const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; if(!boxId) ctx.flat=a.find(f=>f.id===flatId)||null;
     render(); }, err));
-  getDoc(doc(db,'jobs',job)).then(d=>{ ctx.job=d.exists()?d.data():{}; render();
-    if(ctx.job.sku){ getDoc(doc(db,'bom_cards',encId(ctx.job.sku))).then(b=>{ ctx.bom=b.exists()?b.data():{}; render(); }).catch(()=>{ ctx.bom={}; }); } }).catch(()=>{ ctx.job={}; });
+  const gotJob=jd=>{ ctx.job=jd; render();
+    if(jd.sku){ const cb=cget('bom_'+jd.sku, 30*60*1000); if(cb){ ctx.bom=cb; render(); }
+      else getDoc(doc(db,'bom_cards',encId(jd.sku))).then(b=>{ ctx.bom=b.exists()?b.data():{}; cset('bom_'+jd.sku, ctx.bom); render(); }).catch(()=>{ ctx.bom={}; }); } };
+  { const cj=cget('job_'+job, 30*60*1000); if(cj) gotJob(cj); else getDoc(doc(db,'jobs',job)).then(d=>{ const jd=d.exists()?d.data():{}; if(d.exists()) cset('job_'+job, jd); gotJob(jd); }).catch(()=>{ ctx.job={}; }); }
 }
 let myWork={flats:[],boxes:[]};
 let finished=null;      // set after Finish: the screen then offers only “Scan next flat” until the next scan reloads the page
@@ -233,6 +239,9 @@ function render(){
     return;
   }
   const {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
+  if(box.stopped){ const jb0=ctx.job||{};
+    $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
+      <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jb0.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
   const myIdx = station ? L.findIndex(x=>x.stage===station) : -2;
   let banner='';
@@ -285,7 +294,7 @@ function stepHtml(it,i,s,L,flat,box,sibs){
 async function logEvent(type, stage, detail){
   const {flat}=ctx; if(!flat||!me) return;
   try{ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    await setDoc(doc(db,'events',id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); }
+    await setDoc(doc(db, type==='blocked'?'blocked_scans':'events', id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); }
   catch(e){ console.error('event not saved', e); }
 }
 const evSet = (tx, type, flat, stage, detail) => { const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -294,13 +303,13 @@ const evSet = (tx, type, flat, stage, detail) => { const id=Date.now().toString(
 async function loadFresh(tx){
   if(boxId){
     const br=doc(db,'boxes',boxId), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
-    const box=bs.data(), sibs=[];
+    const box=bs.data(), sibs=[]; if(box.stopped) throw new Error('This job was stopped. See a lead.');
     for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',box.job+'-'+box.idx+'-'+n)); if(s.exists()) sibs.push(s.data()); }
     return {fr:null, br, flat:pseudoFlat(box), box, sibs};
   }
   const fr=doc(db,'flats',flatId), fs=await tx.get(fr); if(!fs.exists()) throw new Error('Flat not found');
   const flat=fs.data(), br=doc(db,'boxes',flat.job+'-'+flat.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
-  const box=bs.data(), sibs=[];
+  const box=bs.data(), sibs=[]; if(box.stopped) throw new Error('This job was stopped. See a lead.');
   for(let n=1;n<=box.nFlats;n++){ if(n===flat.n) sibs.push(flat); else { const s=await tx.get(doc(db,'flats',flat.job+'-'+flat.box+'-'+n)); if(s.exists()) sibs.push(s.data()); } }
   return {fr, br, flat, box, sibs};
 }
