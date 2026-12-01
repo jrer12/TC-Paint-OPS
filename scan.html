@@ -40,6 +40,13 @@
   .sheet .in{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;}
   table{width:100%;border-collapse:collapse;font-size:.8rem;} td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;}
   .desc{white-space:pre-wrap;font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding-left:8px;margin:8px 0;max-height:150px;overflow:auto;}
+  body{padding-bottom:96px;}
+  #scanBar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);z-index:40;}
+  #scanBar button{max-width:612px;display:block;margin:0 auto;}
+  #scanOv{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column;}
+  #scanOv video{flex:1;width:100%;object-fit:cover;min-height:0;}
+  #scanOv .bar{padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--card);}
+  #scanOv .aim{position:absolute;left:50%;top:38%;width:62vmin;height:62vmin;transform:translate(-50%,-50%);border:3px solid var(--safety);border-radius:14px;pointer-events:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);}
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90%;}
   #toast.show{opacity:1;}
   .center{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:var(--dim);}
@@ -65,6 +72,7 @@
     <div id="view"></div>
   </div>
 </div>
+<div id="scanBar" hidden><button class="big" id="scanBtn">Scan next flat</button></div>
 <div id="toast"></div>
 <div id="sheetHost"></div>
 
@@ -139,14 +147,43 @@ const show = which => { ['loading','login','noaccess','app'].forEach(k=>{ $(k).h
 
 onAuthStateChanged(auth, async user=>{
   unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; me=null;
+  $('scanBar').hidden=true; closeScan();
   if(!user){ show('login'); return; }
   const email=String(user.email||'').toLowerCase();
   let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
   if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
   me={email, name:sd.data().name||email, role:sd.data().role||'operator'};
   $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
-  show('app'); renderStations(); start();
+  show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
+
+// ---------- in-page scanner ----------
+let scanStream=null, scanTimer=null;
+const idFromText = t => { const m=/(\d{5}-\d+-\d+)/.exec(String(t||'')); return m?m[1]:null; };
+function goFlat(id){ closeScan(); location.href = location.pathname + '?f=' + encodeURIComponent(id); }
+function closeScan(){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } const o=$('scanOv'); if(o) o.remove(); }
+async function openScan(){
+  closeScan();
+  const ov=document.createElement('div'); ov.id='scanOv';
+  ov.innerHTML=`<video id="scanVid" playsinline muted autoplay></video><div class="aim"></div>
+    <div class="bar"><div class="dim" id="scanMsg">Point the camera at the QR code on the flat label.</div>
+    <div class="row2" style="margin-top:8px"><input id="scanManual" placeholder="or type code, e.g. 00012-1-2" inputmode="text" autocapitalize="off"><button class="big alt" id="scanGo" style="margin-top:4px">Open</button></div>
+    <button class="big alt" id="scanClose">Cancel</button></div>`;
+  document.body.appendChild(ov);
+  $('scanClose').onclick=closeScan;
+  const go=()=>{ const id=idFromText($('scanManual').value); if(id) goFlat(id); else $('scanMsg').textContent='That code does not look right. It should look like 00012-1-2.'; };
+  $('scanGo').onclick=go; $('scanManual').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+  if(!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $('scanMsg').textContent='This browser cannot scan inside the page. Use your phone camera app on the label, or type the code below.'; return; }
+  try{
+    const det=new BarcodeDetector({formats:['qr_code']});
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
+    const v=$('scanVid'); if(!v){ closeScan(); return; } v.srcObject=scanStream; try{ await v.play(); }catch(e){}
+    let busy=false;
+    scanTimer=setInterval(async()=>{ if(busy||!$('scanVid')) return; busy=true;
+      try{ const r=await det.detect(v); for(const c of r){ const id=idFromText(c.rawValue); if(id){ goFlat(id); return; } } }catch(e){} busy=false; },250);
+  }catch(e){ console.error(e); const m=$('scanMsg'); if(m) m.textContent = (e && e.name==='NotAllowedError') ? 'Camera permission is off. Allow the camera for this site, or type the code below.' : 'Could not start the camera. Type the code below instead.'; }
+}
+$('scanBtn').addEventListener('click', openScan);
 
 // ---------- stations ----------
 function renderStations(){
