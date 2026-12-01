@@ -65,7 +65,7 @@
 </form></div>
 <div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
 <div id="app" hidden>
-  <div class="top"><b>TC Floor</b><span class="who"><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
+  <div class="top"><b>TC Floor</b><span class="who"><a id="plannerLink" href="index.html" hidden style="color:var(--dim);font-size:.74rem;border:1px solid var(--line);border-radius:6px;padding:4px 8px;text-decoration:none;margin-right:6px;">Planner ▸</a><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
   <div class="wrap">
     <div class="card"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
       <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div>
@@ -160,7 +160,7 @@ onAuthStateChanged(auth, async user=>{
     if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
     sdata=sd.data(); cset('staff_'+email, sdata); }
   me={email, name:sdata.name||email, role:sdata.role||'operator'};
-  $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
+  $('plannerLink').hidden=!isLead(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
   show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
 
