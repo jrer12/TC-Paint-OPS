@@ -45,6 +45,16 @@
   .ap-chips{display:flex;flex-wrap:wrap;gap:5px;} .ap-chips span{font-size:.72rem;padding:2px 8px;border-radius:10px;background:var(--steel-700);color:var(--paper-dim);}
   .ap-chips span.done{background:var(--ok);color:#fff;} .ap-chips span.act{background:var(--safety);color:#fff;font-weight:700;}
   .ap-now{font-size:.8rem;margin-top:5px;color:var(--paper);} .apflag{display:inline-block;margin:5px 5px 0 0;font-size:.72rem;padding:2px 8px;border-radius:10px;background:#4a2321;border:1px solid var(--danger);color:#f0b6b2;}
+  .rw-panel{border:2px solid var(--danger);background:#2e1c1b;border-radius:10px;padding:10px 12px;margin:0 0 12px;}
+  .rw-panel h3{margin:0 0 6px;font-size:.95rem;color:#f0b6b2;} .rw-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);}
+  .rw-row .rw-main{flex:1;min-width:220px;} .rw-row small{display:block;color:var(--paper-dim);font-size:.72rem;}
+  .ap-sum .clickable{cursor:pointer;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
+  .ap-blocked table{width:100%;border-collapse:collapse;} .ap-blocked td,.ap-blocked th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);}
+  #rwOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on{display:flex;}
+  #rwOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;}
+  #rwOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
+  #rwOv .rt button{padding:1px 8px;}
+  body.apdash .rw-btn,body.apdash .rw-panel .colornote{display:none;}
   /* dashboard (TV) mode */
   #apDashBar,#apLightbox{display:none;}
   body.apdash header.top,body.apdash .tabs,body.apdash .ap-add,body.apdash #tab-active .panel>h2,body.apdash #tab-active .footnote,body.apdash .ap-tools,body.apdash #toast{display:none !important;}
@@ -472,7 +482,7 @@
         <button class="btn-ghost" id="jbPrintBoxes">Print box labels only</button>
         <button class="btn-ghost" id="jbPrintFlats">Print flat labels only</button>
         <button class="btn-ghost" id="jbPreviewClose">Close preview</button>
-        <span class="colornote">Printer: 4 in × 1 in stock (ULINE S-7997), scale 100%, no margins. Box labels have no QR code; flat labels do.</span></div>
+        <span class="colornote">Printer: 4 in × 1 in stock (ULINE S-7997), scale 100%, no margins. Box labels and flat labels both carry a QR code: the box QR opens the box screen (Disassembly and Assembly), the flat QR opens that flat.</span></div>
       <div id="jbPreview" class="jb-preview"></div>
     </div>
 
@@ -492,7 +502,9 @@
       <h2>Production Dashboard <span class="h2sub" id="apMeta"></span></h2>
       <div class="ap-add"><button class="btn-ghost" id="apDashBtn" title="Full-screen display for a shop-floor TV">Dashboard mode</button><span class="colornote">One card per SKU: everything ticked <b>Building</b> in the Schedule Editor, plus any SKU with an unfinished job. Cards show live progress from the floor scans. Finished jobs drop off.</span></div>
       <div id="apDashBar"><span id="apDashTitle"></span><span><span class="colornote">Updates live &middot; press Esc to exit</span> <button class="btn-ghost" id="apDashExit">Exit dashboard</button></span></div>
+      <div id="apRework"></div>
       <div class="ap-sum" id="apSummary"></div>
+      <div id="apBlocked"></div>
       <div id="apList"></div>
       <div class="footnote" style="margin-top:12px;">Pictures come from Orion's Orion Exclusives page and are matched by SKU where possible. If a picture is missing or wrong, choose the right Orion item on the card, or paste an image link. Paint estimates use the same per-part allowances as the Build Plan.</div>
     </div>
@@ -1974,9 +1986,101 @@ function apGroups(){                                                  // buildin
     (e.jobs=e.jobs||[]).push({job:j, pr}); });
   return Object.values(g).sort((a,b)=>String(a.sku).localeCompare(String(b.sku)));
 }
+let apBlockedOpen=false;
+function renderBlockedList(){
+  const el=document.getElementById('apBlocked'); if(!el) return;
+  const ev=(APP.events||[]).filter(e=>e.type==='blocked').sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if(!apBlockedOpen||!ev.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="ap-blocked"><b>Blocked scans, last 24 hours</b><table><thead><tr><th>When</th><th>Who</th><th>Flat</th><th>Tried</th><th>Why it was blocked</th></tr></thead><tbody>${ev.map(e=>`<tr><td>${escH(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td>${escH(e.byName||e.by)}</td><td class="code">${escH(e.flat)}</td><td>${escH(e.stage)}</td><td>${escH(e.detail||'')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', e=>{ const t=e.target.closest('[data-apblocked]'); if(t){ apBlockedOpen=!apBlockedOpen; renderBlockedList(); } });
+
+// ---------- rework ----------
+function rwGroups(){
+  const g={};
+  (APP.defects||[]).filter(d=>d.rework==='waiting').forEach(d=>{
+    const key=d.sku+'||'+(d.part||'');
+    const e=g[key]||(g[key]={key, sku:d.sku, design:d.design, part:d.part||'(whole gun)', qty:0, items:[]});
+    e.qty+=d.qty_bad||0; e.items.push(d); });
+  return Object.values(g).sort((a,b)=>String(a.design||a.sku).localeCompare(String(b.design||b.sku)));
+}
+function renderRework(){
+  const el=document.getElementById('apRework'); if(!el) return;
+  const gs=rwGroups();
+  if(!gs.length){ el.innerHTML=''; return; }
+  const tot=gs.reduce((n,g)=>n+g.qty,0);
+  el.innerHTML=`<div class="rw-panel"><h3>Rework waiting · ${tot} gun${tot===1?'':'s'} · print a rework label</h3>${gs.map(g=>`<div class="rw-row"><div class="rw-main"><b>${escH(g.design||g.sku)}</b> · <span class="code">${escH(g.sku)}</span> · ${escH(String(g.part).toUpperCase())} · <b>${g.qty}</b> gun${g.qty===1?'':'s'}
+      <small>${g.items.map(d=>`JOB ${escH(d.job)} ${escH(d.stage)}: ${escH(d.reason)} (${d.qty_bad})`).join(' · ')}</small></div>
+      <button class="btn rw-btn" data-rwcreate="${escH(g.key)}">Create rework flat &amp; label</button></div>`).join('')}
+    <div class="colornote" style="margin-top:6px;">Only guns of the same design and the same part are combined. Manufacturer defects are not listed here because they go back to the manufacturer.</div></div>`;
+}
+const RW_STAGES=['CNC','Blast','Paint','Laser'];
+let rwState=null;
+function openRework(key){
+  const g=rwGroups().find(x=>x.key===key); if(!g) return;
+  const oj=APP.jobs.find(j=>j.num===g.items[0].job)||{};
+  const orig=(APP.skuRoutes[g.sku]&&APP.skuRoutes[g.sku].partRoutes&&APP.skuRoutes[g.sku].partRoutes[g.part])||['Blast','Paint','Laser'];
+  const failedIdx=g.items.map(d=>orig.indexOf(d.stage)).filter(i=>i>=0); const from=failedIdx.length?Math.min(...failedIdx):0;
+  const on=orig.slice(from).filter(s=>RW_STAGES.includes(s)); const order=[...on, ...RW_STAGES.filter(s=>!on.includes(s))];
+  rwState={g, oj, order, on:new Set(on), sel:new Set(g.items.map(d=>d.id)), assem:true};
+  drawRework();
+}
+function drawRework(){
+  const st=rwState, ov=document.getElementById('rwOv'); const qty=st.g.items.filter(d=>st.sel.has(d.id)).reduce((n,d)=>n+(d.qty_bad||0),0);
+  ov.innerHTML=`<div class="box"><h3>Rework flat · ${escH(st.g.design||st.g.sku)}</h3><div class="colornote">${escH(String(st.g.part).toUpperCase())} · ${escH(st.g.sku)}</div>
+    <div class="jb-subhead">Guns to include</div>${st.g.items.map(d=>`<label class="def"><input type="checkbox" data-rwdef="${escH(d.id)}" ${st.sel.has(d.id)?'checked':''}><span>JOB ${escH(d.job)} · ${escH(d.stage)} · ${escH(d.reason)} · <b>${d.qty_bad}</b></span></label>`).join('')}
+    <div class="jb-subhead">Steps for this rework flat, in order</div>
+    ${st.order.map((s,i)=>`<div class="rt"><input type="checkbox" data-rwstage="${s}" ${st.on.has(s)?'checked':''}> <span style="min-width:70px">${s}</span><button class="btn-ghost" data-rwup="${i}">▲</button><button class="btn-ghost" data-rwdown="${i}">▼</button></div>`).join('')}
+    <label class="def" style="margin-top:6px;"><input type="checkbox" id="rwAssem" ${st.assem?'checked':''}><span>Reassemble after (box-level Assembly step)</span></label>
+    <div class="msg" id="rwMsg" style="color:var(--danger);min-height:1.2em;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;"><button class="btn-ghost" id="rwCancel">Cancel</button><button class="btn" id="rwMake">Create ${qty} gun rework flat</button></div></div>`;
+  ov.classList.add('on');
+}
+document.addEventListener('click', e=>{
+  const t=e.target; if(!t || !t.dataset) return;
+  if(t.dataset.rwcreate){ openRework(t.dataset.rwcreate); return; }
+  if(!rwState) return;
+  if(t.dataset.rwup!==undefined||t.dataset.rwdown!==undefined){ const i=+(t.dataset.rwup??t.dataset.rwdown), j=t.dataset.rwup!==undefined?i-1:i+1;
+    if(j>=0&&j<rwState.order.length){ const o=rwState.order; [o[i],o[j]]=[o[j],o[i]]; drawRework(); } return; }
+  if(t.id==='rwCancel'){ document.getElementById('rwOv').classList.remove('on'); rwState=null; return; }
+  if(t.id==='rwMake') makeRework();
+});
+document.addEventListener('change', e=>{
+  const t=e.target; if(!rwState||!t||!t.dataset) return;
+  if(t.dataset.rwdef){ t.checked?rwState.sel.add(t.dataset.rwdef):rwState.sel.delete(t.dataset.rwdef); drawRework(); }
+  else if(t.dataset.rwstage){ t.checked?rwState.on.add(t.dataset.rwstage):rwState.on.delete(t.dataset.rwstage); }
+  else if(t.id==='rwAssem'){ rwState.assem=t.checked; }
+});
+async function makeRework(){
+  const st=rwState, msg=document.getElementById('rwMsg');
+  const sel=st.g.items.filter(d=>st.sel.has(d.id)), route=st.order.filter(s=>st.on.has(s)), qty=sel.reduce((n,d)=>n+(d.qty_bad||0),0);
+  if(!sel.length){ msg.textContent='Include at least one defect.'; return; }
+  if(!route.length){ msg.textContent='Tick at least one step.'; return; }
+  const btn=document.getElementById('rwMake'); btn.disabled=true; msg.textContent='Creating…';
+  const partName=st.g.part==='(whole gun)'?'Whole gun':st.g.part, by=userEmail(), at=new Date().toISOString(), oj=st.oj, g0=st.g;
+  const orig=[...new Set(sel.map(d=>d.job))], boxStages={disassembly:false, assembly:st.assem};
+  try{
+    const num=await runTransaction(db, async tx=>{
+      const cref=doc(db,'counters','rework'), cs=await tx.get(cref);
+      const fresh=[]; for(const d of sel){ const ds=await tx.get(doc(db,'defects',d.id)); if(!ds.exists()||ds.data().rework!=='waiting') throw new Error('claimed'); fresh.push(ds.data()); }
+      const n=(cs.exists()?cs.data().n:0)+1, num='R'+padJob(n), group={idx:1,label:'RW',qty,cases:[]};
+      tx.set(cref,{n});
+      tx.set(doc(db,'jobs',num),{num, kind:'rework', sku:g0.sku, mod_sku:oj.mod_sku||g0.sku, design:g0.design||oj.design||'', mfr:oj.mfr||'', model:oj.model||'', type:oj.type||'', total:qty, parts:[partName], partRoutes:{[partName]:route}, boxStages, groups:[group], origJobs:orig, origDefects:sel.map(d=>d.id), created_by:by, created_at:at});
+      tx.set(doc(db,'boxes',num+'-1'),{id:num+'-1', job:num, idx:1, label:'RW', cases:[], qty, goodQty:qty, nFlats:1, boxStages, kind:'rework', status:'new', stages:{}, created_by:by, created_at:at});
+      tx.set(doc(db,'flats',num+'-1-1'),{id:num+'-1-1', job:num, box:1, boxLabel:'RW', n:1, of:1, part:partName, qty, route, kind:'rework', status:'new', stages:{}, created_by:by, created_at:at});
+      fresh.forEach(d=>tx.set(doc(db,'defects',d.id),{...d, rework:'created', reworkJob:num}));
+      return num;
+    });
+    document.getElementById('rwOv').classList.remove('on'); rwState=null;
+    toast('Rework '+num+' created');
+    document.querySelector('.tabbtn[data-tab="jobs"]').click();
+    showLabels({num, kind:'rework', sku:g0.sku, design:g0.design||oj.design||'', parts:[partName], origJobs:orig, groups:[{idx:1,label:'RW',qty,cases:[]}]});
+  }catch(err){ console.error(err); btn.disabled=false; msg.textContent = err.message==='claimed' ? 'Someone already made a rework flat for one of these. Close this and look again.' : (err.code==='permission-denied' ? 'Only leads and admins can create rework flats.' : 'Could not create it. Check your connection and try again.'); }
+}
+
 function apProgressHtml(gr){
   if(!(gr.jobs&&gr.jobs.length)) return '<div class="colornote" style="margin:8px 0;">No job created for this yet. Make one in Jobs &amp; Labels to track it here.</div>';
-  return gr.jobs.map(({job,pr})=>`<div class="ap-job"><div class="ap-jobhead"><b>JOB ${escH(job.num)}</b><span>${job.total||''} guns</span><span class="pct">${pr.pct}%</span></div>
+  return gr.jobs.map(({job,pr})=>`<div class="ap-job"><div class="ap-jobhead"><b>${job.kind==='rework'?'REWORK '+escH(job.num)+'</b><span>of JOB '+escH((job.origJobs||[]).join(', '))+'</span><b>':'JOB '+escH(job.num)}</b><span>${job.total||''} guns</span><span class="pct">${pr.pct}%</span></div>
     <div class="ap-bar"><i style="width:${pr.pct}%"></i></div>
     <div class="ap-chips">${pr.chips.map(c=>`<span class="${c.done===c.total?'done':(c.active||c.done)?'act':''}">${escH(c.stage)} ${c.done}/${c.total}</span>`).join('')}</div>
     ${pr.now.length?`<div class="ap-now">Now: ${pr.now.map(escH).join(' &nbsp;|&nbsp; ')}</div>`:''}
@@ -1985,11 +2089,13 @@ function apProgressHtml(gr){
 const PART_LABEL = {frame:'Frame', slide:'Slide', barrel:'Barrel', mag_base_plate:'Mag base', small_parts:'Small parts'};
 function renderActiveProjects(){
   const list=document.getElementById('apList'); if(!list) return;
+  renderRework();
   const groups=apGroups(), total=groups.reduce((s,g)=>s+g.qty,0);
   document.getElementById('apMeta').textContent = `${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
   document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
-    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert':''}"><b>${rew}</b>waiting for rework</div><div class="${blk?'alert':''}"><b>${blk}</b>blocked scans (24h)</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
+    renderBlockedList();
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert':''}"><b>${rew}</b>waiting for rework</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
   if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Tick <b>Building</b> on schedule rows in the Schedule Editor, or create a job in Jobs &amp; Labels.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
@@ -2240,26 +2346,28 @@ function labelShell(lines, qrText){
   return `<div class="label${qrText?'':' nobar'}"><div class="lt" style="font-size:${fs.toFixed(1)}pt">${lines.map(l=>`<div>${escH(l)}</div>`).join('')}</div>${qrText?QRX.svg(qrText,{level:'M',quiet:3}):''}</div>`;
 }
 const baseSku = j => String(j.sku).split('-')[0];
-function boxLabelHtml(j, caseLabel, qty){            // text only: finds the case and matches serial numbers
-  return labelShell([`${baseSku(j)} JOB- ${j.num}`, `${j.design||''} BOX:${caseLabel}`, `${j.sku} Qty: ${qty}`], null);
+function boxLabelHtml(j, g, caseLabel, qty){          // finds the case and matches serials; the QR opens the box screen (Disassembly / Assembly)
+  const url=new URL('scan.html', location.href).href+'?b='+j.num+'-'+g.idx;
+  return labelShell([`${baseSku(j)} JOB- ${j.num}`, `${j.design||''} BOX:${caseLabel}`, `${j.sku} Qty: ${qty}`], url);
 }
 function flatLabelHtml(j, g, n, of, part, qty){      // carries the QR code that opens the scan page
   const url=new URL('scan.html', location.href).href+'?f='+j.num+'-'+g.idx+'-'+n;
+  if(j.kind==='rework') return labelShell([`REWORK of JOB ${(j.origJobs||[]).join(', ')}`, `${j.design||''} FLAT ${n}/${of} ${j.num}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
   return labelShell([`${baseSku(j)} JOB ${j.num}`, `${j.design||''} BOX: ${g.label} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
 }
 let lastLabels={box:[],flat:[],all:[]};
 function labelsForJob(j){
   const parts=j.parts||[], out={box:[],flat:[],all:[]};
   (j.groups||[]).forEach(g=>{
-    g.cases.forEach(c=>{ const h=boxLabelHtml(j,c.label,c.qty); out.box.push(h); out.all.push(h); });
+    g.cases.forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
     parts.forEach((p,i)=>{ const h=flatLabelHtml(j,g,i+1,parts.length,p,g.qty); out.flat.push(h); out.all.push(h); });
   });
   return out;
 }
 function showLabels(j){
   lastLabels=labelsForJob(j);
-  document.getElementById('jbPreview').innerHTML = (lastLabels.box.length?'<div class="jb-subhead">Box labels (no QR)</div>'+lastLabels.box.join(''):'') + (lastLabels.flat.length?'<div class="jb-subhead">Flat labels (QR)</div>'+lastLabels.flat.join(''):'');
-  document.getElementById('jbPreviewTitle').textContent=`JOB-${j.num} · ${lastLabels.box.length} box label${lastLabels.box.length===1?'':'s'} · ${lastLabels.flat.length} flat label${lastLabels.flat.length===1?'':'s'}`;
+  document.getElementById('jbPreview').innerHTML = (lastLabels.box.length?'<div class="jb-subhead">Box labels (QR opens the box screen)</div>'+lastLabels.box.join(''):'') + (lastLabels.flat.length?'<div class="jb-subhead">Flat labels (QR)</div>'+lastLabels.flat.join(''):'');
+  document.getElementById('jbPreviewTitle').textContent=`${j.kind==='rework'?'':'JOB-'}${j.num} · ${lastLabels.box.length} box label${lastLabels.box.length===1?'':'s'} · ${lastLabels.flat.length} flat label${lastLabels.flat.length===1?'':'s'}`;
   const p=document.getElementById('jbPreviewPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.getElementById('jbPreviewClose').addEventListener('click', ()=>{ document.getElementById('jbPreviewPanel').style.display='none'; });
@@ -2286,8 +2394,8 @@ function renderJobsList(){
     const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num);
     const untouched = legacy ? lb.every(b=>b.status==='new') : (fl.length>0 && fl.every(f=>f.status==='new'));
     const desc = legacy ? '<span class="colornote">earlier test format</span>'
-      : (j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
-    return `<tr data-job="${escH(j.num)}"><td><span class="code">JOB-${escH(j.num)}</span></td>
+      : (j.kind==='rework'?`<span class="flag mixed">REWORK of JOB ${escH((j.origJobs||[]).join(', '))}</span><br>`:'')+(j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
+    return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span></td>
       <td>${escH(j.sku)}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(j.design||'')}</div></td>
       <td style="font-size:.74rem;">${desc}</td>
       <td class="num">${legacy?(j.bins||[]).length:(j.groups||[]).reduce((s,g)=>s+g.cases.length,0)}</td><td class="num">${j.total||0}</td>
@@ -2304,6 +2412,7 @@ document.getElementById('jbBody').addEventListener('click', async e=>{
     APP.boxes.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'boxes',b.id)));
     APP.flats.filter(f=>f.job===del).forEach(f=>batch.delete(doc(db,'flats',f.id)));
     APP.bins.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'bins',b.id)));
+    (APP.defects||[]).filter(d=>d.reworkJob===del).forEach(d=>batch.set(doc(db,'defects',d.id),{...d, rework:'waiting', reworkJob:null}));
     try{ await batch.commit(); toast('Job deleted'); }catch(err){ console.error(err); toast('Could not delete the job'); }
   }
 });
@@ -2482,6 +2591,7 @@ function boot(){
 boot();
 </script>
 <div id="labelSheet"></div>
+<div id="rwOv"></div>
 <div id="apLightbox"><img alt=""><div></div></div>
 </body>
 </html>
