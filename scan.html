@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TC Floor Scan</title>
+<style>
+  :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
+         --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
+  *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+  body{padding:env(safe-area-inset-top) 0 40px;}
+  .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
+  .top b{font-size:1.05rem;} .top .who{font-size:.78rem;color:var(--dim);text-align:right;}
+  .top button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:4px 8px;font-size:.74rem;margin-left:6px;}
+  h2{font-size:1.05rem;margin:14px 0 6px;} .dim{color:var(--dim);font-size:.82rem;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
+  .code{font-family:var(--mono);color:var(--safety);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:18px;padding:8px 12px;font-size:.84rem;}
+  .chip.on{background:var(--safety);border-color:var(--safety);color:#fff;font-weight:700;}
+  .title{font-size:1.35rem;font-weight:800;line-height:1.15;} .sub{color:var(--dim);font-size:.85rem;margin-top:3px;}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;} .meta span{background:var(--card2);border-radius:6px;padding:3px 8px;font-size:.78rem;}
+  .step{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:8px;border:1px solid var(--line);margin:6px 0;background:var(--card2);}
+  .step .dot{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:800;background:var(--line);color:var(--dim);}
+  .step.done .dot{background:var(--ok);color:#fff;} .step.active{border-color:var(--safety);} .step.active .dot{background:var(--safety);color:#fff;}
+  .step.ready{border-color:var(--warn);} .step.ready .dot{background:var(--warn);color:#000;} .step.locked{opacity:.55;}
+  .step .nm{font-weight:700;} .step .lv{font-size:.68rem;color:var(--dim);margin-left:6px;font-weight:400;} .step .st{font-size:.8rem;color:var(--dim);margin-top:2px;}
+  button.big{width:100%;min-height:54px;border:none;border-radius:10px;font-size:1.05rem;font-weight:800;background:var(--safety);color:#fff;margin-top:8px;}
+  button.big.alt{background:var(--card2);border:1px solid var(--line);color:var(--paper);font-weight:600;}
+  button.big.danger{background:var(--bad);} button.big:disabled{opacity:.45;}
+  .banner{border-radius:10px;padding:12px;margin:10px 0;font-weight:700;}
+  .banner.bad{background:#4a2321;border:2px solid var(--bad);} .banner.bad .why{font-weight:400;margin-top:4px;font-size:.9rem;}
+  .banner.warn{background:#3d3217;border:1px solid var(--warn);} .banner.ok{background:#1f3322;border:1px solid var(--ok);}
+  input,select{width:100%;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:1rem;margin-top:4px;}
+  label{display:block;font-size:.8rem;color:var(--dim);margin-top:10px;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;}
+  .sheet .in{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;} td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;}
+  .desc{white-space:pre-wrap;font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding-left:8px;margin:8px 0;max-height:150px;overflow:auto;}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90%;}
+  #toast.show{opacity:1;}
+  .center{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:var(--dim);}
+  .login{max-width:360px;width:100%;text-align:left;} .login h1{margin:0 0 12px;font-size:1.3rem;}
+  .msg{color:var(--bad);font-size:.85rem;min-height:1.2em;margin-top:8px;}
+</style>
+</head>
+<body>
+<div id="loading" class="center">Loading…</div>
+<div id="login" class="center" hidden><form class="login" id="loginForm">
+  <h1>Taylor Customs · Floor</h1>
+  <label>Email<input type="email" id="lgEmail" autocomplete="username" required></label>
+  <label>Password<input type="password" id="lgPass" autocomplete="current-password" required></label>
+  <button class="big" type="submit">Sign in</button><div class="msg" id="lgMsg"></div>
+  <button class="big alt" type="button" id="lgReset" style="min-height:40px;font-size:.85rem;">Email me a password reset</button>
+</form></div>
+<div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
+<div id="app" hidden>
+  <div class="top"><b>TC Floor</b><span class="who"><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
+  <div class="wrap">
+    <div class="card"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
+      <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div>
+    <div id="view"></div>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="sheetHost"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
+  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
+};
+const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
+
+const STATIONS = ['Disassembly','CNC','Blast','Paint','Laser','Assembly'];
+const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
+  'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
+  'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Manufacturer Defect'];
+const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
+const params = new URLSearchParams(location.search);
+const flatId = params.get('f');
+let me = null, unsubs = [], station = '', defects = DEFECTS_SEED, ctx = {flat:null, box:null, sibs:[], bom:null, job:null}, blockedLogged = new Set();
+try{ station = localStorage.getItem('tc_station') || ''; }catch(e){}
+
+// ---------- helpers ----------
+const rec = (o,s) => (o && o.stages && o.stages[s]) || null;
+const isLead = () => me && (me.role==='lead' || me.role==='admin');
+const isAdmin = () => me && me.role==='admin';
+const fmtT = iso => { try{ return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
+function ladder(flat, box){
+  const L=[]; const bs=box.boxStages||{};
+  if(bs.disassembly!==false) L.push({stage:'Disassembly', level:'box'});
+  (flat.route||[]).forEach(s=>L.push({stage:s, level:'flat'}));
+  if(bs.assembly!==false) L.push({stage:'Assembly', level:'box'});
+  return L;
+}
+const recOf = (it, flat, box) => it.level==='box' ? rec(box, it.stage) : rec(flat, it.stage);
+const flatDone = f => (f.route||[]).every(s => (rec(f,s)||{}).state==='done');
+function statusOf(i, L, flat, box, sibs){
+  const r=recOf(L[i],flat,box);
+  if(r && r.state==='done') return 'done';
+  if(r && r.state==='in_progress') return 'active';
+  for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box); if(!(p && p.state==='done')) return 'locked'; }
+  if(L[i].stage==='Assembly' && !sibs.every(flatDone)) return 'locked';
+  return 'ready';
+}
+function whyLocked(i, L, flat, box, sibs){
+  for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box);
+    if(!(p && p.state==='done')) return p && p.state==='in_progress' ? `${L[k].stage} is still in progress (${p.byName||p.by}).` : `${L[k].stage} has not been logged.`; }
+  if(L[i].stage==='Assembly'){ const f=sibs.find(x=>!flatDone(x));
+    if(f){ const nx=(f.route||[]).find(s=>(rec(f,s)||{}).state!=='done'); return `Flat ${f.n}/${f.of} (${f.part}) still has ${nx} to do.`; } }
+  return 'Not ready.';
+}
+const effQty = (it, flat, box) => it.level==='box' ? (box.goodQty!=null?box.goodQty:box.qty) : (flat.goodQty!=null?flat.goodQty:flat.qty);
+
+// ---------- sign in ----------
+$('loginForm').addEventListener('submit', async e=>{
+  e.preventDefault(); $('lgMsg').textContent='';
+  try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }
+  catch(err){ $('lgMsg').textContent = /invalid|wrong|user-not-found|credential/i.test(err.code||'') ? 'Email or password is incorrect.' : 'Could not sign in. Check your connection.'; }
+});
+$('lgReset').addEventListener('click', async ()=>{
+  const em=$('lgEmail').value.trim(); if(!em){ $('lgMsg').textContent='Type your email first.'; return; }
+  try{ await sendPasswordResetEmail(auth, em); $('lgMsg').textContent='If that email has an account, a reset link is on its way.'; }catch(e){ $('lgMsg').textContent='Could not send the reset email.'; }
+});
+const doOut = ()=>signOut(auth);
+$('outBtn').addEventListener('click', doOut); $('naOut').addEventListener('click', doOut);
+const show = which => { ['loading','login','noaccess','app'].forEach(k=>{ $(k).hidden = k!==which; }); };
+
+onAuthStateChanged(auth, async user=>{
+  unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; me=null;
+  if(!user){ show('login'); return; }
+  const email=String(user.email||'').toLowerCase();
+  let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
+  if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
+  me={email, name:sd.data().name||email, role:sd.data().role||'operator'};
+  $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
+  show('app'); renderStations(); start();
+});
+
+// ---------- stations ----------
+function renderStations(){
+  $('stationChips').innerHTML = STATIONS.map(s=>`<button class="chip ${s===station?'on':''}" data-st="${esc(s)}">${esc(s)}</button>`).join('') + (station?`<button class="chip" data-st="">Clear</button>`:'');
+}
+$('stationChips').addEventListener('click', e=>{
+  const b=e.target.closest('[data-st]'); if(!b) return; station=b.dataset.st; try{ localStorage.setItem('tc_station',station); }catch(err){}
+  renderStations(); render();
+});
+
+// ---------- data ----------
+function start(){
+  try{ onSnapshot(doc(db,'settings','defect_reasons'), s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length) defects=s.data().list; }, ()=>{}); }catch(e){}
+  if(!flatId){ homeStart(); return; }
+  const m=/^(\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
+  const job=m[1], boxIdx=+m[2];
+  ctx={flat:null, box:null, sibs:[], bom:null, job:null}; $('view').innerHTML='<div class="dim">Loading flat…</div>';
+  const err=e=>{ console.error(e); $('view').innerHTML='<div class="banner bad">Could not load this flat. '+esc(e.code==='permission-denied'?'You do not have access.':'Check your connection.')+'</div>'; };
+  unsubs.push(onSnapshot(doc(db,'boxes',job+'-'+boxIdx), s=>{ ctx.box = s.exists()?s.data():null; render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('job','==',job), where('box','==',boxIdx)), s=>{
+    const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; ctx.flat=a.find(f=>f.id===flatId)||null;
+    render(); }, err));
+  getDoc(doc(db,'jobs',job)).then(d=>{ ctx.job=d.exists()?d.data():{}; render();
+    if(ctx.job.sku){ getDoc(doc(db,'bom_cards',encId(ctx.job.sku))).then(b=>{ ctx.bom=b.exists()?b.data():{}; render(); }).catch(()=>{ ctx.bom={}; }); } }).catch(()=>{ ctx.job={}; });
+}
+let myWork={flats:[],boxes:[]};
+function homeStart(){
+  $('view').innerHTML='';
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
+  unsubs.push(onSnapshot(query(collection(db,'boxes'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.boxes=a; render(); }, e=>console.error(e)));
+  render();
+}
+
+// ---------- rendering ----------
+function render(){
+  if(!me) return;
+  if(!flatId){
+    const items=[...myWork.flats.map(f=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · ${esc(f.cur)} <div class="dim">JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}</div></a>`),
+      ...myWork.boxes.map(b=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(b.id)}-1"><b>Whole box ${esc(b.label)}</b> · ${esc(b.cur)} <div class="dim">JOB ${esc(b.job)}</div></a>`)];
+    $('view').innerHTML = `<h2>Scan a flat label</h2><div class="dim">Point your phone camera at the QR code on a flat label. It opens here.</div>
+      <h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet.</div>'}`;
+    return;
+  }
+  const {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
+  const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
+  const myIdx = station ? L.findIndex(x=>x.stage===station) : -2;
+  let banner='';
+  if(station){
+    let why='';
+    if(myIdx<0) why=`This flat has no ${station} step.`;
+    else if(st[myIdx]==='done') why=`${station} is already done on this flat.`;
+    else if(st[myIdx]==='locked') why=whyLocked(myIdx,L,flat,box,sibs);
+    if(why){
+      const key=flat.id+'|'+station; if(!blockedLogged.has(key)){ blockedLogged.add(key); logEvent('blocked', station, why); }
+      banner=`<div class="banner bad">FLAGGED — cannot start ${esc(station)}<div class="why">${esc(why)}</div>
+        ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(station)}">Admin override: start ${esc(station)} anyway</button>`:''}</div>`;
+    }else if(st[myIdx]==='ready' || st[myIdx]==='active'){ banner=`<div class="banner ok">Ready for ${esc(station)}.</div>`; }
+  }
+  const jb = ctx.job||{};
+  const qtyNow = flat.goodQty!=null?flat.goodQty:flat.qty;
+  const bomHtml = ctx.bom && (ctx.bom.description || (ctx.bom.colors||[]).length)
+    ? `<h2>BOM</h2><div class="card">${ctx.bom.description?`<div class="desc">${esc(ctx.bom.description)}</div>`:''}
+       ${(ctx.bom.colors||[]).length?`<table><tbody>${ctx.bom.colors.map(c=>`<tr><td class="code">${esc(c.code)}</td><td>${esc(c.name||'')}</td><td>${esc(c.part||'')}</td></tr>`).join('')}</tbody></table>`:''}</div>` : '';
+  $('view').innerHTML = `
+    ${banner}
+    <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
+      <div class="meta"><span>JOB ${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span><span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span><span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+    <h2>Steps</h2>
+    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
+    ${bomHtml}`;
+}
+function stepHtml(it,i,s,L,flat,box,sibs){
+  const r=recOf(it,flat,box); let line='', btn='';
+  if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}`; }
+  else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
+    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button>`; }
+  else if(s==='ready'){ line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; }
+  else line=esc(whyLocked(i,L,flat,box,sibs));
+  return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
+}
+
+// ---------- actions ----------
+async function logEvent(type, stage, detail){
+  const {flat}=ctx; if(!flat||!me) return;
+  try{ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await setDoc(doc(db,'events',id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); }
+  catch(e){ console.error('event not saved', e); }
+}
+const evSet = (tx, type, flat, stage, detail) => { const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  tx.set(doc(db,'events',id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); };
+
+async function loadFresh(tx){
+  const fr=doc(db,'flats',flatId), fs=await tx.get(fr); if(!fs.exists()) throw new Error('Flat not found');
+  const flat=fs.data(), br=doc(db,'boxes',flat.job+'-'+flat.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
+  const box=bs.data(), sibs=[];
+  for(let n=1;n<=box.nFlats;n++){ if(n===flat.n) sibs.push(flat); else { const s=await tx.get(doc(db,'flats',flat.job+'-'+flat.box+'-'+n)); if(s.exists()) sibs.push(s.data()); } }
+  return {fr, br, flat, box, sibs};
+}
+async function doStart(stage, override){
+  await runTransaction(db, async tx=>{
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage);
+    if(i<0) throw new Error('This flat has no '+stage+' step');
+    const s=statusOf(i,L,flat,box,sibs);
+    if(s!=='ready' && !(override && isAdmin() && s==='locked')) throw new Error(s==='locked'?whyLocked(i,L,flat,box,sibs):'Already started');
+    const r={state:'in_progress', by:me.email, byName:me.name, start_at:new Date().toISOString()}; if(override) r.override={by:me.email, reason:override};
+    if(L[i].level==='box') tx.update(br,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
+    else tx.update(fr,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
+    evSet(tx, override?'override':'start', flat, stage, override||'');
+  });
+}
+async function doFinish(stage, good, bad, reason, note){
+  await runTransaction(db, async tx=>{
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+    if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
+    const qty=effQty(L[i],flat,box); if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
+    if(bad>0 && !reason) throw new Error('Pick a defect reason');
+    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:bad>0?reason:'', note:bad>0?(note||''):'', finished_by:me.email};
+    if(L[i].level==='box'){
+      const upd={['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status: stage==='Assembly'?'done':'in_progress'};
+      tx.update(br, upd);
+      if(stage==='Disassembly') sibs.forEach(f=>{ const cur=f.goodQty!=null?f.goodQty:f.qty; if(good<cur) tx.update(doc(db,'flats',f.id),{goodQty:good}); });
+    }else{
+      const last=(flat.route||[]).every(s=>s===stage || (rec(flat,s)||{}).state==='done');
+      tx.update(fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status:last?'done':'in_progress'});
+    }
+    if(bad>0){ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:L[i].level==='flat'?flat.id:'', part:L[i].level==='flat'?flat.part:'(whole gun)',
+        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:bad, qty_good:good, reason, note:note||'', rework:'waiting'}); }
+    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+reason:''}`);
+  });
+}
+window.__scan = {doStart, doFinish};
+
+const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); toast(t.dataset.start+' started'); });
+  else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
+  else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
+});
+function openFinish(stage, level){
+  const {flat,box}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box);
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
+    <div class="row2"><label>Good<input type="number" inputmode="numeric" id="fnGood" value="${qty}" min="0" max="${qty}"></label>
+    <label>Bad<input type="number" inputmode="numeric" id="fnBad" value="0" min="0" max="${qty}"></label></div>
+    <div id="fnDef" hidden><label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>
+      <label>Note (optional)<input type="text" id="fnNote" maxlength="140"></label></div>
+    <div class="msg" id="fnMsg"></div>
+    <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
+  const g=$('fnGood'), b=$('fnBad');
+  const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0);
+    if(from==='bad'){ bv=Math.min(bv,qty); gv=qty-bv; } else { gv=Math.min(gv,qty); bv=qty-gv; } g.value=gv; b.value=bv; $('fnDef').hidden = bv===0; };
+  g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad'));
+  $('fnCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('fnSave').addEventListener('click',()=>{
+    const gv=+g.value, bv=+b.value, reason=$('fnReason')?$('fnReason').value:'';
+    if(bv>0 && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
+    $('fnSave').disabled=true;
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():''); $('sheetHost').innerHTML=''; toast(stage+' finished'+(bv?` — ${bv} to rework`:'')); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+  });
+}
+</script>
+</body>
+</html>
