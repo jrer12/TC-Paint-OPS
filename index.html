@@ -36,6 +36,15 @@
 
 
 
+  .ap-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
+  .ap-sum div{background:var(--steel-800);border:1px solid var(--steel-700);border-radius:8px;padding:6px 12px;font-size:.78rem;color:var(--paper-dim);}
+  .ap-sum b{display:block;font-size:1.25rem;color:var(--paper);} .ap-sum .alert b{color:var(--danger);}
+  .ap-job{margin:10px 0;padding:8px 10px;background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;}
+  .ap-jobhead{display:flex;gap:10px;align-items:baseline;font-size:.82rem;} .ap-jobhead .pct{margin-left:auto;font-weight:700;color:var(--safety);}
+  .ap-bar{height:8px;background:var(--steel-700);border-radius:5px;overflow:hidden;margin:6px 0;} .ap-bar i{display:block;height:100%;background:var(--safety);}
+  .ap-chips{display:flex;flex-wrap:wrap;gap:5px;} .ap-chips span{font-size:.72rem;padding:2px 8px;border-radius:10px;background:var(--steel-700);color:var(--paper-dim);}
+  .ap-chips span.done{background:var(--ok);color:#fff;} .ap-chips span.act{background:var(--safety);color:#fff;font-weight:700;}
+  .ap-now{font-size:.8rem;margin-top:5px;color:var(--paper);} .apflag{display:inline-block;margin:5px 5px 0 0;font-size:.72rem;padding:2px 8px;border-radius:10px;background:#4a2321;border:1px solid var(--danger);color:#f0b6b2;}
   /* dashboard (TV) mode */
   #apDashBar,#apLightbox{display:none;}
   body.apdash header.top,body.apdash .tabs,body.apdash .ap-add,body.apdash #tab-active .panel>h2,body.apdash #tab-active .footnote,body.apdash .ap-tools,body.apdash #toast{display:none !important;}
@@ -45,6 +54,8 @@
   body.apdash #apDashBar .colornote{font-size:.9rem;font-weight:400;}
   body.apdash #apList{grid-template-columns:repeat(auto-fit,minmax(760px,1fr));gap:20px;}
   body.apdash .ap-card{padding:18px;gap:20px;}
+  body.apdash .ap-sum b{font-size:2rem;} body.apdash .ap-sum div{font-size:1rem;}
+  body.apdash .ap-jobhead{font-size:1.15rem;} body.apdash .ap-chips span{font-size:1rem;padding:3px 12px;} body.apdash .ap-now{font-size:1.1rem;} body.apdash .ap-bar{height:14px;}
   body.apdash .ap-pic{flex:0 0 380px;}
   body.apdash .ap-pic .imgbox{width:380px;height:380px;}
   body.apdash .ap-pic .orionname{font-size:.8rem;}
@@ -270,7 +281,7 @@
 
   <div class="tabs no-print">
     <button class="tabbtn active" data-tab="schedule">Build Plan</button>
-    <button class="tabbtn" data-tab="active">Active Projects</button>
+    <button class="tabbtn" data-tab="active">Production Dashboard</button>
     <button class="tabbtn" data-tab="jobs">Jobs &amp; Labels</button>
     <button class="tabbtn" data-tab="sched">Schedule Editor</button>
     <button class="tabbtn" data-tab="inventory">Paint Inventory</button>
@@ -478,9 +489,10 @@
   <!-- ============ TAB: ACTIVE PROJECTS ============ -->
   <div class="tabpage" id="tab-active">
     <div class="panel">
-      <h2>Active Projects <span class="h2sub" id="apMeta"></span></h2>
-      <div class="ap-add"><button class="btn-ghost" id="apDashBtn" title="Full-screen display for a shop-floor TV">Dashboard mode</button><span class="colornote">Shows every schedule row ticked <b>Building</b> in the Schedule Editor, one card per SKU with the remaining quantity added up. Untick a row (or close out the month) and it leaves this page.</span></div>
+      <h2>Production Dashboard <span class="h2sub" id="apMeta"></span></h2>
+      <div class="ap-add"><button class="btn-ghost" id="apDashBtn" title="Full-screen display for a shop-floor TV">Dashboard mode</button><span class="colornote">One card per SKU: everything ticked <b>Building</b> in the Schedule Editor, plus any SKU with an unfinished job. Cards show live progress from the floor scans. Finished jobs drop off.</span></div>
       <div id="apDashBar"><span id="apDashTitle"></span><span><span class="colornote">Updates live &middot; press Esc to exit</span> <button class="btn-ghost" id="apDashExit">Exit dashboard</button></span></div>
+      <div class="ap-sum" id="apSummary"></div>
       <div id="apList"></div>
       <div class="footnote" style="margin-top:12px;">Pictures come from Orion's Orion Exclusives page and are matched by SKU where possible. If a picture is missing or wrong, choose the right Orion item on the card, or paste an image link. Paint estimates use the same per-part allowances as the Build Plan.</div>
     </div>
@@ -646,7 +658,7 @@ const QRX=(function(){
 // "Your apps" → the web app (</>) → SDK setup and configuration.
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -798,7 +810,7 @@ function applySnapshot(key, recs){
 }
 
 // ---------------- app state ----------------
-const APP = { bom: [], bomBySku: {}, bomCodeNames: {}, schedule: [], rowStateMap: {}, manualPlan: [], activeProjects: [], jobs: [], boxes: [], flats: [], bins: [], skuRoutes: {}, invRaw: [], invOverrides: {}, qtyBasis: 'remaining', meta: {} };
+const APP = { bom: [], bomBySku: {}, bomCodeNames: {}, schedule: [], rowStateMap: {}, manualPlan: [], activeProjects: [], jobs: [], boxes: [], flats: [], bins: [], defects: [], events: [], skuRoutes: {}, invRaw: [], invOverrides: {}, qtyBasis: 'remaining', meta: {} };
 
 function rebuildBomIndex(){
   APP.bomBySku = {}; APP.bomCodeNames = {};
@@ -1142,7 +1154,7 @@ function renderSchedEditor(){
       <td><select data-sef="type">${opts.map(o=>`<option value="${escH(o)}" ${o===typeVal?'selected':''}>${o?escH(o):'— none —'}</option>`).join('')}</select>
         ${a.noType?'<div class="no-match">no Type — not counted</div>':''}</td>
       <td class="num"><input type="number" min="0" style="width:60px;" data-sef="priority" value="${r.priority??''}"></td>
-      <td style="text-align:center;"><input type="checkbox" data-sef="building" ${r.building?'checked':''} title="Show on Active Projects and the dashboard"></td>
+      <td style="text-align:center;"><input type="checkbox" data-sef="building" ${r.building?'checked':''} title="Show on the Production Dashboard"></td>
       <td style="font-size:.72rem;color:var(--paper-dim);">${escH(r.section||'')}</td>
       <td><button class="btn-ghost" data-seedit="${escH(key)}">Edit</button></td></tr>`;
   }).join('') : '<tr><td colspan="11" class="colornote">No rows match.</td></tr>';
@@ -1928,7 +1940,25 @@ function apImage(p){
   if(p.img) return {src:p.img, name:'custom image'};
   const k=apOrionKey(p); return k ? {src:ORION_MAP[k].i, name:ORION_MAP[k].n, key:k, guessed:!p.orion} : null;
 }
-function apGroups(){                                                  // building rows -> one entry per SKU
+const STAGE_ORDER=['Disassembly','CNC','Blast','Paint','Laser','Assembly'];
+function jobProgress(job){
+  const boxes=APP.boxes.filter(b=>b.job===job.num), flats=APP.flats.filter(f=>f.job===job.num);
+  if(!boxes.length) return null;
+  const st={}, now=[]; let bad=0, over=0;
+  const add=(stage,rec,label)=>{ const e=st[stage]||(st[stage]={done:0,total:0,active:0}); e.total++;
+    if(rec&&rec.state==='done'){ e.done++; bad+=(rec.bad||0); if(rec.override) over++; }
+    else if(rec&&rec.state==='in_progress'){ e.active++; now.push(`${stage}${label?' · '+label:''} — ${rec.byName||rec.by}`); if(rec.override) over++; } };
+  boxes.forEach(b=>{ const bs=b.boxStages||{};
+    if(bs.disassembly!==false) add('Disassembly',(b.stages||{}).Disassembly,'box '+b.label);
+    if(bs.assembly!==false) add('Assembly',(b.stages||{}).Assembly,'box '+b.label); });
+  flats.forEach(f=>(f.route||[]).forEach(s=>add(s,(f.stages||{})[s],f.part+' (box '+f.boxLabel+')')));
+  let done=0,total=0; Object.values(st).forEach(e=>{ done+=e.done; total+=e.total; });
+  const chips=STAGE_ORDER.filter(s=>st[s]).map(s=>({stage:s, ...st[s]}));
+  const rework=(APP.defects||[]).filter(d=>d.job===job.num && d.rework==='waiting').reduce((n,d)=>n+(d.qty_bad||0),0);
+  const blocked=(APP.events||[]).filter(e=>e.job===job.num && e.type==='blocked').length;
+  return {pct: total?Math.round(done/total*100):0, done, total, complete: total>0 && done===total, chips, now, bad, over, rework, blocked};
+}
+function apGroups(){                                                  // building rows + open jobs -> one entry per SKU
   const g={};
   APP.schedule.forEach(r=>{
     if(!r.building) return;
@@ -1938,7 +1968,19 @@ function apGroups(){                                                  // buildin
     const e=g[sku] || (g[sku]={sku, mod:r.mod_sku, qty:0, rows:[], first:r});
     e.qty+=qty; e.rows.push({month:r.month, qty, key:rsKey(r)});
   });
+  APP.jobs.forEach(j=>{ const pr=jobProgress(j); if(!pr || pr.complete) return;
+    let e=Object.values(g).find(x=>x.sku===j.sku || x.sku===j.mod_sku || x.mod===j.mod_sku);
+    if(!e){ e=g[j.sku]={sku:j.sku, mod:j.mod_sku||j.sku, qty:j.total||0, rows:[], first:{design:j.design, mfr:j.mfr, model:j.model}}; }
+    (e.jobs=e.jobs||[]).push({job:j, pr}); });
   return Object.values(g).sort((a,b)=>String(a.sku).localeCompare(String(b.sku)));
+}
+function apProgressHtml(gr){
+  if(!(gr.jobs&&gr.jobs.length)) return '<div class="colornote" style="margin:8px 0;">No job created for this yet. Make one in Jobs &amp; Labels to track it here.</div>';
+  return gr.jobs.map(({job,pr})=>`<div class="ap-job"><div class="ap-jobhead"><b>JOB ${escH(job.num)}</b><span>${job.total||''} guns</span><span class="pct">${pr.pct}%</span></div>
+    <div class="ap-bar"><i style="width:${pr.pct}%"></i></div>
+    <div class="ap-chips">${pr.chips.map(c=>`<span class="${c.done===c.total?'done':(c.active||c.done)?'act':''}">${escH(c.stage)} ${c.done}/${c.total}</span>`).join('')}</div>
+    ${pr.now.length?`<div class="ap-now">Now: ${pr.now.map(escH).join(' &nbsp;|&nbsp; ')}</div>`:''}
+    ${pr.bad?`<span class="apflag">${pr.bad} bad so far</span>`:''}${pr.rework?`<span class="apflag">${pr.rework} waiting for rework</span>`:''}${pr.blocked?`<span class="apflag">${pr.blocked} blocked scan${pr.blocked>1?'s':''} (24h)</span>`:''}${pr.over?`<span class="apflag">override used</span>`:''}</div>`).join('');
 }
 const PART_LABEL = {frame:'Frame', slide:'Slide', barrel:'Barrel', mag_base_plate:'Mag base', small_parts:'Small parts'};
 function renderActiveProjects(){
@@ -1946,11 +1988,13 @@ function renderActiveProjects(){
   const groups=apGroups(), total=groups.reduce((s,g)=>s+g.qty,0);
   document.getElementById('apMeta').textContent = `${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
   document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
-  if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is marked as building. In the Schedule Editor, tick <b>Building</b> on the rows you are working on.</div>'; return; }
+  { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert':''}"><b>${rew}</b>waiting for rework</div><div class="${blk?'alert':''}"><b>${blk}</b>blocked scans (24h)</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
+  if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Tick <b>Building</b> on schedule rows in the Schedule Editor, or create a job in Jobs &amp; Labels.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
     const set=APP.activeProjects.find(x=>x.sku===gr.sku)||{}, p={...set, sku:gr.sku, mod:gr.mod};
-    const b=APP.bomBySku[gr.sku], qty=gr.qty, img=apImage(p), r0=gr.first;
+    const b=APP.bomBySku[gr.sku], qty=gr.qty, img=apImage(p), r0=gr.first||{};
     const months=gr.rows.map(x=>`${escH(String(x.month).replace(/ \d{4}$/,''))} ${x.qty}`).join(' + ');
     const colors=(b&&b.colors||[]).map(c=>{
       const per=PART_ML[c.part], ml=per?Math.round(per*qty*10)/10:null;
@@ -1964,13 +2008,14 @@ function renderActiveProjects(){
       <div class="ap-body">
         <div class="ap-title">${escH(title)}</div>
         <div class="ap-sub"><span class="code">${escH(gr.sku)}</span> · ${escH(b?((b.mfr||'')+' '+(b.model||'')+' '+(b.caliber||'')).trim():((r0.mfr||'')+' '+(r0.model||'')+' — no BOM card matched').trim())}</div>
-        <div class="ap-qty"><label class="colornote">Making</label><span class="apqty-n">${qty}</span><span class="colornote">${gr.rows.length>1?months:escH(String(gr.rows[0].month))+' balance'}</span></div>
+        <div class="ap-qty"><label class="colornote">Making</label><span class="apqty-n">${qty}</span><span class="colornote">${gr.rows.length>1?months:gr.rows.length?escH(String(gr.rows[0].month))+' balance':'from job'}</span></div>
+        ${apProgressHtml(gr)}
         ${b&&b.description?`<div class="ap-desc">${escH(b.description)}</div>`:''}
         ${colors?`<table class="ap-colors"><thead><tr><th>Code</th><th>Color</th><th>Part</th><th>For ${qty}</th></tr></thead><tbody>${colors}</tbody></table>`:'<div class="colornote">No paint colors on this BOM card.</div>'}
         <div class="ap-tools">
           <select data-aporion="1" title="Which Orion item's picture to show">${orionOpts.replace(`value="${escH(set.orion||'')}"`,`value="${escH(set.orion||'')}" selected`)}</select>
           <input type="text" data-apimgurl="1" placeholder="or paste image link" value="${escH(set.img||'')}">
-          <button class="btn-ghost" data-apremove="1">Stop building</button>
+          ${gr.rows.length?'<button class="btn-ghost" data-apremove="1">Stop building</button>':''}
         </div>
       </div></div>`;
   }).join('');
@@ -2028,6 +2073,9 @@ function attachJobListeners(){
   arr('boxes', a=>{ APP.boxes=a; });
   arr('flats', a=>{ APP.flats=a; });
   arr('bins',  a=>{ APP.bins=a; });                                 // phase-1 jobs only; kept so they can be deleted
+  arr('defects', a=>{ APP.defects=a; });
+  try{ const since=new Date(Date.now()-86400000).toISOString();
+    unsubs.push(onSnapshot(query(collection(db,'events'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
   unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; }, note));
 }
 function defaultFlatRoute(type){
