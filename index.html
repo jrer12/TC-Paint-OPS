@@ -2006,17 +2006,28 @@ function apGroups(){                                                  // buildin
     (e.jobs=e.jobs||[]).push({job:j, pr}); });
   return Object.values(g).sort((a,b)=>String(a.sku).localeCompare(String(b.sku)));
 }
+// when a job leaves production (stopped, deleted, finished) and no other live job of that SKU remains, untick Building so the dashboard card goes too
+async function unbuildFor(job, exceptNums){
+  try{
+    const skus=new Set([job.sku, job.mod_sku].filter(Boolean)), ex=new Set(exceptNums||[job.num]);
+    const other=APP.jobs.some(j=>!ex.has(j.num) && j.open!==false && (skus.has(j.sku)||skus.has(j.mod_sku)) && !(jobProgress(j)||{}).complete);
+    if(other) return;
+    const keys=new Set(APP.schedule.filter(r=>r.building && skus.has(((APP.rowStateMap[rsKey(r)]||{}).matchedSku)||r.matched_sku||r.mod_sku)).map(rsKey));
+    if(!keys.size) return;
+    await commitScheduleChange(list=>{ list.forEach(r=>{ if(keys.has(rsKey(r))){ r.building=false; r.edited_by=userEmail(); } }); return list; });
+  }catch(e){ console.error('could not untick Building', e); }
+}
 // ---------- keeping the live data small ----------
-let autoCloseOff=false, autoCloseT=0;
+let autoCloseOff=false, autoCloseT=0, autoCloseTimer=null;
 async function autoCloseJobs(){                    // finished jobs get open:false so they stop being downloaded
-  if(autoCloseOff || Date.now()-autoCloseT<60000) return; autoCloseT=Date.now();
+  if(autoCloseOff) return; if(Date.now()-autoCloseT<20000){ clearTimeout(autoCloseTimer); autoCloseTimer=setTimeout(autoCloseJobs, 21000-(Date.now()-autoCloseT)); return; } autoCloseT=Date.now();
   const done=[];
   APP.jobs.forEach(j=>{ if(j.open===false || !j.groups) return; const pr=jobProgress(j); if(!pr||!pr.complete) return;
     const boxes=APP.boxes.filter(b=>b.job===j.num), flats=APP.flats.filter(f=>f.job===j.num);
     if(boxes.length!==j.groups.length || flats.length!==j.groups.length*(j.parts||[]).length) return;      // wait until everything has arrived
     done.push({j,boxes,flats}); });
   for(const {j,boxes,flats} of done){
-    try{ const batch=writeBatch(db); batch.update(doc(db,'jobs',j.num),{open:false}); boxes.forEach(b=>batch.update(doc(db,'boxes',b.id),{open:false})); flats.forEach(f=>batch.update(doc(db,'flats',f.id),{open:false})); await batch.commit(); }
+    try{ const batch=writeBatch(db); batch.update(doc(db,'jobs',j.num),{open:false}); boxes.forEach(b=>batch.update(doc(db,'boxes',b.id),{open:false})); flats.forEach(f=>batch.update(doc(db,'flats',f.id),{open:false})); await batch.commit(); await unbuildFor(j); }
     catch(e){ if(e && e.code==='permission-denied'){ autoCloseOff=true; return; } console.error(e); }
   }
 }
@@ -2443,8 +2454,9 @@ document.getElementById('jbOlder').addEventListener('click', async ()=>{
 function jobFlats(j){ return APP.flats.filter(f=>f.job===j.num); }
 function renderJobsList(){
   const body=document.getElementById('jbBody'); if(!body) return;
-  const shown=[...APP.jobs, ...(APP.oldJobs||[]).filter(o=>!APP.jobs.some(j=>j.num===o.num))].sort((x,y)=>String(y.num).localeCompare(String(x.num)));
-  document.getElementById('jbMeta').textContent=`${APP.jobs.length} open job${APP.jobs.length===1?'':'s'}`+((APP.oldJobs||[]).length?` · ${APP.oldJobs.length} finished loaded`:'');
+  const liveJobs=APP.jobs.filter(j=>!(j.groups && (jobProgress(j)||{}).complete));
+  const shown=[...liveJobs, ...(APP.oldJobs||[]).filter(o=>!APP.jobs.some(j=>j.num===o.num))].sort((x,y)=>String(y.num).localeCompare(String(x.num)));
+  document.getElementById('jbMeta').textContent=`${liveJobs.length} open job${liveJobs.length===1?'':'s'}`+((APP.oldJobs||[]).length?` · ${APP.oldJobs.length} finished loaded`:'');
   body.innerHTML = shown.length ? shown.map(j=>{
     const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num), lead=APP.role==='lead'||APP.role==='admin', adm=APP.role==='admin';
     const untouched = legacy ? lb.every(b=>b.status==='new') : (fl.length>0 && fl.every(f=>f.status==='new'));
@@ -2468,7 +2480,7 @@ async function setJobStopped(num, stop){
   ops.push(b=>b.update(doc(db,'jobs',num), stop?{open:false,status:'stopped',stopped_at:at,stopped_by:by,stop_reason:reason}:{open:true,status:'active',stopped_at:null,stopped_by:null,stop_reason:null}));
   ids.boxes.forEach(id=>ops.push(b=>b.update(doc(db,'boxes',id),{open:!stop, stopped:!!stop})));
   ids.flats.forEach(id=>ops.push(b=>b.update(doc(db,'flats',id),{open:!stop, stopped:!!stop})));
-  try{ await commitOps(ops); if(stop){ APP.oldJobs=[...(APP.oldJobs||[]).filter(x=>x.num!==num), {...j,open:false,status:'stopped',stop_reason:reason}]; } else { APP.oldJobs=(APP.oldJobs||[]).filter(x=>x.num!==num); } renderJobsList(); toast(stop?'Job stopped':'Job resumed'); }
+  try{ await commitOps(ops); if(stop){ APP.oldJobs=[...(APP.oldJobs||[]).filter(x=>x.num!==num), {...j,open:false,status:'stopped',stop_reason:reason}]; } else { APP.oldJobs=(APP.oldJobs||[]).filter(x=>x.num!==num); } renderJobsList(); if(stop) await unbuildFor(j); renderActiveProjects(); toast(stop?'Job stopped':'Job resumed'); }
   catch(err){ console.error(err); toast(err&&err.code==='permission-denied'?'Only leads and admins can do that':'Could not update the job'); }
 }
 async function removeJob(num, everything){
@@ -2500,7 +2512,7 @@ async function removeJob(num, everything){
     if(t.job.kind==='rework'){ for(const id of (t.job.origDefects||[])){ try{ const ex=await getDoc(doc(db,'defects',id)); if(ex.exists() && !defs.includes(id)) ops.push(b=>b.update(doc(db,'defects',id),{rework:'waiting', reworkJob:null})); }catch(e){} } }
   }
   defs.forEach(id=>ops.push(b=>b.delete(doc(db,'defects',id)))); logs.forEach(([c,id])=>ops.push(b=>b.delete(doc(db,c,id)))); extra.forEach(([c,id])=>ops.push(b=>b.delete(doc(db,c,id))));
-  try{ await commitOps(ops); APP.oldJobs=(APP.oldJobs||[]).filter(x=>!targets.some(t=>t.job.num===x.num)); renderJobsList(); renderActiveProjects(); toast(everything?'Job and all its records deleted':'Job deleted'); }
+  try{ await commitOps(ops); APP.oldJobs=(APP.oldJobs||[]).filter(x=>!targets.some(t=>t.job.num===x.num)); for(const t of targets) await unbuildFor(t.job, targets.map(x=>x.job.num)); renderJobsList(); renderActiveProjects(); toast(everything?'Job and all its records deleted':'Job deleted'); }
   catch(err){ console.error(err); toast(err&&err.code==='permission-denied'?'Only admins can delete':'Could not delete the job'); }
 }
 document.getElementById('jbBody').addEventListener('click', async e=>{
