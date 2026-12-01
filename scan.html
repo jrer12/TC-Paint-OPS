@@ -96,7 +96,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
 const params = new URLSearchParams(location.search);
-const flatId = params.get('f');
+const flatId = params.get('f'), boxId = params.get('b');
 let me = null, unsubs = [], station = '', defects = DEFECTS_SEED, ctx = {flat:null, box:null, sibs:[], bom:null, job:null}, blockedLogged = new Set();
 try{ station = localStorage.getItem('tc_station') || ''; }catch(e){}
 
@@ -122,6 +122,7 @@ function statusOf(i, L, flat, box, sibs){
   if(L[i].stage==='Assembly' && !sibs.every(flatDone)) return 'locked';
   return 'ready';
 }
+const effQtyView = (flat, box, sibs) => boxId ? Math.min(gq(box), ...sibs.map(gq)) : gq(flat);
 function whyLocked(i, L, flat, box, sibs){
   for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box);
     if(!(p && p.state==='done')) return p && p.state==='in_progress' ? `${L[k].stage} is still in progress (${p.byName||p.by}).` : `${L[k].stage} has not been logged.`; }
@@ -129,7 +130,9 @@ function whyLocked(i, L, flat, box, sibs){
     if(f){ const nx=(f.route||[]).find(s=>(rec(f,s)||{}).state!=='done'); return `Flat ${f.n}/${f.of} (${f.part}) still has ${nx} to do.`; } }
   return 'Not ready.';
 }
-const effQty = (it, flat, box) => it.level==='box' ? (box.goodQty!=null?box.goodQty:box.qty) : (flat.goodQty!=null?flat.goodQty:flat.qty);
+const gq = o => o.goodQty!=null ? o.goodQty : o.qty;
+const effQty = (it, flat, box, sibs) => it.level==='box' ? (it.stage==='Assembly' ? Math.min(gq(box), ...(sibs||[]).map(gq)) : gq(box)) : gq(flat);
+const pseudoFlat = box => ({id:box.id+'-box', job:box.job, box:box.idx, boxLabel:box.label, n:0, of:box.nFlats, part:'', qty:box.qty, route:[], stages:{}});
 
 // ---------- sign in ----------
 $('loginForm').addEventListener('submit', async e=>{
@@ -159,19 +162,20 @@ onAuthStateChanged(auth, async user=>{
 
 // ---------- in-page scanner ----------
 let scanStream=null, scanTimer=null;
-const idFromText = t => { const m=/(\d{5}-\d+-\d+)/.exec(String(t||'')); return m?m[1]:null; };
-function goFlat(id){ closeScan(); location.href = location.pathname + '?f=' + encodeURIComponent(id); }
+const idFromText = t => { const s0=String(t||''); let m=/(R?\d{5}-\d+-\d+)/i.exec(s0); if(m) return {k:'f', id:m[1].toUpperCase()};
+  m=/(R?\d{5}-\d+)(?!\d|-\d)/i.exec(s0); return m?{k:'b', id:m[1].toUpperCase()}:null; };
+function goFlat(x){ closeScan(); location.href = location.pathname + '?' + x.k + '=' + encodeURIComponent(x.id); }
 function closeScan(){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } const o=$('scanOv'); if(o) o.remove(); }
 async function openScan(){
   closeScan();
   const ov=document.createElement('div'); ov.id='scanOv';
   ov.innerHTML=`<video id="scanVid" playsinline muted autoplay></video><div class="aim"></div>
     <div class="bar"><div class="dim" id="scanMsg">Point the camera at the QR code on the flat label.</div>
-    <div class="row2" style="margin-top:8px"><input id="scanManual" placeholder="or type code, e.g. 00012-1-2" inputmode="text" autocapitalize="off"><button class="big alt" id="scanGo" style="margin-top:4px">Open</button></div>
+    <div class="row2" style="margin-top:8px"><input id="scanManual" placeholder="or type code: 00012-1 (box) or 00012-1-2 (flat)" inputmode="text" autocapitalize="off"><button class="big alt" id="scanGo" style="margin-top:4px">Open</button></div>
     <button class="big alt" id="scanClose">Cancel</button></div>`;
   document.body.appendChild(ov);
   $('scanClose').onclick=closeScan;
-  const go=()=>{ const id=idFromText($('scanManual').value); if(id) goFlat(id); else $('scanMsg').textContent='That code does not look right. It should look like 00012-1-2.'; };
+  const go=()=>{ const id=idFromText($('scanManual').value); if(id) goFlat(id); else $('scanMsg').textContent='That code does not look right. It should look like 00012-1 (box) or 00012-1-2 (flat).'; };
   $('scanGo').onclick=go; $('scanManual').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
   if(!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $('scanMsg').textContent='This browser cannot scan inside the page. Use your phone camera app on the label, or type the code below.'; return; }
   try{
@@ -197,19 +201,20 @@ $('stationChips').addEventListener('click', e=>{
 // ---------- data ----------
 function start(){
   try{ onSnapshot(doc(db,'settings','defect_reasons'), s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length) defects=s.data().list; }, ()=>{}); }catch(e){}
-  if(!flatId){ homeStart(); return; }
-  const m=/^(\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
+  if(!flatId && !boxId){ homeStart(); return; }
+  const m=boxId ? /^(R?\d{5})-(\d+)$/.exec(boxId) : /^(R?\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
   const job=m[1], boxIdx=+m[2];
   ctx={flat:null, box:null, sibs:[], bom:null, job:null}; $('view').innerHTML='<div class="dim">Loading flat…</div>';
   const err=e=>{ console.error(e); $('view').innerHTML='<div class="banner bad">Could not load this flat. '+esc(e.code==='permission-denied'?'You do not have access.':'Check your connection.')+'</div>'; };
-  unsubs.push(onSnapshot(doc(db,'boxes',job+'-'+boxIdx), s=>{ ctx.box = s.exists()?s.data():null; render(); }, err));
+  unsubs.push(onSnapshot(doc(db,'boxes',job+'-'+boxIdx), s=>{ ctx.box = s.exists()?s.data():null; if(boxId) ctx.flat = ctx.box?pseudoFlat(ctx.box):null; render(); }, err));
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('job','==',job), where('box','==',boxIdx)), s=>{
-    const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; ctx.flat=a.find(f=>f.id===flatId)||null;
+    const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; if(!boxId) ctx.flat=a.find(f=>f.id===flatId)||null;
     render(); }, err));
   getDoc(doc(db,'jobs',job)).then(d=>{ ctx.job=d.exists()?d.data():{}; render();
     if(ctx.job.sku){ getDoc(doc(db,'bom_cards',encId(ctx.job.sku))).then(b=>{ ctx.bom=b.exists()?b.data():{}; render(); }).catch(()=>{ ctx.bom={}; }); } }).catch(()=>{ ctx.job={}; });
 }
 let myWork={flats:[],boxes:[]};
+let finished=null;      // set after Finish: the screen then offers only “Scan next flat” until the next scan reloads the page
 function homeStart(){
   $('view').innerHTML='';
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
@@ -220,9 +225,9 @@ function homeStart(){
 // ---------- rendering ----------
 function render(){
   if(!me) return;
-  if(!flatId){
+  if(!flatId && !boxId){
     const items=[...myWork.flats.map(f=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · ${esc(f.cur)} <div class="dim">JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}</div></a>`),
-      ...myWork.boxes.map(b=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(b.id)}-1"><b>Whole box ${esc(b.label)}</b> · ${esc(b.cur)} <div class="dim">JOB ${esc(b.job)}</div></a>`)];
+      ...myWork.boxes.map(b=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?b=${esc(b.id)}"><b>Whole box ${esc(b.label)}</b> · ${esc(b.cur)} <div class="dim">JOB ${esc(b.job)}</div></a>`)];
     $('view').innerHTML = `<h2>Scan a flat label</h2><div class="dim">Point your phone camera at the QR code on a flat label. It opens here.</div>
       <h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet.</div>'}`;
     return;
@@ -231,36 +236,47 @@ function render(){
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
   const myIdx = station ? L.findIndex(x=>x.stage===station) : -2;
   let banner='';
-  if(station){
+  if(station && !finished){
     let why='';
-    if(myIdx<0) why=`This flat has no ${station} step.`;
+    if(myIdx<0) why = boxId ? `A box scan is for Disassembly and Assembly. Scan a flat label for ${station}.` : `This flat has no ${station} step.`;
     else if(st[myIdx]==='done') why=`${station} is already done on this flat.`;
     else if(st[myIdx]==='locked') why=whyLocked(myIdx,L,flat,box,sibs);
     if(why){
-      const key=flat.id+'|'+station; if(!blockedLogged.has(key)){ blockedLogged.add(key); logEvent('blocked', station, why); }
+      const key=flat.id+'|'+station; if(((myIdx<0 && !boxId) || (myIdx>=0 && st[myIdx]==='locked')) && !blockedLogged.has(key)){ blockedLogged.add(key); logEvent('blocked', station, why); }
       banner=`<div class="banner bad">FLAGGED — cannot start ${esc(station)}<div class="why">${esc(why)}</div>
         ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(station)}">Admin override: start ${esc(station)} anyway</button>`:''}</div>`;
     }else if(st[myIdx]==='ready' || st[myIdx]==='active'){ banner=`<div class="banner ok">Ready for ${esc(station)}.</div>`; }
   }
   const jb = ctx.job||{};
-  const qtyNow = flat.goodQty!=null?flat.goodQty:flat.qty;
+  const qtyNow = effQtyView(flat, box, sibs);
   const bomHtml = ctx.bom && (ctx.bom.description || (ctx.bom.colors||[]).length)
     ? `<h2>BOM</h2><div class="card">${ctx.bom.description?`<div class="desc">${esc(ctx.bom.description)}</div>`:''}
        ${(ctx.bom.colors||[]).length?`<table><tbody>${ctx.bom.colors.map(c=>`<tr><td class="code">${esc(c.code)}</td><td>${esc(c.name||'')}</td><td>${esc(c.part||'')}</td></tr>`).join('')}</tbody></table>`:''}</div>` : '';
   $('view').innerHTML = `
     ${banner}
+    ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
-      <div class="meta"><span>JOB ${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span><span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span><span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
-    <h2>Steps</h2>
-    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
-    ${bomHtml}`;
+      <div class="meta"><span>${jb.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+    ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}<div class="why" style="font-weight:400;margin-top:4px">Tap <b>Scan next flat</b> below to keep going. To start the next step on this one, scan its label again.</div></div>`
+      : `<h2>Steps</h2>\n    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}`}
+    ${boxId?flatsTable(sibs, box):''}
+    ${finished?'':bomHtml}`;
+}
+function flatsTable(sibs, box){
+  const dis=(box.boxStages||{}).disassembly!==false && (rec(box,'Disassembly')||{}).state!=='done';
+  return `<h2>Flats in this box</h2>`+(sibs.length?sibs.map(f=>{
+    const nx=(f.route||[]).find(x=>(rec(f,x)||{}).state!=='done'), r=nx?rec(f,nx):null;
+    const line = !nx ? '✓ all steps done' : dis ? 'waiting for Disassembly' : (r && r.state==='in_progress') ? `${esc(nx)} in progress — ${esc(r.byName||r.by)}` : `next: ${esc(nx)}`;
+    return `<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · FLAT ${f.n}/${f.of} · ${gq(f)} guns<div class="dim">${line}</div></a>`; }).join(''):'<div class="dim">No flats found.</div>');
 }
 function stepHtml(it,i,s,L,flat,box,sibs){
   const r=recOf(it,flat,box); let line='', btn='';
   if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}`; }
   else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
     if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button>`; }
-  else if(s==='ready'){ line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; }
+  else if(s==='ready'){
+    if(!isLead() && it.stage!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(it.stage)}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
+    else { line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; } }
   else line=esc(whyLocked(i,L,flat,box,sibs));
   return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
 }
@@ -276,6 +292,12 @@ const evSet = (tx, type, flat, stage, detail) => { const id=Date.now().toString(
   tx.set(doc(db,'events',id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); };
 
 async function loadFresh(tx){
+  if(boxId){
+    const br=doc(db,'boxes',boxId), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
+    const box=bs.data(), sibs=[];
+    for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',box.job+'-'+box.idx+'-'+n)); if(s.exists()) sibs.push(s.data()); }
+    return {fr:null, br, flat:pseudoFlat(box), box, sibs};
+  }
   const fr=doc(db,'flats',flatId), fs=await tx.get(fr); if(!fs.exists()) throw new Error('Flat not found');
   const flat=fs.data(), br=doc(db,'boxes',flat.job+'-'+flat.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
   const box=bs.data(), sibs=[];
@@ -283,6 +305,7 @@ async function loadFresh(tx){
   return {fr, br, flat, box, sibs};
 }
 async function doStart(stage, override){
+  if(!isLead() && stage!==station) throw new Error('Set your station to '+stage+' first');
   await runTransaction(db, async tx=>{
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage);
     if(i<0) throw new Error('This flat has no '+stage+' step');
@@ -294,26 +317,36 @@ async function doStart(stage, override){
     evSet(tx, override?'override':'start', flat, stage, override||'');
   });
 }
-async function doFinish(stage, good, bad, reason, note){
+async function doFinish(stage, good, bad, reason, note, lines){
   await runTransaction(db, async tx=>{
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
     const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
     if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
-    const qty=effQty(L[i],flat,box); if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
-    if(bad>0 && !reason) throw new Error('Pick a defect reason');
-    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:bad>0?reason:'', note:bad>0?(note||''):'', finished_by:me.email};
-    if(L[i].level==='box'){
-      const upd={['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status: stage==='Assembly'?'done':'in_progress'};
+    const qty=effQty(L[i],flat,box,sibs); if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
+    const isBox=L[i].level==='box';
+    let defs=[];
+    if(bad>0){
+      defs = isBox ? (lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':l.part, reason:l.reason})) : [{qty:bad, part:flat.part, reason}];
+      if(!defs.length || defs.some(d=>!d.reason)) throw new Error('Pick a defect reason');
+      if(defs.some(d=>!d.part)) throw new Error('Pick which part is bad');
+      if(defs.some(d=>d.qty<=0) || defs.reduce((n,d)=>n+d.qty,0)!==bad) throw new Error('The defect quantities must add up to '+bad);
+    }
+    const reasons=[...new Set(defs.map(d=>d.reason))].join('; ');
+    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:reasons, note:bad>0?(note||''):'', finished_by:me.email};
+    if(isBox){
+      const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
+      const upd={['stages.'+stage]:done, cur:null, curBy:null, status: stage==='Assembly'?'done':'in_progress'};
+      upd.goodQty = stage==='Assembly' ? good : gq(box)-mfr;
       tx.update(br, upd);
-      if(stage==='Disassembly') sibs.forEach(f=>{ const cur=f.goodQty!=null?f.goodQty:f.qty; if(good<cur) tx.update(doc(db,'flats',f.id),{goodQty:good}); });
+      if(stage==='Disassembly') sibs.forEach(f=>{ const sub=defs.filter(d=>d.part==='(whole gun)'||d.part===f.part).reduce((n,d)=>n+d.qty,0); if(sub>0) tx.update(doc(db,'flats',f.id),{goodQty:gq(f)-sub}); });
     }else{
       const last=(flat.route||[]).every(s=>s===stage || (rec(flat,s)||{}).state==='done');
       tx.update(fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status:last?'done':'in_progress'});
     }
-    if(bad>0){ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:L[i].level==='flat'?flat.id:'', part:L[i].level==='flat'?flat.part:'(whole gun)',
-        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:bad, qty_good:good, reason, note:note||'', rework:'waiting'}); }
-    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+reason:''}`);
+    defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
+        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
+    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
   });
 }
 window.__scan = {doStart, doFinish};
@@ -326,24 +359,44 @@ document.addEventListener('click', e=>{
   else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
 });
 function openFinish(stage, level){
-  const {flat,box}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box);
+  const {flat,box,sibs}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box,sibs), isBox=it.level==='box';
+  const parts=(ctx.job&&ctx.job.parts)||[];
+  let lines=[{qty:0,part:'',reason:''}];
   $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
     <div class="row2"><label>Good<input type="number" inputmode="numeric" id="fnGood" value="${qty}" min="0" max="${qty}"></label>
     <label>Bad<input type="number" inputmode="numeric" id="fnBad" value="0" min="0" max="${qty}"></label></div>
-    <div id="fnDef" hidden><label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>
+    <div id="fnDef" hidden>
+      ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
+        :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
       <label>Note (optional)<input type="text" id="fnNote" maxlength="140"></label></div>
     <div class="msg" id="fnMsg"></div>
     <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
   const g=$('fnGood'), b=$('fnBad');
+  const drawLines=()=>{ if(!isBox) return; $('fnLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0">
+      <div class="row2"><label>How many<input type="number" inputmode="numeric" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"></label>
+      <label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
+      <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      ${l.reason==='Manufacturer Defect'?'<div class="dim">Manufacturer defects go back to the manufacturer, not to rework.</div>':''}
+      ${lines.length>1?`<button class="big alt" data-lnrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
   const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0);
-    if(from==='bad'){ bv=Math.min(bv,qty); gv=qty-bv; } else { gv=Math.min(gv,qty); bv=qty-gv; } g.value=gv; b.value=bv; $('fnDef').hidden = bv===0; };
+    if(from==='bad'){ bv=Math.min(bv,qty); gv=qty-bv; } else { gv=Math.min(gv,qty); bv=qty-gv; } g.value=gv; b.value=bv; $('fnDef').hidden = bv===0;
+    if(isBox && lines.length===1){ lines[0].qty=bv; drawLines(); } };
   g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad'));
+  if(isBox){ drawLines();
+    $('fnLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') drawLines(); });
+    $('fnLines').addEventListener('click',e=>{ const t=e.target.closest('[data-lnrm]'); if(t){ lines.splice(+t.dataset.lnrm,1); if(lines.length===1) lines[0].qty=+b.value||0; drawLines(); } });
+    $('fnAdd').addEventListener('click',()=>{ lines.push({qty:0,part:'',reason:''}); drawLines(); }); }
   $('fnCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
   $('fnSave').addEventListener('click',()=>{
     const gv=+g.value, bv=+b.value, reason=$('fnReason')?$('fnReason').value:'';
-    if(bv>0 && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
+    if(bv>0 && !isBox && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
+    if(bv>0 && isBox){
+      if(lines.some(l=>!l.reason)){ $('fnMsg').textContent='Pick a reason on every line.'; return; }
+      if(lines.some(l=>l.reason!=='Manufacturer Defect' && !l.part)){ $('fnMsg').textContent='Pick the part on every line.'; return; }
+      if(lines.reduce((n,l)=>n+(+l.qty||0),0)!==bv || lines.some(l=>!(+l.qty>0))){ $('fnMsg').textContent='The line quantities must add up to '+bv+'.'; return; }
+    }
     $('fnSave').disabled=true;
-    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():''); $('sheetHost').innerHTML=''; toast(stage+' finished'+(bv?` — ${bv} to rework`:'')); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; toast(stage+' finished'+(bv?` — ${bv} bad`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
   });
 }
 </script>
