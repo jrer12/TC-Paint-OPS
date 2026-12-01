@@ -823,7 +823,7 @@ function applySnapshot(key, recs){
 }
 
 // ---------------- app state ----------------
-const APP = { bom: [], bomBySku: {}, bomCodeNames: {}, schedule: [], rowStateMap: {}, manualPlan: [], activeProjects: [], jobs: [], boxes: [], flats: [], bins: [], defects: [], events: [], skuRoutes: {}, invRaw: [], invOverrides: {}, qtyBasis: 'remaining', meta: {} };
+const APP = { bom: [], bomBySku: {}, bomCodeNames: {}, schedule: [], rowStateMap: {}, manualPlan: [], activeProjects: [], jobs: [], boxes: [], flats: [], bins: [], defects: [], events: [], role: '', skuRoutes: {}, invRaw: [], invOverrides: {}, qtyBasis: 'remaining', meta: {} };
 
 function rebuildBomIndex(){
   APP.bomBySku = {}; APP.bomCodeNames = {};
@@ -2209,7 +2209,7 @@ function attachJobListeners(){
   arrQ(query(collection(db,'flats'), where('open','==',true)), a=>{ APP.flats=a; });
   arrQ(query(collection(db,'defects'), where('rework','==','waiting')), a=>{ APP.defects=a; });
   try{ const since=new Date(Date.now()-86400000).toISOString();
-    unsubs.push(onSnapshot(query(collection(db,'events'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
+    unsubs.push(onSnapshot(query(collection(db,'blocked_scans'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
   unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; }, note));
 }
 function defaultFlatRoute(type){
@@ -2427,30 +2427,70 @@ function renderJobsList(){
   const shown=[...APP.jobs, ...(APP.oldJobs||[]).filter(o=>!APP.jobs.some(j=>j.num===o.num))].sort((x,y)=>String(y.num).localeCompare(String(x.num)));
   document.getElementById('jbMeta').textContent=`${APP.jobs.length} open job${APP.jobs.length===1?'':'s'}`+((APP.oldJobs||[]).length?` · ${APP.oldJobs.length} finished loaded`:'');
   body.innerHTML = shown.length ? shown.map(j=>{
-    const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num);
+    const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num), lead=APP.role==='lead'||APP.role==='admin', adm=APP.role==='admin';
     const untouched = legacy ? lb.every(b=>b.status==='new') : (fl.length>0 && fl.every(f=>f.status==='new'));
     const desc = legacy ? '<span class="colornote">earlier test format</span>'
       : (j.kind==='rework'?`<span class="flag mixed">REWORK of JOB ${escH((j.origJobs||[]).join(', '))}</span><br>`:'')+(j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
-    return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span>${j.open===false?'<div class="colornote">finished</div>':''}</td>
+    return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span>${j.status==='stopped'?'<div class="colornote" style="color:var(--danger)">stopped'+(j.stop_reason?': '+escH(j.stop_reason):'')+'</div>':j.open===false?'<div class="colornote">finished</div>':''}</td>
       <td>${escH(j.sku)}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(j.design||'')}</div></td>
       <td style="font-size:.74rem;">${desc}</td>
       <td class="num">${legacy?(j.bins||[]).length:(j.groups||[]).reduce((s,g)=>s+(g.cases||[]).length,0)}</td><td class="num">${j.total||0}</td>
       <td style="font-size:.72rem;color:var(--paper-dim);">${escH(String(j.created_at||'').slice(0,10))}<br>${escH(j.created_by||'')}</td>
-      <td>${legacy?'':`<button class="btn-ghost" data-jblabels="${escH(j.num)}">Labels</button> `}${untouched?`<button class="btn-ghost" data-jbdel="${escH(j.num)}">Delete</button>`:''}</td></tr>`;
+      <td>${legacy?'':`<button class="btn-ghost" data-jblabels="${escH(j.num)}">Labels</button> `}${(lead&&!legacy&&j.open!==false)?`<button class="btn-ghost" data-jbstop="${escH(j.num)}">Stop</button> `:''}${(lead&&j.status==='stopped')?`<button class="btn-ghost" data-jbresume="${escH(j.num)}">Resume</button> `:''}${(adm||(lead&&untouched))?`<button class="btn-ghost" data-jbdel="${escH(j.num)}">Delete</button> `:''}${adm?`<button class="btn-ghost" data-jbdelall="${escH(j.num)}" title="Also removes its defects, scan log and any rework jobs made only from it">Delete all</button>`:''}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="colornote">No jobs yet.</td></tr>';
 }
-document.getElementById('jbBody').addEventListener('click', async e=>{
-  const lab=e.target.dataset.jblabels, del=e.target.dataset.jbdel;
-  if(lab){ const j=APP.jobs.find(x=>x.num===lab) || (APP.oldJobs||[]).find(x=>x.num===lab); if(j) showLabels(j); }
-  else if(del){
-    if(!confirm('Delete JOB-'+del+' with its boxes and flats? Nothing has been scanned yet, so no history is lost.')) return;
-    const batch=writeBatch(db); batch.delete(doc(db,'jobs',del));
-    APP.boxes.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'boxes',b.id)));
-    APP.flats.filter(f=>f.job===del).forEach(f=>batch.delete(doc(db,'flats',f.id)));
-    APP.bins.filter(b=>b.job===del).forEach(b=>batch.delete(doc(db,'bins',b.id)));
-    { const jd=APP.jobs.find(x=>x.num===del)||{}; (jd.origDefects||[]).forEach(id=>batch.update(doc(db,'defects',id),{rework:'waiting', reworkJob:null})); }
-    try{ await batch.commit(); toast('Job deleted'); }catch(err){ console.error(err); toast('Could not delete the job'); }
+// ---------- stop / resume / delete a job ----------
+const jobDocIds = j => { const boxes=[], flats=[]; if(j.groups){ const n=(j.parts||[]).length; j.groups.forEach(g=>{ boxes.push(j.num+'-'+g.idx); for(let i=1;i<=n;i++) flats.push(j.num+'-'+g.idx+'-'+i); }); } return {boxes, flats}; };
+const findJob = num => APP.jobs.find(x=>x.num===num) || (APP.oldJobs||[]).find(x=>x.num===num);
+async function commitOps(ops){ for(let i=0;i<ops.length;i+=400){ const batch=writeBatch(db); ops.slice(i,i+400).forEach(f=>f(batch)); await batch.commit(); } }
+async function setJobStopped(num, stop){
+  const j=findJob(num); if(!j) return; const ids=jobDocIds(j), at=new Date().toISOString(), by=userEmail(), ops=[];
+  let reason=''; if(stop){ reason=(prompt('Stop JOB '+num+'?\nIts history is kept, it leaves the dashboard, and its labels can no longer be scanned.\n\nReason (optional):','')); if(reason===null) return; reason=reason.trim(); }
+  ops.push(b=>b.update(doc(db,'jobs',num), stop?{open:false,status:'stopped',stopped_at:at,stopped_by:by,stop_reason:reason}:{open:true,status:'active',stopped_at:null,stopped_by:null,stop_reason:null}));
+  ids.boxes.forEach(id=>ops.push(b=>b.update(doc(db,'boxes',id),{open:!stop, stopped:!!stop})));
+  ids.flats.forEach(id=>ops.push(b=>b.update(doc(db,'flats',id),{open:!stop, stopped:!!stop})));
+  try{ await commitOps(ops); if(stop){ APP.oldJobs=[...(APP.oldJobs||[]).filter(x=>x.num!==num), {...j,open:false,status:'stopped',stop_reason:reason}]; } else { APP.oldJobs=(APP.oldJobs||[]).filter(x=>x.num!==num); } renderJobsList(); toast(stop?'Job stopped':'Job resumed'); }
+  catch(err){ console.error(err); toast(err&&err.code==='permission-denied'?'Only leads and admins can do that':'Could not update the job'); }
+}
+async function removeJob(num, everything){
+  const j=findJob(num); if(!j) return;
+  const ids=jobDocIds(j), q=(col,f,v)=>getDocs(query(collection(db,col), where(f,'==',v)));
+  const scans=APP.flats.filter(f=>f.job===num).reduce((n,f)=>n+Object.keys(f.stages||{}).length,0)+APP.boxes.filter(x=>x.job===num).reduce((n,x)=>n+Object.keys(x.stages||{}).length,0);
+  const targets=[{job:j, ids}];                                   // jobs to remove (the job itself, plus rework jobs made only from it when removing everything)
+  const defs=[], logs=[], extra=[];
+  try{
+    if(everything){
+      (await getDocs(query(collection(db,'jobs'), where('origJobs','array-contains',num)))).forEach(d=>{ const r=d.data(); if((r.origJobs||[]).length===1) targets.push({job:r, ids:jobDocIds(r)}); });
+    }
+    for(const t of targets){
+      if(everything){ (await q('defects','job',t.job.num)).forEach(d=>defs.push(d.id)); (await q('events','job',t.job.num)).forEach(d=>logs.push(['events',d.id])); (await q('blocked_scans','job',t.job.num)).forEach(d=>logs.push(['blocked_scans',d.id])); }
+      else (APP.defects||[]).filter(d=>d.job===t.job.num).forEach(d=>defs.push(d.id));
+      if(!t.job.groups) (await q('bins','job',t.job.num)).forEach(d=>extra.push(['bins',d.id]));
+    }
+  }catch(err){ console.error(err); toast('Could not look up everything that belongs to this job'); return; }
+  const nBoxes=targets.reduce((n,t)=>n+t.ids.boxes.length,0), nFlats=targets.reduce((n,t)=>n+t.ids.flats.length,0);
+  const names=targets.map(t=>t.job.kind==='rework'?t.job.num:'JOB-'+t.job.num).join(', ');
+  let msg=`Delete ${names}?\n\n${nBoxes} box${nBoxes===1?'':'es'} and ${nFlats} flat${nFlats===1?'':'s'} will be removed${scans?` (${scans} step${scans===1?'':'s'} already logged)`:''}.\n`
+    +(everything?`Also removed: ${defs.length} defect record${defs.length===1?'':'s'} and ${logs.length} scan-log entr${logs.length===1?'y':'ies'}.\nThis cannot be undone, and it takes the job out of your defect statistics.`
+                 :`Defects still waiting for rework from this job (${defs.length}) are removed too. Other history is kept.\nThis cannot be undone.`);
+  if(!confirm(msg)) return;
+  if(everything){ const t=prompt('To delete everything, type the job number ('+num+'):',''); if(t===null || t.trim().toUpperCase()!==String(num).toUpperCase()){ toast('Not deleted: the number did not match'); return; } }
+  const ops=[];
+  for(const t of targets){
+    ops.push(b=>b.delete(doc(db,'jobs',t.job.num))); t.ids.boxes.forEach(id=>ops.push(b=>b.delete(doc(db,'boxes',id)))); t.ids.flats.forEach(id=>ops.push(b=>b.delete(doc(db,'flats',id))));
+    if(t.job.kind==='rework'){ for(const id of (t.job.origDefects||[])){ try{ const ex=await getDoc(doc(db,'defects',id)); if(ex.exists() && !defs.includes(id)) ops.push(b=>b.update(doc(db,'defects',id),{rework:'waiting', reworkJob:null})); }catch(e){} } }
   }
+  defs.forEach(id=>ops.push(b=>b.delete(doc(db,'defects',id)))); logs.forEach(([c,id])=>ops.push(b=>b.delete(doc(db,c,id)))); extra.forEach(([c,id])=>ops.push(b=>b.delete(doc(db,c,id))));
+  try{ await commitOps(ops); APP.oldJobs=(APP.oldJobs||[]).filter(x=>!targets.some(t=>t.job.num===x.num)); renderJobsList(); renderActiveProjects(); toast(everything?'Job and all its records deleted':'Job deleted'); }
+  catch(err){ console.error(err); toast(err&&err.code==='permission-denied'?'Only admins can delete':'Could not delete the job'); }
+}
+document.getElementById('jbBody').addEventListener('click', async e=>{
+  const d=e.target.dataset; if(!d) return;
+  if(d.jblabels){ const j=findJob(d.jblabels); if(j) showLabels(j); }
+  else if(d.jbstop) setJobStopped(d.jbstop,true);
+  else if(d.jbresume) setJobStopped(d.jbresume,false);
+  else if(d.jbdel) removeJob(d.jbdel,false);
+  else if(d.jbdelall) removeJob(d.jbdelall,true);
 });
 document.getElementById('jbSetNext').addEventListener('click', async ()=>{
   const max=APP.jobs.reduce((m,j)=>Math.max(m,parseInt(j.num,10)||0),0);
@@ -2542,6 +2582,7 @@ async function startApp(){
   initial.push(single('qty_basis', v=>{ APP.qtyBasis = v || 'remaining'; }));
   initial.push(single('inventory_raw', v=>{ if(v!==undefined) APP.invRaw = v; }));
   const results = await Promise.all(initial);
+  try{ const sd=await getDoc(doc(db,'staff',String(userEmail()).toLowerCase())); APP.role = sd.exists() ? (sd.data().role||'operator') : ''; }catch(e){ APP.role=''; }
   await migrateOpenFlags();
   attachJobListeners();
 
