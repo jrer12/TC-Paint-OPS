@@ -30,6 +30,7 @@
   .tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:1px solid var(--steel-700);}
   .tabbtn{background:none;border:none;color:var(--paper-dim);padding:10px 18px;font-size:.88rem;font-weight:600;
     cursor:pointer;border-bottom:3px solid transparent;font-family:var(--sans);}
+  #tab-history table{display:block;overflow-x:auto;white-space:nowrap;} #tab-history .tag{background:var(--line);border-radius:4px;padding:1px 6px;font-size:.72rem;}
   .tabbtn.active{color:var(--paper);border-bottom-color:var(--safety);}
   .tabpage{display:none;}
   .tabpage.active{display:block;}
@@ -294,6 +295,7 @@
     <button class="tabbtn" data-tab="active">Production Dashboard</button>
     <button class="tabbtn" data-tab="jobs">Jobs &amp; Labels</button>
     <button class="tabbtn" data-tab="sched">Schedule Editor</button>
+    <button class="tabbtn" data-tab="history" id="histTabBtn" style="display:none">History</button>
     <button class="tabbtn" data-tab="inventory">Paint Inventory</button>
     <button class="tabbtn" data-tab="bom">BOM Library</button>
     <button class="tabbtn" data-tab="data">Data &amp; Import</button>
@@ -390,6 +392,23 @@
   </div>
 
   <!-- ============ TAB: INVENTORY ============ -->
+  <div class="tabpage" id="tab-history">
+    <div class="panel">
+      <h2>History <span class="h2sub">look up any job or flat: who did each step, when, and how long. Reads only what you ask for.</span></h2>
+      <div class="toolbar no-print">
+        <input type="text" id="histQ" placeholder="Job number (e.g. 00045 or R00001) or flat (e.g. 00045-1-2)" style="min-width:300px;">
+        <button class="btn-ghost" id="histGo">Look up</button>
+        <span class="colornote" id="histReads"></span>
+      </div>
+      <div id="histOut" class="colornote">Type a job or flat number, or load finished jobs below.</div>
+    </div>
+    <div class="panel">
+      <h2>Finished jobs <span class="h2sub">newest first, loaded 14 days at a time</span></h2>
+      <div class="toolbar no-print"><button class="btn-ghost" id="histMore">Load last 14 days</button> <span class="colornote" id="histListMeta"></span></div>
+      <div id="histList"></div>
+    </div>
+  </div>
+
   <div class="tabpage" id="tab-inventory">
 
     <div class="panel">
@@ -1862,7 +1881,7 @@ function updateMetaLabels(){
   document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(APP.meta.inventory_updated)}`;
   document.getElementById('headerChips').innerHTML = `
     <span class="stat-chip live">● Live — updates appear for everyone</span>
-    <span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
+    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;">Scan station ▸</a> <span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
     <span class="stat-chip">${APP.schedule.length} schedule rows</span>
     <span class="stat-chip hi">${APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length} linked to a BOM card</span>
     <span class="stat-chip">${APP.invRaw.length} colors in inventory</span>
@@ -2500,6 +2519,100 @@ document.getElementById('jbSetNext').addEventListener('click', async ()=>{
   try{ await setDoc(doc(db,'counters','job'),{n:v-1}); toast('Next job will be JOB-'+padJob(v)); }catch(err){ toast('Could not set the number'); }
 });
 
+// ---------------- history (on-demand reads only) ----------------
+const HIST={cache:{}, reads:0, list:[], from:null};
+const hReads=()=>{ const e=document.getElementById('histReads'); if(e) e.textContent=HIST.reads+' document'+(HIST.reads===1?'':'s')+' read since you opened this page'; };
+const hDoc=async(col,id)=>{ HIST.reads++; hReads(); return getDoc(doc(db,col,id)); };
+const hQuery=async(q)=>{ const sn=await getDocs(q); HIST.reads+=Math.max(sn.size,1); hReads(); const a=[]; sn.forEach(d=>a.push(d.data())); return a; };
+function hDur(ms){ if(ms==null||isNaN(ms)) return '—'; if(ms<60000) return '<1m'; const m=Math.round(ms/60000); return m<60? m+'m' : Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; }
+function hNorm(q){ q=String(q||'').trim().toUpperCase(); if(/^\d{1,5}$/.test(q)) return {job:q.padStart(5,'0')}; if(/^R\d{1,5}$/.test(q)) return {job:'R'+q.slice(1).padStart(5,'0')}; const m=q.match(/^(R?\d{5})-(\d+)-(\d+)$/); if(m) return {job:m[1], flat:q}; return null; }
+async function histLoad(num){
+  if(HIST.cache[num]) return HIST.cache[num];
+  const js=await hDoc('jobs',num); if(!js.exists()) return null;
+  const q=(col)=>hQuery(query(collection(db,col), where('job','==',num)));
+  const [boxes,flats,defects]=await Promise.all([q('boxes'),q('flats'),q('defects')]);
+  boxes.sort((a,b)=>a.idx-b.idx); flats.sort((a,b)=>a.box-b.box||a.n-b.n);
+  return (HIST.cache[num]={job:js.data(), boxes, flats, defects});
+}
+function hSteps(holder, only){
+  const st=holder.stages||{}; let rows=Object.keys(st).map(k=>({stage:k,...st[k]})).filter(r=>!only||only.includes(r.stage));
+  rows.sort((a,b)=>String(a.start_at||'').localeCompare(String(b.start_at||'')));
+  return rows;
+}
+function hStepTable(rows){
+  if(!rows.length) return '<div class="colornote">No steps scanned yet.</div>';
+  let prevEnd=null;
+  return '<table><thead><tr><th>Step</th><th>Who</th><th>Started</th><th>Finished</th><th>Time on step</th><th>Wait before</th><th>Good</th><th>Bad</th><th>Reason</th></tr></thead><tbody>'+rows.map(r=>{
+    const sa=r.start_at?new Date(r.start_at).getTime():null, ea=r.end_at?new Date(r.end_at).getTime():null;
+    const dur=r.state==='done'&&sa&&ea?hDur(ea-sa):'in progress', wait=(prevEnd&&sa)?hDur(sa-prevEnd):'—'; if(ea) prevEnd=ea;
+    return `<tr><td>${escH(r.stage)}${r.override?' <span class="tag">override</span>':''}</td><td>${escH(r.byName||r.by||'')}${r.finished_by&&r.finished_by!==r.by?' <span class="colornote">(finished by '+escH(r.finished_by)+')</span>':''}</td><td>${escH(fmtDate(r.start_at))}</td><td>${r.end_at?escH(fmtDate(r.end_at)):'—'}</td><td>${dur}</td><td>${wait}</td><td>${r.good==null?'':r.good}</td><td>${r.bad||''}</td><td>${escH(r.reason||'')}${r.note?' <span class="colornote">'+escH(r.note)+'</span>':''}</td></tr>`;
+  }).join('')+'</tbody></table>';
+}
+function hMadeBy(H,d){
+  const f=H.flats.find(x=>x.box===d.box && x.part===d.part) || (d.flat&&H.flats.find(x=>x.id===d.flat));
+  if(!f) return d.part==='(whole gun)'?'<span class="colornote">manufacturer defect: nothing to trace</span>':'';
+  const rows=hSteps(f).filter(r=>r.state==='done'||r.state==='in_progress');
+  return rows.length? rows.map(r=>`${escH(r.stage)}: <b>${escH(r.byName||r.by||'?')}</b> <span class="colornote">${escH(fmtDate(r.end_at||r.start_at))}</span>`).join(' · ') : '<span class="colornote">no steps recorded</span>';
+}
+function hDefects(H, withLinks){
+  if(!H.defects.length) return '<div class="colornote">No defects logged.</div>';
+  const ds=[...H.defects].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  return '<table><thead><tr><th>When</th><th>Station</th><th>Part</th><th>Qty bad</th><th>Reason</th><th>Logged by</th><th>Rework</th><th>Who made this part</th></tr></thead><tbody>'+ds.map(d=>`<tr><td>${escH(fmtDate(d.at))}</td><td>${escH(d.stage||'')}</td><td>${escH(d.part||'')}</td><td>${d.qty_bad||''}</td><td>${escH(d.reason||'')}</td><td>${escH(d.byName||d.by||'')}</td><td>${escH(d.rework==='created'?('→ '+(d.reworkJob||'rework')):d.rework==='return_to_mfr'?'back to manufacturer':(d.rework||''))}${withLinks&&d.reworkJob?` <button class="btn-ghost" data-histjob="${escH(d.reworkJob)}">open</button>`:''}</td><td>${hMadeBy(H,d)}</td></tr>`).join('')+'</tbody></table>';
+}
+function hJobView(H, focusFlat){
+  const j=H.job, state=j.status==='stopped'?'stopped'+(j.stop_reason?' ('+j.stop_reason+')':''):(j.open===false?'finished':'open');
+  let h=`<h3 style="margin:6px 0;">${escH(j.num)} · ${escH(j.sku||'')} · ${escH(j.design||'')}</h3><div class="colornote">${j.total||''} guns · created ${escH(fmtDate(j.created_at))} · ${escH(state)}</div>`;
+  if(j.kind==='rework') h+=`<div class="colornote" style="margin-top:4px;">Rework made from: ${(j.origJobs||[]).map(o=>`<button class="btn-ghost" data-histjob="${escH(o)}">${escH(o)}</button>`).join(' ')} <button class="btn-ghost" data-histtrace="${escH(j.num)}">Show who made the original parts</button></div><div id="histTrace"></div>`;
+  H.boxes.forEach(b=>{
+    h+=`<div class="jb-sec"><b>Box ${escH(b.label||b.idx)}</b> <span class="colornote">${b.qty||''} guns${b.stopped?' · stopped':''}</span>`;
+    const brs=hSteps(b); if(brs.length) h+=hStepTable(brs);
+    H.flats.filter(f=>f.box===b.idx).forEach(f=>{
+      const hl=focusFlat&&f.id===focusFlat;
+      h+=`<div style="margin:8px 0 2px;${hl?'outline:2px solid var(--safety);padding:4px;':''}"><b>${escH(f.part)}</b> <span class="colornote">${escH(f.id)} · ${f.qty||''} guns · route ${escH((f.route||[]).join(' → '))}</span></div>`+hStepTable(hSteps(f));
+    });
+    h+='</div>';
+  });
+  h+='<h3 style="margin:14px 0 4px;">Defects</h3>'+hDefects(H,true);
+  return h;
+}
+async function histShow(num, flat){
+  const out=document.getElementById('histOut'); out.innerHTML='Loading…';
+  try{ const H=await histLoad(num); if(!H){ out.textContent='No job '+num+' found.'; return; }
+    if(!H.job.groups){ out.textContent='Job '+num+' was made before step tracking, so it has no scan history.'; return; }
+    out.innerHTML=hJobView(H, flat); if(flat){ const e=out.querySelector('[style*=outline]'); if(e) e.scrollIntoView({block:'center'}); }
+  }catch(e){ console.error(e); out.textContent='Could not load that job.'; }
+}
+async function histTrace(num){
+  const box=document.getElementById('histTrace'); box.textContent='Loading…';
+  try{ const H=await histLoad(num); const ids=H.job.origDefects||[]; const ds=[];
+    for(const id of ids){ const s=await hDoc('defects',id); if(s.exists()) ds.push(s.data()); }
+    const jobs=[...new Set(ds.map(d=>d.job).filter(Boolean))]; let h='';
+    for(const jn of jobs){ const O=await histLoad(jn); if(!O) continue; h+=`<div class="colornote" style="margin-top:6px;">From job ${escH(jn)}</div>`+hDefects({...O, defects:ds.filter(d=>d.job===jn)}, false); }
+    box.innerHTML=h||'<div class="colornote">Original defects not found.</div>';
+  }catch(e){ console.error(e); box.textContent='Could not trace the original.'; }
+}
+function histOpen(){ hReads(); }
+async function histMore(){
+  const to=HIST.from||new Date().toISOString(); const from=new Date(new Date(to).getTime()-14*86400000).toISOString();
+  try{ const a=(await hQuery(query(collection(db,'jobs'), where('created_at','>=',from), where('created_at','<',to)))).filter(j=>j.open===false);
+    HIST.list=[...HIST.list,...a]; HIST.from=from; histRenderList(); }
+  catch(e){ console.error(e); toast('Could not load finished jobs'); }
+}
+function histRenderList(){
+  const l=[...HIST.list].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  document.getElementById('histListMeta').textContent=l.length+' finished job'+(l.length===1?'':'s')+' back to '+(HIST.from?new Date(HIST.from).toLocaleDateString():'—');
+  document.getElementById('histMore').textContent='Load 14 more days';
+  document.getElementById('histList').innerHTML=l.length?'<table><thead><tr><th>Job</th><th>SKU</th><th>Design</th><th>Guns</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>'+l.map(j=>`<tr><td>${escH(j.num)}${j.kind==='rework'?' <span class="tag">rework</span>':''}</td><td>${escH(j.sku||'')}</td><td>${escH(j.design||'')}</td><td>${j.total||''}</td><td>${escH(fmtDate(j.created_at))}</td><td>${j.status==='stopped'?'stopped':'finished'}</td><td><button class="btn-ghost" data-histjob="${escH(j.num)}">View</button></td></tr>`).join('')+'</tbody></table>':'<div class="colornote">None in this range yet.</div>';
+}
+document.getElementById('histGo').addEventListener('click',()=>{ const n=hNorm(document.getElementById('histQ').value); if(!n){ toast('Enter a job like 00045, R00001, or a flat like 00045-1-2'); return; } histShow(n.job,n.flat); });
+document.getElementById('histQ').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('histGo').click(); });
+document.getElementById('histMore').addEventListener('click',histMore);
+document.getElementById('tab-history').addEventListener('click',e=>{
+  const b=e.target.closest('[data-histjob],[data-histtrace]'); if(!b) return;
+  if(b.dataset.histjob){ document.getElementById('histQ').value=b.dataset.histjob; histShow(b.dataset.histjob); window.scrollTo({top:0}); }
+  else histTrace(b.dataset.histtrace);
+});
+
 // ---------------- tabs ----------------
 document.querySelectorAll('.tabbtn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
@@ -2510,6 +2623,7 @@ document.querySelectorAll('.tabbtn').forEach(btn=>{
     if(btn.dataset.tab==='sched') renderSchedEditor();
     if(btn.dataset.tab==='active') renderActiveProjects();
     if(btn.dataset.tab==='jobs') openJobsTab();
+    if(btn.dataset.tab==='history') histOpen();
   });
 });
 
@@ -2583,6 +2697,7 @@ async function startApp(){
   initial.push(single('inventory_raw', v=>{ if(v!==undefined) APP.invRaw = v; }));
   const results = await Promise.all(initial);
   try{ const sd=await getDoc(doc(db,'staff',String(userEmail()).toLowerCase())); APP.role = sd.exists() ? (sd.data().role||'operator') : ''; }catch(e){ APP.role=''; }
+  document.getElementById('histTabBtn').style.display=(APP.role==='lead'||APP.role==='admin')?'':'none';
   await migrateOpenFlags();
   attachJobListeners();
 
