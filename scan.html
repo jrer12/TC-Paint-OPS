@@ -87,7 +87,8 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
 
-const STATIONS = ['Disassembly','CNC','Blast','Paint','Laser','Assembly'];
+const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
+const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat" belongs to the Paint station
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
   'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Manufacturer Defect'];
@@ -112,6 +113,7 @@ function ladder(flat, box){
   if(bs.disassembly!==false) L.push({stage:'Disassembly', level:'box'});
   (flat.route||[]).forEach(s=>L.push({stage:s, level:'flat'}));
   if(bs.assembly!==false) L.push({stage:'Assembly', level:'box'});
+  if(bs.qc===true && bs.assembly!==false) L.push({stage:'QC', level:'box'});      // final check, after Assembly
   return L;
 }
 const recOf = (it, flat, box) => it.level==='box' ? rec(box, it.stage) : rec(flat, it.stage);
@@ -243,17 +245,18 @@ function render(){
     $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
       <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jb0.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
-  const myIdx = station ? L.findIndex(x=>x.stage===station) : -2;
+  const myIdxs = station ? L.map((x,i)=>stationOf(x.stage)===station?i:-1).filter(i=>i>=0) : [];
+  const myIdx = station ? (myIdxs.length ? (myIdxs.find(i=>st[i]!=='done') ?? myIdxs[myIdxs.length-1]) : -1) : -2;
   let banner='';
   if(station && !finished){
     let why='';
-    if(myIdx<0) why = boxId ? `A box scan is for Disassembly and Assembly. Scan a flat label for ${station}.` : `This flat has no ${station} step.`;
+    if(myIdx<0) why = boxId ? `A box scan is for the whole-box steps (Disassembly, Assembly, QC). Scan a flat label for ${station}.` : `This flat has no ${station} step.`;
     else if(st[myIdx]==='done') why=`${station} is already done on this flat.`;
     else if(st[myIdx]==='locked') why=whyLocked(myIdx,L,flat,box,sibs);
     if(why){
       const key=flat.id+'|'+station; if(((myIdx<0 && !boxId) || (myIdx>=0 && st[myIdx]==='locked')) && !blockedLogged.has(key)){ blockedLogged.add(key); logEvent('blocked', station, why); }
       banner=`<div class="banner bad">FLAGGED — cannot start ${esc(station)}<div class="why">${esc(why)}</div>
-        ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(station)}">Admin override: start ${esc(station)} anyway</button>`:''}</div>`;
+        ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(L[myIdx].stage)}">Admin override: start ${esc(L[myIdx].stage)} anyway</button>`:''}</div>`;
     }else if(st[myIdx]==='ready' || st[myIdx]==='active'){ banner=`<div class="banner ok">Ready for ${esc(station)}.</div>`; }
   }
   const jb = ctx.job||{};
@@ -282,9 +285,9 @@ function stepHtml(it,i,s,L,flat,box,sibs){
   const r=recOf(it,flat,box); let line='', btn='';
   if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}`; }
   else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
-    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button>`; }
+    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button><button class="big alt" data-release="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Release — hand back so someone else can start</button>`; }
   else if(s==='ready'){
-    if(!isLead() && it.stage!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(it.stage)}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
+    if(!isLead() && stationOf(it.stage)!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(stationOf(it.stage))}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
     else { line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; } }
   else line=esc(whyLocked(i,L,flat,box,sibs));
   return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
@@ -314,16 +317,28 @@ async function loadFresh(tx){
   return {fr, br, flat, box, sibs};
 }
 async function doStart(stage, override){
-  if(!isLead() && stage!==station) throw new Error('Set your station to '+stage+' first');
+  if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
   await runTransaction(db, async tx=>{
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage);
     if(i<0) throw new Error('This flat has no '+stage+' step');
     const s=statusOf(i,L,flat,box,sibs);
     if(s!=='ready' && !(override && isAdmin() && s==='locked')) throw new Error(s==='locked'?whyLocked(i,L,flat,box,sibs):'Already started');
     const r={state:'in_progress', by:me.email, byName:me.name, start_at:new Date().toISOString()}; if(override) r.override={by:me.email, reason:override};
+    { const prev=recOf(L[i],flat,box); if(prev && prev.history) r.history=prev.history; }      // keep who had it before a release
     if(L[i].level==='box') tx.update(br,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
     else tx.update(fr,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
     evSet(tx, override?'override':'start', flat, stage, override||'');
+  });
+}
+async function doRelease(stage, why){        // hands an in-progress step back to "ready"; the earlier start stays in the history
+  await runTransaction(db, async tx=>{
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+    if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can release this step');
+    const now=new Date().toISOString(), rel={state:'released', history:[...(r.history||[]), {by:r.by, byName:r.byName||'', start_at:r.start_at, released_at:now, released_by:me.email, why:why||''}]};
+    if(L[i].level==='box') tx.update(br,{['stages.'+stage]:rel, cur:null, curBy:null});
+    else tx.update(fr,{['stages.'+stage]:rel, cur:null, curBy:null});
+    evSet(tx,'release',flat,stage,(why||'')+(r.by!==me.email?' (released by lead, started by '+(r.byName||r.by)+')':''));
   });
 }
 async function doFinish(stage, good, bad, reason, note, lines){
@@ -344,8 +359,8 @@ async function doFinish(stage, good, bad, reason, note, lines){
     const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:reasons, note:bad>0?(note||''):'', finished_by:me.email};
     if(isBox){
       const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
-      const upd={['stages.'+stage]:done, cur:null, curBy:null, status: stage==='Assembly'?'done':'in_progress'};
-      upd.goodQty = stage==='Assembly' ? good : gq(box)-mfr;
+      const upd={['stages.'+stage]:done, cur:null, curBy:null, status: L[L.length-1].stage===stage?'done':'in_progress'};
+      upd.goodQty = (stage==='Assembly'||stage==='QC') ? good : gq(box)-mfr;
       tx.update(br, upd);
       if(stage==='Disassembly') sibs.forEach(f=>{ const sub=defs.filter(d=>d.part==='(whole gun)'||d.part===f.part).reduce((n,d)=>n+d.qty,0); if(sub>0) tx.update(doc(db,'flats',f.id),{goodQty:gq(f)-sub}); });
     }else{
@@ -358,13 +373,14 @@ async function doFinish(stage, good, bad, reason, note, lines){
     evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
   });
 }
-window.__scan = {doStart, doFinish};
+window.__scan = {doStart, doFinish, doRelease};
 
 const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
 document.addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return;
   if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); toast(t.dataset.start+' started'); });
   else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
+  else if(t.dataset.release){ const why=prompt('Release '+t.dataset.release+' so someone else can start it? Add a short reason (optional).'); if(why!==null) guard(async()=>{ await doRelease(t.dataset.release, why.trim()); toast(t.dataset.release+' released'); render(); }); }
   else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
 });
 function openFinish(stage, level){
