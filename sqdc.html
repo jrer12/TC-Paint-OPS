@@ -176,9 +176,14 @@ function dayGoal(s,hasData){
   const mc=monthCfg(s); if(mc.goal>0) return mc.goal/workDays(ym(s));
   return +CFG.daily_goal||0;
 }
+function applyManual(A){            // typed daily numbers count only for days with no scan data
+  let n=0; (D.days||[]).forEach(r=>{ const m=r.manual; if(!m) return; const b=A.byDay[r.date]; if(b && (b.fin>0||b.qcb>0||b.rw>0)) return;
+    A.byDay[r.date]={fin:+m.good||0,qcb:+m.rejqc||0,rw:+m.rework||0,mfr:0,ppl:{},manual:true}; A.fin+=+m.good||0; n++; });
+  A.manualDays=n; return A;
+}
 function calc(){
-  const A=agg(D.daily), good=A.fin;
-  const mfr=(A.rsn.manufacturer_defect||{}).n||0, rejQC=A.st.QC?A.st.QC.b:0, rework=Math.max(0,sum(Object.entries(A.st).filter(([s])=>s!=='QC'),([,o])=>o.b)-mfr);
+  const A=applyManual(agg(D.daily)), good=A.fin;
+  const mfr=(A.rsn.manufacturer_defect||{}).n||0, bds=Object.values(A.byDay), rejQC=sum(bds,b=>b.qcb), rework=sum(bds,b=>b.rw);
   const total=good+rejQC+rework;
   const all=eachDay(D.s,D.e), hasData=s=>!!A.byDay[s]&&A.byDay[s].fin>0;
   const cols=all.filter(s=>!isWE(s)||hasData(s));
@@ -249,11 +254,14 @@ function renderQ(M){
   $('pQ').innerHTML=`<div class="ph"><h2>Quality</h2><span class="tag a">from scans</span>${note}</div>
    <div class="kp"><div class="k"><span>Total guns</span><b>${n0(t)}</b></div><div class="k g"><span>Good</span><b>${n0(g)}</b></div><div class="k r"><span>Rejects at QC</span><b>${n0(rq)}</b></div><div class="k y"><span>Rework</span><b>${n0(rw)}</b></div></div>
    <div class="kp"><div class="k"><span>Rejects at QC %</span><b>${pcts(rqp)}</b></div><div class="k"><span>Total rejects %</span><b>${pcts(tp)}</b></div></div>
-   <div class="tiny">Total rejects % = (rejects at QC + rework) ÷ total guns, where total = good + rejects at QC + rework.${M.mfr?` Manufacturer defects (${n0(M.mfr)}) are left out of rework.`:''}</div>
+   <div class="tiny">Total rejects % = (rejects at QC + rework) ÷ total guns, where total = good + rejects at QC + rework.${A.manualDays?` ${A.manualDays} day${A.manualDays===1?'':'s'} use numbers typed in (days with scans always use the scans).`:''}${M.mfr?` Manufacturer defects (${n0(M.mfr)}) are left out of rework.`:''}</div>
    ${V.mode!=='day'&&!hist?`<h3>Total rejects % by day</h3>${barsSvg(dayRows.map(r=>r.l),dayRows.map(r=>Math.round(r.v*10)/10),null,RED)}`:''}
    <h3>Reasons for reject (Pareto)</h3>${hbars(par,{color:BLUE})}
    <h3>Corrective actions <span class="tiny">(${acts.length} open)</span></h3>
    ${acts.slice(0,6).map(a=>`<div class="tiny"><b>${esc(a.reason)}</b> — ${esc(a.action)} · ${esc(a.who||'')} ${a.due?'· due '+esc(a.due):''} <button class="x" data-closeact="${esc(a.id)}" title="Mark done">✓</button><button class="x" data-delact="${esc(a.id)}" title="Delete">✕</button></div>`).join('')||'<div class="tiny">None open.</div>'}
+   <details class="entry"><summary>Type in a day's numbers (before scanning started)</summary><div class="row">
+    <label class="f">Date<input type="date" id="mnD" value="${V.anchor}"></label><label class="f">Good<input type="number" id="mnG" min="0"></label><label class="f">Rejects at QC<input type="number" id="mnQ" min="0" value="0"></label><label class="f">Rework<input type="number" id="mnR" min="0" value="0"></label><button class="b p" id="mnSave">Save</button></div>
+    <div class="tiny">Use this for days that were tracked in Excel. If anyone scanned on that date, the scan numbers are used instead, so nothing is counted twice.</div></details>
    <details class="entry"><summary>Add a corrective action</summary><div class="row">
     <label class="f">Reason<input id="acR" list="acRl" style="width:200px"><datalist id="acRl">${reasonOpts}</datalist></label><label class="f">Who<input id="acW" style="width:110px"></label><label class="f">When<input type="date" id="acD"></label></div>
     <label class="f">Corrective action<textarea id="acA" rows="2"></textarea></label><label class="f">Comments<input id="acC" style="width:100%"></label><button class="b p" id="acSave" style="margin-top:6px">Save</button></details>`;
@@ -359,6 +367,8 @@ document.addEventListener('click', e=>{
   if(d.xp){ setFull(FULL===d.xp?null:d.xp); return; }
   if(t.id==='sfSave'){ if(!val('sfD')||!val('sfW').trim()){ toast('Add a date and what happened'); return; } wr(()=>setDoc(doc(db,'safety_log',newId('S')),{date:val('sfD'),time:val('sfT'),name:val('sfN').trim(),type:val('sfY'),what:val('sfW').trim(),by:ME}),'Saved'); }
   else if(d.delsafe){ if(confirm('Delete this safety entry?')) wr(()=>deleteDoc(doc(db,'safety_log',d.delsafe)),'Deleted'); }
+  else if(t.id==='mnSave'){ const g=+val('mnG'), q=+val('mnQ'), r=+val('mnR'); if(!val('mnD')||!(g>=0)||val('mnG')===''||!(q>=0)||!(r>=0)){ toast('Add a date and the three numbers'); return; }
+    wr(()=>setDoc(doc(db,'sqdc_days',val('mnD')),{date:val('mnD'),manual:{good:g,rejqc:q,rework:r}},{merge:true}),'Saved'); }
   else if(t.id==='acSave'){ if(!val('acR').trim()||!val('acA').trim()){ toast('Add a reason and an action'); return; } wr(()=>setDoc(doc(db,'actions',newId('A')),{reason:val('acR').trim(),action:val('acA').trim(),who:val('acW').trim(),due:val('acD'),comments:val('acC').trim(),status:'open',month:ym(V.anchor),created:new Date().toISOString(),by:ME}),'Saved'); }
   else if(d.closeact) wr(()=>setDoc(doc(db,'actions',d.closeact),{status:'closed',closed_at:new Date().toISOString()},{merge:true}),'Marked done');
   else if(d.delact){ if(confirm('Delete this action?')) wr(()=>deleteDoc(doc(db,'actions',d.delact)),'Deleted'); }
@@ -384,11 +394,11 @@ async function importExcel(){
     '2026-11':[['Paint not cured / missing catalyst',32],['Missing paint / not fully painted',121],['Scratched during assembly',68],['Heavy paint / runs',38],['Stencil / tape masking blowout',37],['Stencil / tape masking incorrect',27],['Paint dry sprayed',2],['Blast media in paint',17],['Lasered incorrectly',35],['Paint wrong color',6],['Paint chips off',16],['Dropped on floor',1],['Paint overspray',1]]};
   const hr={}; Object.entries(reasons).forEach(([k,a])=>hr[k]=a.map(([r,q])=>({r,q})));
   const safety=[['2026-08-03','','Andrew','Andrew cut hand with flat head screw driver'],['2026-08-04','12:00','Cody','Left with back pain after lifting pallet'],['2026-08-05','','Cole','Cut pinky with flathead screw driver'],['2026-08-18','','Kristian','Scraped finger with brass punch']];
-  const days=[['2026-11-30',191,{}],['2026-12-01',203.15,{'Waiting for guns':20}],['2026-12-02',199.47,{'Waiting for guns':60,'Sorting CZs':30}]];
+  const days=[['2026-11-30',191,{},{good:156,rejqc:0,rework:12}],['2026-12-01',203.15,{'Waiting for guns':20},{good:203,rejqc:0,rework:6}],['2026-12-02',199.47,{'Waiting for guns':60,'Sorting CZs':30},{good:235,rejqc:0,rework:25}]];
   wr(async()=>{
     await setDoc(doc(db,'sqdc_cfg','history'),{months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}}); HIST={months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}};
     for(const [d,tm,n,w] of safety) await setDoc(doc(db,'safety_log','xl_'+d.replace(/-/g,'')),{date:d,time:tm,name:n,type:'incident',what:w,by:ME,source:'excel'});
-    for(const [d,h,dt] of days) await setDoc(doc(db,'sqdc_days',d),{date:d,labor_hours:h,downtime:dt},{merge:true});
+    for(const [d,h,dt,mn] of days) await setDoc(doc(db,'sqdc_days',d),{date:d,labor_hours:h,downtime:dt,manual:mn},{merge:true});
   },'Excel history imported');
 }
 
