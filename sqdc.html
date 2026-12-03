@@ -41,7 +41,12 @@
   .msg{color:#e3a09b;font-size:.84rem;margin-top:6px;} .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:8px 14px;border-radius:8px;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .2s;} .toast.show{opacity:1;}
   svg text{fill:var(--dim);font-size:10px;} .leg{display:flex;gap:12px;font-size:.72rem;color:var(--dim);margin:4px 0;} .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
   .x{background:none;border:none;color:var(--dim);cursor:pointer;font-size:.9rem;}
-  @media print{ .top .nav,.bar,.entry,details,.x{display:none!important;} body{background:#fff;color:#000;} .panel{border-color:#999;background:#fff;} .k{background:#eee;} .k span,.dim,.tiny,h3{color:#333;} table.t th,table.t td{border-color:#ccc;} }
+  .xp{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:2px 8px;font-size:.72rem;cursor:pointer;}
+  .panel.full{position:fixed;inset:0;z-index:50;overflow:auto;border-radius:0;padding:18px 28px 40px;background:var(--bg);}
+  .panel.full svg{max-height:440px;} .panel.full .cross{max-width:520px;} .panel.full .cross u{height:36px;font-size:.8rem;}
+  .panel.full table.t{font-size:.9rem;} .panel.full .k b{font-size:1.6rem;} .panel.full .hb{font-size:.9rem;margin:6px 0;} .panel.full .hb .tr,.panel.full .hb .tr i{height:16px;}
+  body.nofs{overflow:hidden;}
+  @media print{ .xp{display:none!important;} .top .nav,.bar,.entry,details,.x{display:none!important;} body{background:#fff;color:#000;} .panel{border-color:#999;background:#fff;} .k{background:#eee;} .k span,.dim,.tiny,h3{color:#333;} table.t th,table.t td{border-color:#ccc;} }
 </style>
 </head>
 <body>
@@ -339,13 +344,19 @@ function render(){
   $('reads').textContent=D?`${D.reads} reads for this view`:'';
   if(!D) return; const M=calc(); window.__M=M;
   renderS(M); renderQ(M); renderD(M); renderC(M); renderDept(M); renderMore(M); renderCfg();
+  document.querySelectorAll('.panel[id]').forEach(p=>{ if(p.id==='pCfg') return; const h=p.querySelector('.ph'); if(h && !h.querySelector('.xp')){ const b=document.createElement('button'); b.className='xp'; b.dataset.xp=p.id; b.textContent='Full screen'; h.appendChild(b); } });
+  setFull(FULL);
 }
+let FULL=null;
+function setFull(id){ FULL=id; document.querySelectorAll('.panel[id]').forEach(p=>{ const on=p.id===id; p.classList.toggle('full',on); const b=p.querySelector('.xp'); if(b) b.textContent=on?'Close':'Full screen'; }); document.body.classList.toggle('nofs',!!id); if(id){ const p=$(id); if(p) p.scrollTop=0; } }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && FULL) setFull(null); });
 
 // ---------- saves ----------
 const wr=async(fn,msg)=>{ try{ await fn(); if(msg) toast(msg); CACHE={}; await load(true); }catch(e){ console.error(e); toast(e&&e.code==='permission-denied'?'Not allowed. Publish the latest rules.':'Could not save'); } };
 const val=id=>($(id)||{}).value||'';
 document.addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return; const d=t.dataset;
+  if(d.xp){ setFull(FULL===d.xp?null:d.xp); return; }
   if(t.id==='sfSave'){ if(!val('sfD')||!val('sfW').trim()){ toast('Add a date and what happened'); return; } wr(()=>setDoc(doc(db,'safety_log',newId('S')),{date:val('sfD'),time:val('sfT'),name:val('sfN').trim(),type:val('sfY'),what:val('sfW').trim(),by:ME}),'Saved'); }
   else if(d.delsafe){ if(confirm('Delete this safety entry?')) wr(()=>deleteDoc(doc(db,'safety_log',d.delsafe)),'Deleted'); }
   else if(t.id==='acSave'){ if(!val('acR').trim()||!val('acA').trim()){ toast('Add a reason and an action'); return; } wr(()=>setDoc(doc(db,'actions',newId('A')),{reason:val('acR').trim(),action:val('acA').trim(),who:val('acW').trim(),due:val('acD'),comments:val('acC').trim(),status:'open',month:ym(V.anchor),created:new Date().toISOString(),by:ME}),'Saved'); }
