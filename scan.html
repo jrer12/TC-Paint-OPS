@@ -78,7 +78,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -92,6 +92,14 @@ const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
   'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Manufacturer Defect'];
+const inc = increment;
+const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
+const pkey = e => String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');
+const dayKey = (d=new Date()) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const MAKER_STATIONS = ['CNC','Degrease','Blast','Paint','Laser'];
+// One small summary document per day for the admin SQDC page. Written after the step is saved and never awaited,
+// so a problem here can never stop a Start or Finish.
+function rollup(data){ try{ const p=setDoc(doc(db,'daily',dayKey()), {date:dayKey(), ...data}, {merge:true}); if(p && p.catch) p.catch(e=>console.warn('daily rollup skipped', e && e.code)); }catch(e){ console.warn('daily rollup skipped', e && e.code); } }
 const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -318,7 +326,9 @@ async function loadFresh(tx){
 }
 async function doStart(stage, override){
   if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
+  let ru=null;
   await runTransaction(db, async tx=>{
+    ru=null;
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage);
     if(i<0) throw new Error('This flat has no '+stage+' step');
     const s=statusOf(i,L,flat,box,sibs);
@@ -328,7 +338,13 @@ async function doStart(stage, override){
     if(L[i].level==='box') tx.update(br,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
     else tx.update(fr,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
     evSet(tx, override?'override':'start', flat, stage, override||'');
+    { const ends=[], add=o=>Object.values((o&&o.stages)||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); });
+      add(flat); add(box); if(L[i].level==='box') sibs.forEach(add);
+      const st=stationOf(stage); ru={};
+      if(ends.length){ const w=(Date.parse(r.start_at)-Math.max(...ends))/1000; if(w>0 && w<7*86400) ru.wait={[st]:{sec:inc(Math.round(w)), n:inc(1)}}; }
+      if(override) ru.ovr={[st]:inc(1)}; }
   });
+  if(ru && Object.keys(ru).length) rollup(ru);
 }
 async function doRelease(stage, why){        // hands an in-progress step back to "ready"; the earlier start stays in the history
   await runTransaction(db, async tx=>{
@@ -340,9 +356,12 @@ async function doRelease(stage, why){        // hands an in-progress step back t
     else tx.update(fr,{['stages.'+stage]:rel, cur:null, curBy:null});
     evSet(tx,'release',flat,stage,(why||'')+(r.by!==me.email?' (released by lead, started by '+(r.byName||r.by)+')':''));
   });
+  rollup({rel:{[stationOf(stage)]:inc(1)}});
 }
 async function doFinish(stage, good, bad, reason, note, lines){
+  let ru=null;
   await runTransaction(db, async tx=>{
+    ru=null;
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
     const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
     if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
@@ -367,11 +386,26 @@ async function doFinish(stage, good, bad, reason, note, lines){
       const last=(flat.route||[]).every(s=>s===stage || (rec(flat,s)||{}).state==='done');
       tx.update(fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status:last?'done':'in_progress'});
     }
+    const st=stationOf(stage), pk=pkey(r.by), pname=r.byName||r.by||'', secRaw=r.start_at?(Date.parse(done.end_at)-Date.parse(r.start_at))/1000:0, sec=Math.max(0,Math.min(secRaw||0,21600));
+    const finalStep=isBox && L[L.length-1].stage===stage, skuCode=(ctx.job||{}).sku||'', cz={}, rsn={};
+    const makers=d=>{ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!MAKER_STATIONS.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
+      if(d.part==='(whole gun)') return out;
+      if(isBox) sibs.filter(f=>f.part===d.part).forEach(f=>Object.entries(f.stages||{}).forEach(([k,x])=>{ if(x&&x.state==='done') add(stationOf(k),x.by,x.byName); }));
+      else add(st,r.by,r.byName); return out; };
+    defs.forEach(d=>{ const o=rsn[slug(d.reason)]=rsn[slug(d.reason)]||{label:d.reason,n:0}; o.n+=d.qty; });
+    const ruRsn={}; Object.entries(rsn).forEach(([k,o])=>{ ruRsn[k]={label:o.label, n:inc(o.n), st:{[st]:inc(o.n)}}; });
+    defs.forEach(d=>{ makers(d).forEach(m=>{ const k=pkey(m.by); cz[m.station]=cz[m.station]||{}; cz[m.station][k]={name:m.byName, n:inc(d.qty)}; }); });
+    ru={st:{[st]:{g:inc(good),b:inc(bad),n:inc(1),q:inc(good+bad),sec:inc(Math.round(sec))}}, ppl:{[pk]:{name:pname, st:{[st]:{g:inc(good),b:inc(bad),n:inc(1)}}}},
+        sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(bad), fin:inc(finalStep?good:0)}}};
+    if(finalStep) ru.fin=inc(good);
+    if(Object.keys(ruRsn).length) ru.rsn=ruRsn;
+    if(Object.keys(cz).length) ru.cz=cz;
     defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
-      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
+      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
         sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
     evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
   });
+  if(ru) rollup(ru);
 }
 window.__scan = {doStart, doFinish, doRelease};
 

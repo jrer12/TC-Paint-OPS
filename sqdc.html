@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQDC — Taylor Customs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
+         --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --blue:#4a90e2; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
+  *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 14px 40px;}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:1240px;margin:0 auto;flex-wrap:wrap;}
+  .top b{font-size:1.1rem;} .top .nav a,.top .nav button{color:var(--dim);font-size:.78rem;border:1px solid var(--line);border-radius:6px;padding:4px 9px;text-decoration:none;background:none;margin-left:6px;cursor:pointer;}
+  h2{font-size:1.02rem;margin:0;font-weight:700;} h3{font-size:.9rem;margin:12px 0 4px;font-weight:700;color:var(--dim);}
+  .dim{color:var(--dim);font-size:.8rem;} .tiny{font-size:.74rem;color:var(--dim);}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;}
+  .seg button{background:var(--card2);border:1px solid var(--line);color:var(--paper);padding:6px 12px;font-size:.84rem;cursor:pointer;}
+  .seg button:first-child{border-radius:6px 0 0 6px;} .seg button:last-child{border-radius:0 6px 6px 0;} .seg button.on{background:var(--safety);border-color:var(--safety);font-weight:700;}
+  button.b,input,select,textarea{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:6px;padding:6px 9px;font-size:.84rem;font-family:inherit;}
+  button.b{cursor:pointer;} button.b.p{background:var(--safety);border-color:var(--safety);font-weight:700;}
+  input[type=number]{width:84px;} textarea{width:100%;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;}
+  .grid.g2{grid-template-columns:repeat(auto-fit,minmax(520px,1fr));}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;}
+  .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;}
+  .tag{font-size:.68rem;padding:2px 8px;border-radius:5px;background:var(--card2);color:var(--dim);white-space:nowrap;}
+  .tag.a{background:rgba(92,138,92,.25);color:#a6cfa6;} .tag.m{background:rgba(201,154,46,.22);color:#e3c577;}
+  .kp{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;} .k{flex:1;min-width:92px;background:var(--card2);border-radius:8px;padding:6px 9px;}
+  .k span{display:block;font-size:.7rem;color:var(--dim);} .k b{font-size:1.25rem;font-weight:700;} .k.g b{color:#8fc48f;} .k.r b{color:#e08a84;} .k.y b{color:#e3c577;}
+  table.t{width:100%;border-collapse:collapse;font-size:.78rem;} table.t th,table.t td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400;}
+  table.t th:first-child,table.t td:first-child{text-align:left;} table.t th{color:var(--dim);font-size:.72rem;} table.t tr.s td{font-weight:700;background:var(--card2);} table.t td.sub{padding-left:16px;color:var(--dim);}
+  .scroll{overflow-x:auto;} .hb{display:flex;align-items:center;gap:6px;font-size:.78rem;margin:3px 0;} .hb .l{width:150px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);}
+  .hb .tr{flex:1;background:var(--card2);border-radius:3px;height:12px;position:relative;} .hb .tr i{display:block;height:12px;border-radius:3px;background:var(--blue);} .hb .v{width:78px;text-align:right;flex:none;}
+  .cross{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;max-width:340px;} .cross u{display:block;height:26px;border-radius:4px;background:var(--card2);text-decoration:none;font-size:.66rem;color:var(--dim);padding:3px 4px;}
+  .cross u.ok{background:rgba(92,138,92,.55);color:#e8f3e8;} .cross u.bad{background:#c0392b;color:#fff;} .cross u.nm{background:#c99a2e;color:#000;} .cross u.off{opacity:.45;}
+  .cross span{font-size:.66rem;color:var(--dim);text-align:center;}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0;} label.f{font-size:.72rem;color:var(--dim);display:flex;flex-direction:column;gap:2px;}
+  details{margin-top:8px;} summary{cursor:pointer;color:var(--dim);font-size:.8rem;}
+  .login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;} .login input{width:100%;margin:6px 0;}
+  .msg{color:#e3a09b;font-size:.84rem;margin-top:6px;} .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:8px 14px;border-radius:8px;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .2s;} .toast.show{opacity:1;}
+  svg text{fill:var(--dim);font-size:10px;} .leg{display:flex;gap:12px;font-size:.72rem;color:var(--dim);margin:4px 0;} .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
+  .x{background:none;border:none;color:var(--dim);cursor:pointer;font-size:.9rem;}
+  @media print{ .top .nav,.bar,.entry,details,.x{display:none!important;} body{background:#fff;color:#000;} .panel{border-color:#999;background:#fff;} .k{background:#eee;} .k span,.dim,.tiny,h3{color:#333;} table.t th,table.t td{border-color:#ccc;} }
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <b style="font-size:1.1rem">TC SQDC</b><div class="dim">Admins only. Sign in with your work email.</div>
+  <input id="em" type="email" placeholder="name@company.com" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button class="b p" id="go" style="width:100%">Sign in</button><div class="msg" id="lmsg"></div>
+</div>
+<div id="blocked" class="login" hidden><b>Admins only</b><div class="dim" style="margin:8px 0">This page is for admins. Your account doesn't have access.</div><a class="b" href="index.html" style="text-decoration:none;display:inline-block">Back to the planner</a> <button class="b" id="so1">Sign out</button></div>
+
+<div id="app" hidden>
+<div class="top"><b>SQDC <span class="dim">· admins only</span></b>
+  <div class="nav"><span class="dim" id="who"></span><a href="index.html">Planner</a><a href="scan.html">Scan</a><button id="so">Sign out</button></div></div>
+<div class="wrap">
+  <div class="bar">
+    <div class="seg" id="modeSeg"><button data-m="day">Day</button><button data-m="week" class="on">Week</button><button data-m="month">Month</button></div>
+    <button class="b" id="prev">◀</button><input type="date" id="anchor"><button class="b" id="next">▶</button><button class="b" id="today">Today</button>
+    <span class="dim" id="rangeLbl"></span><span style="flex:1"></span>
+    <span class="tiny" id="reads"></span><button class="b" id="reload">Reload</button><button class="b" id="xls">Excel</button><button class="b" id="prt">Print</button>
+  </div>
+  <div id="status" class="dim"></div>
+  <div class="grid g2">
+    <div class="panel" id="pS"></div>
+    <div class="panel" id="pQ"></div>
+    <div class="panel" id="pD"></div>
+    <div class="panel" id="pC"></div>
+  </div>
+  <div class="panel" style="margin-top:14px" id="pDept"></div>
+  <h3 style="margin-top:18px">More views</h3>
+  <div class="grid">
+    <div class="panel" id="pF"></div>
+    <div class="panel" id="pT"></div>
+    <div class="panel" id="pK"></div>
+    <div class="panel" id="pP"></div>
+  </div>
+  <div class="panel" style="margin-top:14px" id="pJ"></div>
+  <div class="panel entry" style="margin-top:14px" id="pCfg"></div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
+  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
+};
+const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
+const STATIONS=['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
+const BLUE='#4a90e2', ORANGE='#f47230', GREEN='#5c9a5c', GOLD='#e3b341', RED='#d05a52';
+const n0=v=>Math.round(+v||0).toLocaleString(), n1=v=>(Math.round((+v||0)*10)/10).toLocaleString(), n2=v=>(Math.round((+v||0)*100)/100).toFixed(2);
+const pct=(a,b)=>b>0?(100*a/b):null, pcts=v=>v==null?'—':(Math.round(v*10)/10)+'%';
+const pd=s=>new Date(s+'T00:00:00'), fd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addD=(s,n)=>{ const d=pd(s); d.setDate(d.getDate()+n); return fd(d); };
+const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const isWE=s=>[0,6].includes(pd(s).getDay()), ym=s=>s.slice(0,7);
+const todayS=()=>fd(new Date());
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const sum=(a,f)=>a.reduce((n,x)=>n+(+f(x)||0),0);
+
+let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}};
+let V={mode:'week', anchor:todayS()}, D=null, CACHE={}, READS=0, ME=null;
+
+// ---------- range ----------
+function range(){
+  const a=V.anchor;
+  if(V.mode==='day') return [a,a];
+  if(V.mode==='week'){ const dow=pd(a).getDay(), mon=addD(a, dow===0?-6:1-dow); return [mon, addD(mon,6)]; }
+  const f=a.slice(0,8)+'01', d=pd(f); d.setMonth(d.getMonth()+1); d.setDate(0); return [f, fd(d)];
+}
+function eachDay(s,e){ const o=[]; for(let x=s; x<=e; x=addD(x,1)) o.push(x); return o; }
+
+// ---------- loading ----------
+const listQ=async(col,...w)=>{ const sn=await getDocs(query(collection(db,col),...w)); const a=[]; sn.forEach(d=>a.push({id:d.id,...d.data()})); READS+=Math.max(a.length,1); return a; };
+async function loadCfg(){
+  try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); READS++; if(c.exists()) CFG={...CFG,...c.data(), months:{...(c.data().months||{})}}; }catch(e){ console.error(e); }
+  try{ const h=await getDoc(doc(db,'sqdc_cfg','history')); READS++; if(h.exists()) HIST={months:h.data().months||{}, reasons:h.data().reasons||{}}; }catch(e){ console.error(e); }
+}
+async function load(force){
+  const [s,e]=range(), key=V.mode+s+e, hit=CACHE[key];
+  if(!force && hit && Date.now()-hit.t<300000){ D=hit; render(); return; }
+  $('status').textContent='Loading…'; READS=0;
+  try{
+    const yStart=s.slice(0,4)+'-01-01';
+    const [daily,days,jobs,safety,actions]=await Promise.all([
+      listQ('daily',where('date','>=',s),where('date','<=',e)),
+      listQ('sqdc_days',where('date','>=',s),where('date','<=',e)),
+      listQ('jobs',where('ended_at','>=',s),where('ended_at','<=',e+'T23:59:59.999Z')),
+      listQ('safety_log',where('date','>=',addD(yStart,-366))),
+      listQ('actions')]);
+    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,reads:READS}; CACHE[key]=D;
+  }catch(err){ console.error(err); $('status').textContent=(err&&err.code==='permission-denied')?'Not allowed. Check that your account is an admin and the latest rules are published.':'Could not load. Try Reload.'; return; }
+  $('status').textContent=''; render();
+}
+
+// ---------- metrics ----------
+function agg(daily){
+  const A={st:{},ppl:{},rsn:{},sku:{},wait:{},rel:{},ovr:{},cz:{},fin:0,byDay:{}};
+  daily.forEach(d=>{
+    const bd=A.byDay[d.date]={fin:+d.fin||0,qcb:0,rw:0,mfr:+((d.rsn||{}).manufacturer_defect||{}).n||0,ppl:d.ppl||{}};
+    Object.entries(d.st||{}).forEach(([s,o])=>{ const t=A.st[s]=A.st[s]||{g:0,b:0,n:0,q:0,sec:0}; ['g','b','n','q','sec'].forEach(k=>t[k]+=+o[k]||0); if(s==='QC') bd.qcb+=+o.b||0; else bd.rw+=+o.b||0; });
+    bd.rw=Math.max(0,bd.rw-bd.mfr); A.fin+=+d.fin||0;
+    Object.entries(d.ppl||{}).forEach(([k,p])=>{ const t=A.ppl[k]=A.ppl[k]||{name:p.name,st:{}}; t.name=p.name||t.name; Object.entries(p.st||{}).forEach(([s,o])=>{ const u=t.st[s]=t.st[s]||{g:0,b:0,n:0}; u.g+=+o.g||0; u.b+=+o.b||0; u.n+=+o.n||0; }); });
+    Object.entries(d.rsn||{}).forEach(([k,o])=>{ const t=A.rsn[k]=A.rsn[k]||{label:o.label,n:0,st:{}}; t.n+=+o.n||0; Object.entries(o.st||{}).forEach(([s,v])=>t.st[s]=(t.st[s]||0)+(+v||0)); });
+    Object.entries(d.sku||{}).forEach(([k,o])=>{ const t=A.sku[k]=A.sku[k]||{label:o.label,design:o.design,bad:0,fin:0}; t.bad+=+o.bad||0; t.fin+=+o.fin||0; });
+    ['wait','rel','ovr'].forEach(f=>Object.entries(d[f]||{}).forEach(([s,o])=>{ if(f==='wait'){ const t=A.wait[s]=A.wait[s]||{sec:0,n:0}; t.sec+=+o.sec||0; t.n+=+o.n||0; } else A[f][s]=(A[f][s]||0)+(+o||0); }));
+    Object.entries(d.cz||{}).forEach(([s,m])=>Object.entries(m).forEach(([k,o])=>{ const t=(A.cz[s]=A.cz[s]||{})[k]=(A.cz[s][k]||{name:o.name,n:0}); t.n+=+o.n||0; }));
+  });
+  return A;
+}
+function monthCfg(s){ return CFG.months[ym(s)]||{}; }
+function workDays(month){ // working days in a month: set value or weekdays not marked off
+  const mc=CFG.months[month]||{}; if(mc.days>0) return mc.days;
+  const f=month+'-01', d=pd(f); d.setMonth(d.getMonth()+1); d.setDate(0);
+  return eachDay(f,fd(d)).filter(x=>!isWE(x) && !offDay(x)).length;
+}
+function offDay(s){ const r=((D&&D.days)||[]).find(x=>x.date===s); return !!(r&&r.off); }
+function dayGoal(s,hasData){
+  if(offDay(s)) return 0; if(isWE(s) && !hasData) return 0;
+  const mc=monthCfg(s); if(mc.goal>0) return mc.goal/workDays(ym(s));
+  return +CFG.daily_goal||0;
+}
+function calc(){
+  const A=agg(D.daily), good=A.fin;
+  const mfr=(A.rsn.manufacturer_defect||{}).n||0, rejQC=A.st.QC?A.st.QC.b:0, rework=Math.max(0,sum(Object.entries(A.st).filter(([s])=>s!=='QC'),([,o])=>o.b)-mfr);
+  const total=good+rejQC+rework;
+  const all=eachDay(D.s,D.e), hasData=s=>!!A.byDay[s]&&A.byDay[s].fin>0;
+  const cols=all.filter(s=>!isWE(s)||hasData(s));
+  const dayMap={}; D.days.forEach(x=>dayMap[x.date]=x);
+  const hours=sum(cols,s=>(dayMap[s]||{}).labor_hours);
+  const goal=sum(cols,s=>dayGoal(s,hasData(s)));
+  const hist=(V.mode==='month' && total===0 && HIST.months[ym(D.s)])?HIST.months[ym(D.s)]:null;
+  return {A,good,rejQC,rework,mfr,total,cols,dayMap,hours,goal,hasData,hist};
+}
+
+// ---------- charts ----------
+function barsSvg(labels,vals,goals,color){
+  const W=Math.max(360,labels.length*46), H=150, pad=20, mx=Math.max(1,...vals,...(goals||[]).map(x=>+x||0))*1.15, bw=Math.min(30,(W-10)/labels.length-8);
+  let s=`<svg viewBox="0 0 ${W} ${H+18}" width="100%" style="max-height:200px">`;
+  labels.forEach((l,i)=>{ const x=6+i*((W-12)/labels.length)+((W-12)/labels.length-bw)/2, h=Math.round(vals[i]/mx*(H-pad)), y=H-h;
+    s+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${color}"/>`;
+    if(vals[i]) s+=`<text x="${x+bw/2}" y="${y-3}" text-anchor="middle">${n0(vals[i])}</text>`;
+    s+=`<text x="${x+bw/2}" y="${H+12}" text-anchor="middle">${esc(l)}</text>`; });
+  if(goals){ labels.forEach((l,i)=>{ const g=+goals[i]||0; if(!g) return; const x0=6+i*((W-12)/labels.length), x1=x0+(W-12)/labels.length, y=H-Math.round(g/mx*(H-pad)); s+=`<line x1="${x0+2}" x2="${x1-2}" y1="${y}" y2="${y}" stroke="${GOLD}" stroke-width="1.5" stroke-dasharray="4 3"/>`; }); }
+  return s+'</svg>';
+}
+function lineSvg(labels,series){
+  const W=Math.max(380,labels.length*30), H=150, mx=Math.max(1,...series.flatMap(s=>s.vals))*1.1, st=(W-40)/Math.max(1,labels.length-1);
+  let s=`<svg viewBox="0 0 ${W} ${H+18}" width="100%" style="max-height:200px">`;
+  [0,.5,1].forEach(f=>{ const y=H-f*(H-10); s+=`<line x1="30" x2="${W-4}" y1="${y}" y2="${y}" stroke="#383c42"/><text x="2" y="${y+3}">${n0(mx/1.1*f)}</text>`; });
+  series.forEach(se=>{ const pts=se.vals.map((v,i)=>v==null?null:`${30+i*st},${H-v/mx*(H-10)}`).filter(Boolean); s+=`<polyline fill="none" stroke="${se.color}" stroke-width="2" ${se.dash?'stroke-dasharray="5 4"':''} points="${pts.join(' ')}"/>`; });
+  labels.forEach((l,i)=>{ if(labels.length<=14||i%Math.ceil(labels.length/12)===0) s+=`<text x="${30+i*st}" y="${H+12}" text-anchor="middle">${esc(l)}</text>`; });
+  return s+'</svg>';
+}
+function hbars(rows,{max,color=BLUE,fmt=n0}={}){
+  const mx=max||Math.max(1,...rows.map(r=>r.v));
+  return rows.map(r=>`<div class="hb"><span class="l" title="${esc(r.l)}">${esc(r.l)}</span><span class="tr"><i style="width:${Math.max(0,Math.min(100,r.v/mx*100))}%;background:${r.c||color}"></i></span><span class="v">${r.t!=null?esc(r.t):fmt(r.v)}</span></div>`).join('')||'<div class="dim">No data in this range.</div>';
+}
+const lbl=s=>DN[pd(s).getDay()]+' '+(+s.slice(8));
+const attC=p=>p==null?'':(p>=100?'g':p>=90?'y':'r');
+
+// ---------- panels ----------
+function renderS(M){
+  const yr=D.s.slice(0,4), inc=D.safety.filter(x=>x.type!=='near miss').sort((a,b)=>b.date.localeCompare(a.date)), nm=D.safety.filter(x=>x.type==='near miss');
+  const last=inc[0], since=last?Math.max(0,Math.round((pd(todayS())-pd(last.date))/86400000)):null;
+  const month=ym(V.mode==='month'?D.s:V.anchor), first=month+'-01', fd0=pd(first).getDay(), dim=new Date(+month.slice(0,4),+month.slice(5),0).getDate();
+  const byDate={}; D.safety.forEach(x=>{ byDate[x.date]=(byDate[x.date]==='bad'||x.type!=='near miss')?'bad':'nm'; });
+  let cells=DN.map(d=>`<span>${d[0]}</span>`).join(''); for(let i=0;i<fd0;i++) cells+='<u style="background:none"></u>';
+  for(let d=1; d<=dim; d++){ const s=month+'-'+String(d).padStart(2,'0'); const cls=byDate[s]?byDate[s]:(s<=todayS()&&!isWE(s)?'ok':'off'); cells+=`<u class="${cls}" title="${esc(s)}">${d}</u>`; }
+  const ytd=inc.filter(x=>x.date.startsWith(yr)).length;
+  $('pS').innerHTML=`<div class="ph"><h2>Safety</h2><span class="tag m">manual entry</span></div>
+   <div class="kp"><div class="k ${since!=null&&since>=30?'g':''}"><span>Days since last incident</span><b>${since==null?'—':n0(since)}</b></div><div class="k"><span>Incidents ${yr}</span><b>${ytd}</b></div><div class="k"><span>Near misses ${yr}</span><b>${nm.filter(x=>x.date.startsWith(yr)).length}</b></div></div>
+   <div class="tiny">${MN[+month.slice(5)-1]} ${month.slice(0,4)} · green = no incident, red = incident, gold = near miss</div>
+   <div class="cross" style="margin:6px 0">${cells}</div>
+   ${inc.slice(0,5).map(x=>`<div class="tiny">${esc(x.date)}${x.time?' '+esc(x.time):''} · ${esc(x.name||'')} · ${esc(x.what||'')} <button class="x" data-delsafe="${esc(x.id)}" title="Delete">✕</button></div>`).join('')}
+   <details class="entry"><summary>Log an incident or near miss</summary><div class="row">
+    <label class="f">Date<input type="date" id="sfD" value="${todayS()}"></label><label class="f">Time<input type="time" id="sfT"></label>
+    <label class="f">Team member<input id="sfN" style="width:120px"></label><label class="f">Type<select id="sfY"><option value="incident">Incident</option><option value="near miss">Near miss</option></select></label></div>
+    <label class="f">What happened<textarea id="sfW" rows="2"></textarea></label><button class="b p" id="sfSave" style="margin-top:6px">Save</button></details>`;
+}
+function renderQ(M){
+  const {A,good,rejQC,rework,total,hist}=M;
+  let g=good,rq=rejQC,rw=rework,t=total,note='';
+  if(hist){ g=hist.good; rq=hist.rejQC; rw=hist.rework; t=g+rq+rw; note='<span class="tag">from Excel history</span>'; }
+  const rqp=pct(rq,g+rq), tp=pct(rq+rw,t);
+  const rs=Object.entries(A.rsn).filter(([k])=>k!=='manufacturer_defect').map(([,x])=>x).sort((a,b)=>b.n-a.n); let histR=null;
+  if(hist && !rs.length && HIST.reasons[ym(D.s)]) histR=HIST.reasons[ym(D.s)].map(x=>({label:x.r,n:x.q})).sort((a,b)=>b.n-a.n);
+  const list=histR||rs, tot=sum(list,x=>x.n); let cum=0;
+  const par=list.slice(0,8).map(x=>{ cum+=x.n; return {l:x.label,v:x.n,t:`${n0(x.n)} · ${Math.round(100*cum/tot)}%`}; });
+  const acts=D.actions.filter(a=>a.status!=='closed').sort((a,b)=>(a.due||'').localeCompare(b.due||''));
+  const reasonOpts=list.map(x=>`<option>${esc(x.label)}</option>`).join('');
+  const dayRows=M.cols.map(s=>{ const b=M.A.byDay[s]; return b?{l:lbl(s),v:b.fin+b.qcb+b.rw>0?100*(b.qcb+b.rw)/(b.fin+b.qcb+b.rw):0}:{l:lbl(s),v:0}; });
+  $('pQ').innerHTML=`<div class="ph"><h2>Quality</h2><span class="tag a">from scans</span>${note}</div>
+   <div class="kp"><div class="k"><span>Total guns</span><b>${n0(t)}</b></div><div class="k g"><span>Good</span><b>${n0(g)}</b></div><div class="k r"><span>Rejects at QC</span><b>${n0(rq)}</b></div><div class="k y"><span>Rework</span><b>${n0(rw)}</b></div></div>
+   <div class="kp"><div class="k"><span>Rejects at QC %</span><b>${pcts(rqp)}</b></div><div class="k"><span>Total rejects %</span><b>${pcts(tp)}</b></div></div>
+   <div class="tiny">Total rejects % = (rejects at QC + rework) ÷ total guns, where total = good + rejects at QC + rework.${M.mfr?` Manufacturer defects (${n0(M.mfr)}) are left out of rework.`:''}</div>
+   ${V.mode!=='day'&&!hist?`<h3>Total rejects % by day</h3>${barsSvg(dayRows.map(r=>r.l),dayRows.map(r=>Math.round(r.v*10)/10),null,RED)}`:''}
+   <h3>Reasons for reject (Pareto)</h3>${hbars(par,{color:BLUE})}
+   <h3>Corrective actions <span class="tiny">(${acts.length} open)</span></h3>
+   ${acts.slice(0,6).map(a=>`<div class="tiny"><b>${esc(a.reason)}</b> — ${esc(a.action)} · ${esc(a.who||'')} ${a.due?'· due '+esc(a.due):''} <button class="x" data-closeact="${esc(a.id)}" title="Mark done">✓</button><button class="x" data-delact="${esc(a.id)}" title="Delete">✕</button></div>`).join('')||'<div class="tiny">None open.</div>'}
+   <details class="entry"><summary>Add a corrective action</summary><div class="row">
+    <label class="f">Reason<input id="acR" list="acRl" style="width:200px"><datalist id="acRl">${reasonOpts}</datalist></label><label class="f">Who<input id="acW" style="width:110px"></label><label class="f">When<input type="date" id="acD"></label></div>
+    <label class="f">Corrective action<textarea id="acA" rows="2"></textarea></label><label class="f">Comments<input id="acC" style="width:100%"></label><button class="b p" id="acSave" style="margin-top:6px">Save</button></details>`;
+}
+function renderD(M){
+  const {A,cols,good,goal,hist}=M, vals=cols.map(s=>(A.byDay[s]||{}).fin||0), goals=cols.map(s=>dayGoal(s,M.hasData(s)));
+  let g=good, gl=goal, note='';
+  if(hist){ g=hist.good; gl=hist.goal||0; note='<span class="tag">from Excel history</span>'; }
+  const att=pct(g,gl), wd=hist?hist.days:cols.length, dm={}; D.days.forEach(x=>dm[x.date]=x);
+  let cumA=0,cumG=0; const ca=[],cg=[]; cols.forEach(s=>{ cumA+=(A.byDay[s]||{}).fin||0; cumG+=dayGoal(s,M.hasData(s)); ca.push(s<=todayS()?cumA:null); cg.push(Math.round(cumG)); });
+  const dt={}; D.days.forEach(x=>Object.entries(x.downtime||{}).forEach(([c,m])=>dt[c]=(dt[c]||0)+(+m||0)));
+  const dtRows=Object.entries(dt).sort((a,b)=>b[1]-a[1]).map(([c,m])=>({l:c,v:m,t:m+' min'}));
+  const dtList=[]; D.days.forEach(x=>Object.entries(x.downtime||{}).forEach(([c,m])=>dtList.push({date:x.date,c,m})));
+  $('pD').innerHTML=`<div class="ph"><h2>Delivery</h2><span class="tag m">scans + goal and downtime entered</span>${note}</div>
+   <div class="kp"><div class="k"><span>Good</span><b>${n0(g)}</b></div><div class="k"><span>Goal</span><b>${n0(gl)}</b></div><div class="k ${attC(att)}"><span>Attainment</span><b>${pcts(att)}</b></div><div class="k"><span>Daily average</span><b>${n0(wd?g/wd:0)}</b></div></div>
+   ${hist?'':`<h3>Good guns per day vs goal <span class="tiny">(dashed = goal)</span></h3>${barsSvg(cols.map(lbl),vals,goals,BLUE)}`}
+   ${!hist&&cols.length>2?`<h3>Cumulative vs goal</h3><div class="leg"><span><i style="background:${BLUE}"></i>Actual</span><span><i style="background:${GOLD}"></i>Goal</span></div>${lineSvg(cols.map(lbl),[{vals:cg,color:GOLD,dash:1},{vals:ca,color:BLUE}])}`:''}
+   <h3>Downtime causes</h3>${hbars(dtRows,{color:ORANGE})}
+   ${dtList.slice(0,6).map(x=>`<div class="tiny">${esc(x.date)} · ${esc(x.c)} · ${x.m} min <button class="x" data-deldt="${esc(x.date)}|${esc(x.c)}" title="Delete">✕</button></div>`).join('')}
+   <details class="entry"><summary>Log downtime</summary><div class="row"><label class="f">Date<input type="date" id="dtD" value="${V.anchor}"></label><label class="f">Cause<input id="dtC" style="width:180px"></label><label class="f">Minutes<input type="number" id="dtM" min="0"></label><button class="b p" id="dtSave">Save</button></div></details>`;
+}
+function renderC(M){
+  const {cols,good,hours,dayMap,hist}=M, rate=+CFG.labor_rate||0;
+  let g=good,h=hours,note=''; if(hist){ g=hist.good; h=hist.hours; note='<span class="tag">from Excel history</span>'; }
+  const uplh=h>0?g/h:null, cpu=g>0&&rate?h*rate/g:null;
+  const head=cols.map(s=>`<th>${lbl(s)}</th>`).join('');
+  const rowG=cols.map(s=>`<td>${n0((M.A.byDay[s]||{}).fin||0)}</td>`).join('');
+  const rowH=cols.map(s=>`<td><input type="number" step="0.01" min="0" style="width:68px" data-lh="${s}" value="${(dayMap[s]||{}).labor_hours??''}"></td>`).join('');
+  const rowU=cols.map(s=>{ const f=(M.A.byDay[s]||{}).fin||0, lh=(dayMap[s]||{}).labor_hours; return `<td>${lh>0?n2(f/lh):'—'}</td>`; }).join('');
+  const rowC=cols.map(s=>{ const f=(M.A.byDay[s]||{}).fin||0, lh=(dayMap[s]||{}).labor_hours; return `<td>${lh>0&&f>0&&rate?'$'+n2(lh*rate/f):'—'}</td>`; }).join('');
+  $('pC').innerHTML=`<div class="ph"><h2>Cost</h2><span class="tag m">scans + labor hours typed in</span>${note}</div>
+   <div class="kp"><div class="k"><span>Labor hours</span><b>${n0(h)}</b></div><div class="k ${uplh!=null&&uplh>=1?'g':uplh!=null?'y':''}"><span>Units / labor hour</span><b>${uplh==null?'—':n2(uplh)}</b></div><div class="k"><span>~$ / unit</span><b>${cpu==null?'—':'$'+n2(cpu)}</b></div></div>
+   ${hist?'':`<div class="scroll"><table class="t"><tr><th></th>${head}</tr><tr><td>Good</td>${rowG}</tr><tr><td>Labor hours</td>${rowH}</tr><tr><td>Units / hr</td>${rowU}</tr><tr><td>~$ / unit</td>${rowC}</tr></table></div>
+   <div class="tiny" style="margin-top:6px">Type each day's hours from the timeclock; they save when you leave the box.${rate?'':' Set the hourly rate under Targets to see $ / unit.'}</div>`}`;
+}
+function renderDept(M){
+  const {A,cols}=M, rows=[]; let any=false;
+  STATIONS.forEach(s=>{
+    const people=Object.entries(A.ppl).filter(([,p])=>p.st[s]&&p.st[s].g+p.st[s].b>0);
+    const dayV=d=>sum(people,([k])=>{ const p=(A.byDay[d]||{}).ppl&&(A.byDay[d].ppl[k]||{}).st; return p&&p[s]?p[s].g:0; });
+    const tot=A.st[s]; if(!tot||!(tot.g+tot.b)) return; any=true;
+    rows.push(`<tr class="s"><td>${s}</td>${cols.map(d=>`<td>${n0(dayV(d))||'—'}</td>`).join('')}<td>${n0(tot.g)}</td><td>${n0(tot.b)}</td></tr>`);
+    people.sort((a,b)=>b[1].st[s].g-a[1].st[s].g).forEach(([k,p])=>{
+      rows.push(`<tr><td class="sub">${esc(p.name||k)}</td>${cols.map(d=>{ const x=(A.byDay[d]||{}).ppl&&(A.byDay[d].ppl[k]||{}).st; const v=x&&x[s]?x[s].g:0; return `<td>${v?n0(v):'—'}</td>`; }).join('')}<td>${n0(p.st[s].g)}</td><td>${n0(p.st[s].b)}</td></tr>`); });
+  });
+  $('pDept').innerHTML=`<div class="ph"><h2>Daily by department</h2><span class="tag a">from scans · admins only</span></div>
+   ${any?`<div class="scroll"><table class="t"><tr><th>Station / person</th>${cols.map(d=>`<th>${lbl(d)}</th>`).join('')}<th>Good</th><th>Bad</th></tr>${rows.join('')}</table></div>`:'<div class="dim">No scans in this range yet.</div>'}
+   <div class="tiny" style="margin-top:6px">Good guns credited to the person who started the step. Only steps finished on the scan page are counted.</div>`;
+}
+function renderMore(M){
+  const {A}=M;
+  const fpy=STATIONS.filter(s=>A.st[s]&&A.st[s].g+A.st[s].b>0).map(s=>{ const p=100*A.st[s].g/(A.st[s].g+A.st[s].b); return {l:s,v:p,t:pcts(p),c:p>=97?GREEN:p>=90?GOLD:RED}; });
+  $('pF').innerHTML=`<div class="ph"><h2>Pass rate by station</h2><span class="tag a">from scans</span></div><div class="tiny">Good ÷ (good + bad) at each step. Shows where defects start.</div>${hbars(fpy,{max:100})}`;
+  const tm=STATIONS.filter(s=>A.st[s]&&A.st[s].q>0&&A.st[s].sec>0), mx=Math.max(1,...tm.map(s=>A.st[s].sec/A.st[s].q/60),...STATIONS.map(s=>A.wait[s]&&A.wait[s].n?A.wait[s].sec/A.wait[s].n/60:0));
+  $('pT').innerHTML=`<div class="ph"><h2>Time in step and waiting</h2><span class="tag a">from scans</span></div>
+   <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Steps open longer than 6 hours count as 6.</div>
+   <h3>Working time per gun (min)</h3>${hbars(tm.map(s=>({l:s,v:A.st[s].sec/A.st[s].q/60,t:n1(A.st[s].sec/A.st[s].q/60)+' min'})),{max:mx,color:BLUE})}
+   <h3>Average wait before the step started (min)</h3>${hbars(STATIONS.filter(s=>A.wait[s]&&A.wait[s].n>0).map(s=>({l:s,v:A.wait[s].sec/A.wait[s].n/60,t:n0(A.wait[s].sec/A.wait[s].n/60)+' min'})),{max:mx,color:ORANGE})}`;
+  const sk=Object.values(A.sku).filter(x=>x.bad+x.fin>0).map(x=>({...x,rate:100*x.bad/(x.bad+x.fin)})).sort((a,b)=>b.bad-a.bad).slice(0,10);
+  $('pK').innerHTML=`<div class="ph"><h2>Rework by design</h2><span class="tag a">from scans</span></div><div class="tiny">Bad guns found per SKU against guns finished.</div>
+   ${sk.length?`<table class="t"><tr><th>SKU</th><th>Design</th><th>Bad</th><th>Finished</th><th>Bad %</th></tr>${sk.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.design||'')}</td><td>${n0(x.bad)}</td><td>${n0(x.fin)}</td><td>${pcts(x.rate)}</td></tr>`).join('')}</table>`:'<div class="dim">No data in this range.</div>'}`;
+  const cz=[]; Object.entries(A.cz).forEach(([s,m])=>Object.values(m).forEach(o=>cz.push({s,name:o.name,n:o.n}))); cz.sort((a,b)=>b.n-a.n);
+  const rel=STATIONS.filter(s=>A.rel[s]||A.ovr[s]).map(s=>`${s}: ${A.rel[s]||0} released, ${A.ovr[s]||0} overrides`);
+  $('pP').innerHTML=`<div class="ph"><h2>Defects traced to the maker</h2><span class="tag a">admins only</span></div><div class="tiny">When a bad part is found later (for example at Assembly), the people who did its CNC, blast, paint or laser steps are listed.</div>
+   ${cz.length?`<table class="t"><tr><th>Station</th><th>Person</th><th>Bad parts</th></tr>${cz.slice(0,12).map(x=>`<tr><td>${esc(x.s)}</td><td>${esc(x.name)}</td><td>${n0(x.n)}</td></tr>`).join('')}</table>`:'<div class="dim">No traced defects in this range.</div>'}
+   <h3>Handoffs and overrides</h3><div class="tiny">${rel.length?esc(rel.join(' · ')):'None in this range.'}</div>`;
+  const jobs=D.jobs.filter(j=>j.total>0).sort((a,b)=>(b.ended_at||'').localeCompare(a.ended_at||''));
+  const lt=j=>j.first_scan_at&&j.ended_at?Math.max(0,(Date.parse(j.ended_at)-Date.parse(j.first_scan_at))/86400000):null;
+  $('pJ').innerHTML=`<div class="ph"><h2>Jobs finished in this range: plan vs actual</h2><span class="tag a">from jobs</span></div>
+   ${jobs.length?`<div class="scroll"><table class="t"><tr><th>Job</th><th>SKU</th><th>Design</th><th>Planned</th><th>Finished</th><th>%</th><th>Bad</th><th>Lead time (days)</th></tr>${jobs.map(j=>{ const f=+j.credited_qty||0; return `<tr><td>${esc(j.num||j.id)}</td><td>${esc(j.sku||'')}</td><td>${esc(j.design||'')}</td><td>${n0(j.total)}</td><td>${n0(f)}</td><td>${pcts(pct(f,j.total))}</td><td>${n0(j.bad)}</td><td>${lt(j)==null?'—':n1(lt(j))}</td></tr>`; }).join('')}</table></div>
+   <div class="tiny" style="margin-top:6px">Average lead time: ${n1(sum(jobs.filter(j=>lt(j)!=null),lt)/Math.max(1,jobs.filter(j=>lt(j)!=null).length))} days · ${n0(sum(jobs,j=>j.credited_qty))} of ${n0(sum(jobs,j=>j.total))} planned guns finished.</div>`:'<div class="dim">No jobs finished in this range.</div>'}`;
+}
+function renderCfg(){
+  const m=ym(V.mode==='month'?D.s:V.anchor), mc=CFG.months[m]||{};
+  $('pCfg').innerHTML=`<div class="ph"><h2>Targets and tools</h2><span class="tag m">admin entry</span></div>
+   <div class="row"><label class="f">Daily goal (guns)<input type="number" id="cfG" value="${CFG.daily_goal||''}"></label>
+    <label class="f">Hourly labor rate ($)<input type="number" step="0.01" id="cfR" value="${CFG.labor_rate||''}"></label>
+    <label class="f">${MN[+m.slice(5)-1]} goal<input type="number" id="cfMG" value="${mc.goal||''}" placeholder="optional"></label>
+    <label class="f">${MN[+m.slice(5)-1]} working days<input type="number" id="cfMD" value="${mc.days||''}" placeholder="auto"></label>
+    <button class="b p" id="cfSave">Save targets</button></div>
+   <div class="tiny">A monthly goal replaces the daily goal for that month (spread over its working days). Leave working days blank to count weekdays.</div>
+   <div class="row" style="margin-top:10px"><label class="f">Mark a day off (holiday, shutdown)<input type="date" id="offD"></label><button class="b" id="offSave">Mark off</button><button class="b" id="offClear">Clear</button></div>
+   <h3>History</h3><div class="row"><button class="b" id="histMonth">Save ${MN[+m.slice(5)-1]} totals to history</button><button class="b" id="histImport">Import Excel history (Aug 2026 to Dec 2)</button></div>
+   <div class="tiny">History keeps monthly totals so older months can be shown without reading every day again. The Excel import is safe to run twice.</div>`;
+}
+function render(){
+  const [s,e]=range(); $('rangeLbl').textContent=V.mode==='day'?s:s+' to '+e; $('anchor').value=V.anchor;
+  $('reads').textContent=D?`${D.reads} reads for this view`:'';
+  if(!D) return; const M=calc(); window.__M=M;
+  renderS(M); renderQ(M); renderD(M); renderC(M); renderDept(M); renderMore(M); renderCfg();
+}
+
+// ---------- saves ----------
+const wr=async(fn,msg)=>{ try{ await fn(); if(msg) toast(msg); CACHE={}; await load(true); }catch(e){ console.error(e); toast(e&&e.code==='permission-denied'?'Not allowed. Publish the latest rules.':'Could not save'); } };
+const val=id=>($(id)||{}).value||'';
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return; const d=t.dataset;
+  if(t.id==='sfSave'){ if(!val('sfD')||!val('sfW').trim()){ toast('Add a date and what happened'); return; } wr(()=>setDoc(doc(db,'safety_log',newId('S')),{date:val('sfD'),time:val('sfT'),name:val('sfN').trim(),type:val('sfY'),what:val('sfW').trim(),by:ME}),'Saved'); }
+  else if(d.delsafe){ if(confirm('Delete this safety entry?')) wr(()=>deleteDoc(doc(db,'safety_log',d.delsafe)),'Deleted'); }
+  else if(t.id==='acSave'){ if(!val('acR').trim()||!val('acA').trim()){ toast('Add a reason and an action'); return; } wr(()=>setDoc(doc(db,'actions',newId('A')),{reason:val('acR').trim(),action:val('acA').trim(),who:val('acW').trim(),due:val('acD'),comments:val('acC').trim(),status:'open',month:ym(V.anchor),created:new Date().toISOString(),by:ME}),'Saved'); }
+  else if(d.closeact) wr(()=>setDoc(doc(db,'actions',d.closeact),{status:'closed',closed_at:new Date().toISOString()},{merge:true}),'Marked done');
+  else if(d.delact){ if(confirm('Delete this action?')) wr(()=>deleteDoc(doc(db,'actions',d.delact)),'Deleted'); }
+  else if(t.id==='dtSave'){ const mins=+val('dtM'); if(!val('dtD')||!val('dtC').trim()||!(mins>0)){ toast('Add a date, cause and minutes'); return; }
+    wr(()=>setDoc(doc(db,'sqdc_days',val('dtD')),{date:val('dtD'),downtime:{[val('dtC').trim().replace(/[.~*\/\[\]]/g,' ')]:mins}},{merge:true}),'Saved'); }
+  else if(d.deldt){ const [dt,c]=d.deldt.split('|'); const row=D.days.find(x=>x.date===dt); if(!row||!confirm('Delete this downtime entry?')) return; const nd={...row.downtime}; delete nd[c]; wr(()=>setDoc(doc(db,'sqdc_days',dt),{date:dt,labor_hours:row.labor_hours??null,off:!!row.off,downtime:nd}),'Deleted'); }
+  else if(t.id==='cfSave'){ const mm=ym(V.mode==='month'?D.s:V.anchor), months={...CFG.months}; const g=+val('cfMG'), dd=+val('cfMD'); if(g>0||dd>0) months[mm]={...(g>0?{goal:g}:{}),...(dd>0?{days:dd}:{})}; else delete months[mm];
+    const nc={daily_goal:+val('cfG')||0,labor_rate:+val('cfR')||0,months}; wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); CFG={...CFG,...nc}; },'Targets saved'); }
+  else if(t.id==='offSave'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:true},{merge:true}),'Marked off'); }
+  else if(t.id==='offClear'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:false},{merge:true}),'Cleared'); }
+  else if(t.id==='histMonth'){ const M=calc(), mm=ym(V.mode==='month'?D.s:V.anchor); if(V.mode!=='month'){ toast('Switch to Month view first'); return; } if(!M.total){ toast('No scan data to save for this month'); return; }
+    const nm={...HIST.months,[mm]:{good:M.good,rejQC:M.rejQC,rework:M.rework,hours:M.hours,days:workDays(mm),goal:Math.round(M.goal)}}; const rs=Object.values(M.A.rsn).map(x=>({r:x.label,q:x.n})); const nr={...HIST.reasons,...(rs.length?{[mm]:rs}:{})};
+    wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','history'),{months:nm,reasons:nr}); HIST={months:nm,reasons:nr}; },'Month saved to history'); }
+  else if(t.id==='histImport'){ if(confirm('Import your Excel history for August to early December? Existing entries with the same month or id are replaced.')) importExcel(); }
+});
+document.addEventListener('change', e=>{
+  const t=e.target; if(t.dataset&&t.dataset.lh){ const v=t.value===''?null:+t.value; if(v!=null&&!(v>=0)){ toast('Enter hours as a number'); return; } wr(()=>setDoc(doc(db,'sqdc_days',t.dataset.lh),{date:t.dataset.lh,labor_hours:v},{merge:true}),'Hours saved'); }
+});
+async function importExcel(){
+  const months={'2026-08':{good:3101,rejQC:149,rework:505,hours:3429,days:21,goal:3500},'2026-09':{good:3229,rejQC:24,rework:975,hours:3307,days:22,goal:4000},
+    '2026-10':{good:6226,rejQC:78,rework:836,hours:4230,days:22,goal:4000},'2026-11':{good:3320,rejQC:25,rework:427,hours:3661,days:18,goal:4000}};
+  const reasons={'2026-10':[['HB-Backstrap',1],['Paint not cured',109],['Scratched during assembly',123],['Not fully painted',306],['Paint too thick',45],['Stencil blowout',33],['Bluing on frame',2],['Overspray around stencil',10],['Blast media in paint',16],['Paint wrong color',86],['Amethyst slides',60],['Dropped on floor',1],['Laser wrong design',2]],
+    '2026-11':[['Paint not cured / missing catalyst',32],['Missing paint / not fully painted',121],['Scratched during assembly',68],['Heavy paint / runs',38],['Stencil / tape masking blowout',37],['Stencil / tape masking incorrect',27],['Paint dry sprayed',2],['Blast media in paint',17],['Lasered incorrectly',35],['Paint wrong color',6],['Paint chips off',16],['Dropped on floor',1],['Paint overspray',1]]};
+  const hr={}; Object.entries(reasons).forEach(([k,a])=>hr[k]=a.map(([r,q])=>({r,q})));
+  const safety=[['2026-08-03','','Andrew','Andrew cut hand with flat head screw driver'],['2026-08-04','12:00','Cody','Left with back pain after lifting pallet'],['2026-08-05','','Cole','Cut pinky with flathead screw driver'],['2026-08-18','','Kristian','Scraped finger with brass punch']];
+  const days=[['2026-11-30',191,{}],['2026-12-01',203.15,{'Waiting for guns':20}],['2026-12-02',199.47,{'Waiting for guns':60,'Sorting CZs':30}]];
+  wr(async()=>{
+    await setDoc(doc(db,'sqdc_cfg','history'),{months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}}); HIST={months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}};
+    for(const [d,tm,n,w] of safety) await setDoc(doc(db,'safety_log','xl_'+d.replace(/-/g,'')),{date:d,time:tm,name:n,type:'incident',what:w,by:ME,source:'excel'});
+    for(const [d,h,dt] of days) await setDoc(doc(db,'sqdc_days',d),{date:d,labor_hours:h,downtime:dt},{merge:true});
+  },'Excel history imported');
+}
+
+// ---------- export ----------
+function exportXlsx(){
+  if(!D||!window.XLSX){ toast('Nothing to export yet'); return; } const M=calc(), wb=XLSX.utils.book_new(), cols=M.cols;
+  const A=M.A; const sheet=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),n);
+  sheet('Summary',[['Range',D.s+' to '+D.e],['Good guns',M.good],['Rejects at QC',M.rejQC],['Rework',M.rework],['Total guns',M.total],['Rejects at QC %',pct(M.rejQC,M.good+M.rejQC)],['Total rejects %',pct(M.rejQC+M.rework,M.total)],['Goal',Math.round(M.goal)],['Attainment %',pct(M.good,M.goal)],['Labor hours',M.hours],['Units / labor hour',M.hours>0?M.good/M.hours:null],['~$ / unit',M.good>0&&CFG.labor_rate?M.hours*CFG.labor_rate/M.good:null]]);
+  sheet('Daily',[['Date','Good','Rejects at QC','Rework','Goal','Labor hours']].concat(cols.map(s=>{ const b=A.byDay[s]||{}; return [s,b.fin||0,b.qcb||0,b.rw||0,Math.round(dayGoal(s,M.hasData(s))),(M.dayMap[s]||{}).labor_hours??'']; })));
+  sheet('Reasons',[['Reason','Qty']].concat(Object.values(A.rsn).sort((a,b)=>b.n-a.n).map(x=>[x.label,x.n])));
+  const dep=[['Station','Person','Good','Bad']]; STATIONS.forEach(s=>{ if(A.st[s]) dep.push([s,'(total)',A.st[s].g,A.st[s].b]); Object.values(A.ppl).forEach(p=>{ if(p.st[s]) dep.push([s,p.name,p.st[s].g,p.st[s].b]); }); }); sheet('By department',dep);
+  sheet('Jobs',[['Job','SKU','Design','Planned','Finished','Bad']].concat(D.jobs.map(j=>[j.num||j.id,j.sku||'',j.design||'',j.total||0,j.credited_qty||0,j.bad||0])));
+  XLSX.writeFile(wb,'SQDC_'+D.s+'_to_'+D.e+'.xlsx');
+}
+
+// ---------- controls and auth ----------
+$('modeSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; V.mode=b.dataset.m; [...$('modeSeg').children].forEach(x=>x.classList.toggle('on',x===b)); load(false); });
+const step=dir=>{ V.anchor=V.mode==='day'?addD(V.anchor,dir):V.mode==='week'?addD(V.anchor,7*dir):(()=>{ const d=pd(V.anchor); d.setDate(1); d.setMonth(d.getMonth()+dir); return fd(d); })(); load(false); };
+$('prev').onclick=()=>step(-1); $('next').onclick=()=>step(1); $('today').onclick=()=>{ V.anchor=todayS(); load(false); };
+$('anchor').onchange=e=>{ if(e.target.value){ V.anchor=e.target.value; load(false); } };
+$('reload').onclick=()=>{ CACHE={}; load(true); }; $('prt').onclick=()=>window.print(); $('xls').onclick=exportXlsx;
+const out=()=>signOut(auth); $('so').onclick=out; $('so1').onclick=out;
+$('go').onclick=async()=>{ $('lmsg').textContent=''; try{ await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value); }catch(e){ $('lmsg').textContent='That email or password is not right.'; } };
+$('pw').addEventListener('keydown',e=>{ if(e.key==='Enter') $('go').click(); });
+let started=false;
+onAuthStateChanged(auth, async u=>{
+  $('login').hidden=!!u; if(!u){ $('app').hidden=true; $('blocked').hidden=true; started=false; return; }
+  ME=String(u.email||'').toLowerCase(); let role='';
+  try{ const sd=await getDoc(doc(db,'staff',ME)); role=sd.exists()?(sd.data().role||'operator'):''; $('who').textContent=(sd.exists()&&sd.data().name)||ME; }catch(e){}
+  if(role!=='admin'){ $('app').hidden=true; $('blocked').hidden=false; return; }
+  $('blocked').hidden=true; $('app').hidden=false; if(started) return; started=true;
+  await loadCfg(); await load(false);
+});
+window.__sqdc={calc:()=>calc(),V,get D(){return D;},load};
+</script>
+</body>
+</html>

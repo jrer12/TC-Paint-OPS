@@ -744,7 +744,7 @@ const PART_KEYWORDS = [
   [/\bframe\b/gi, 'frame'],
   [/\bslide\b/gi, 'slide'],
   [/\bbarrel\b/gi, 'barrel'],
-  [/\bmag(?:azine)?\s*base\s*plate\b|\bbaseplate\b/gi, 'mag_base_plate'],
+  [/\bmag(?:azine)?\s*(?:base\s*)?plates?\b|\bbaseplates?\b/gi, 'mag_base_plate'],
   [/\bsmall parts?\b|\btrigger\b|\bsafety\b|\bhammer\b|\bmag\s*release\b|\bslide catch\b|\btakedown lever\b|\boptics cover plate\b|\bbackplate\b|\blci\b|\bgrips?\b|\bcontrols?\b/gi, 'small_parts'],
 ];
 // ---- Parts registry: extra parts added on the BOM Library tab (settings/parts). Built-ins above never change. ----
@@ -976,22 +976,22 @@ function parseBomSheetRows(rows){
         else { colorEntries[code].splatter=colorEntries[code].splatter||splatter; colorEntries[code].mixed=colorEntries[code].mixed||mixed; if(!colorEntries[code].name) colorEntries[code].name=name; }
       });
     });
+    let colorList=null;
     const desc = fields['Description']||'';
     if(desc){
       const partHits = findPartsInText(desc);
       const codeMatches = [...desc.matchAll(/\b([A-Za-z]{1,3})-(\d{3})\b/g)].map(m=>({pos:m.index, code:m[1].toUpperCase()+'-'+m[2]}));
-      let assigned={};
+      const seenCP={}, expanded=[];       // one row per color AND part (same color on barrel shroud + stock = two rows)
       codeMatches.forEach(({pos,code})=>{
-        const candidates = partHits.filter(p=>p[0]<pos);
-        if(candidates.length){
-          const best = candidates[candidates.length-1];
-          if(pos-best[0]<80 && !(code in assigned)) assigned[code]=best[1];
-        }
+        const candidates = partHits.filter(p=>p[0]<pos); let part=null;
+        if(candidates.length){ const best = candidates[candidates.length-1]; if(pos-best[0]<80) part=best[1]; }
+        const k=code+'|'+(part||''); if(seenCP[k]) return; seenCP[k]=1; const sh=shareNear(desc,pos,code.length); expanded.push({code,part,share:sh});
       });
-      order.forEach(code=>{ colorEntries[code].part = assigned[code]||null; });
+      const keep=expanded.filter(e=>e.part || !expanded.some(o=>o!==e&&o.code===e.code&&o.part));
+      colorList=[]; keep.forEach(e=>{ if(colorEntries[e.code]) colorList.push({...colorEntries[e.code], part:e.part, ...(e.share?{share:e.share}:{})}); });
     }
-    const colors = order.map(c=>{
-      const ce = colorEntries[c];
+    if(!colorList) colorList=order.map(c=>({...colorEntries[c], part:null}));
+    const colors = colorList.map(ce=>{
       if(CODE_FIXES[ce.code]){ ce.orig_code=ce.code; ce.code=CODE_FIXES[ce.code]; }
       return ce;
     });
@@ -1167,7 +1167,7 @@ function colorAllocationForSku(sku, checkedParts){
   let usedML=0; const alloc={};
   claimed.forEach(part=>{
     const ml = PART_ML[part], group = byPart[part];
-    group.forEach(c=>{ alloc[c.code]=(alloc[c.code]||0)+ml/group.length; });
+    group.forEach(c=>{ alloc[c.code]=(alloc[c.code]||0)+ml*partShareFraction(colors,c); });
     usedML += ml;
   });
   const leftoverParts = [...checkedParts].filter(p=>!claimed.includes(p));
@@ -1422,6 +1422,19 @@ function cardIssues(card){ return (card.colors||[]).filter(c=>checkColor(c).stat
 
 const NAME_STOP = new Set(['paint','base','coat','flash','laser','stencil','apply','mask','blast','degrease','disassemble','wet','second','third','slide','frame','barrel','gradient','and','on','in','then','with','over','of','cure','bake','trigger','controls']);
 // Same idea as the xlsx importer, run on a single description: find paint codes, names, parts, splatter/mixed flags.
+function shareNear(text, idx, len){           // "70% H-310" or "H-310 70%" -> 70
+  const before=text.slice(Math.max(0,idx-12), idx).match(/(\d{1,3}(?:\.\d+)?)\s*%\s*(?:of\s+)?[\(\[]?\s*$/);
+  if(before) return +before[1];
+  const after=text.slice(idx+len, idx+len+40).match(/^[^%\d,;.\n]{0,30}?[\(\[]?\s*(\d{1,3}(?:\.\d+)?)\s*%/);
+  return after?+after[1]:null;
+}
+function partShareFraction(colors, c){       // this color's fraction of its part's paint
+  const grp=(colors||[]).filter(x=>x.part && x.part===c.part); if(!grp.length||!c.part) return 1;
+  const sh=x=>(+x.share>0?+x.share:0), sumSet=grp.reduce((s,x)=>s+sh(x),0), blanks=grp.filter(x=>!sh(x)).length;
+  if(!sumSet) return 1/grp.length;
+  const rem=Math.max(100-sumSet,0), w=x=>sh(x)||(blanks?rem/blanks:0), tot=grp.reduce((s,x)=>s+w(x),0)||1;
+  return w(c)/tot;
+}
 function detectColorsFromText(desc){
   const text = String(desc||'').replace(/\r/g,'').replace(/\n+/g,'. ');
   const entries={}, order=[];
@@ -1443,13 +1456,17 @@ function detectColorsFromText(desc){
   });
   const flat=String(desc||'');
   const hits=findPartsInText(flat);
-  const assigned={};
+  const seen={}, out=[];        // one row per color AND part, so one color on two parts (barrel shroud + stock) gives two rows
   [...flat.matchAll(/\b([A-Za-z]{1,3})-(\d{3})\b/g)].forEach(m=>{
     const code=m[1].toUpperCase()+'-'+m[2];
     const cand=hits.filter(p=>p[0]<m.index);
-    if(cand.length){ const best=cand[cand.length-1]; if(m.index-best[0]<80 && !(code in assigned)) assigned[code]=best[1]; }
+    let part=null; if(cand.length){ const best=cand[cand.length-1]; if(m.index-best[0]<80) part=best[1]; }
+    const k=code+'|'+(part||''); if(seen[k]) return; seen[k]=1;
+    const sh=shareNear(flat, m.index, m[0].length);
+    out.push({...entries[code], part, ...(sh?{share:sh}:{})});
   });
-  return order.map(c=>({...entries[c], part:assigned[c]||null}));
+  // a color that was found with a part also found without one: drop the part-less duplicate
+  return out.filter(c=>c.part || !out.some(o=>o!==c && o.code===c.code && o.part));
 }
 
 let bomEdit = null;   // {orig: sku|null, card: {...}}
@@ -1502,6 +1519,7 @@ function renderBomEditor(){
       <td style="width:90px;"><input type="text" data-cf="code" value="${escH(col.code)}"></td>
       <td><input type="text" data-cf="name" value="${escH(col.name||'')}"></td>
       <td><select data-cf="part">${partOpts(col.part)}</select></td>
+      <td style="width:70px;"><input type="number" min="0" max="100" step="1" data-cf="share" value="${col.share>0?escH(col.share):''}" placeholder="auto" title="Leave blank to split the part evenly between its colors"></td>
       <td><label><input type="checkbox" data-cf="splatter" ${col.splatter?'checked':''}> splatter</label></td>
       <td><label><input type="checkbox" data-cf="mixed" ${col.mixed?'checked':''}> mixed</label></td>
       <td><span class="colornote ${r.status==='check'?'bad':''}">${note}</span>${fix}</td>
@@ -1523,7 +1541,7 @@ function renderBomEditor(){
       <button class="btn-ghost" id="bomAddColor">+ Add color</button>
       <span class="colornote">Detecting replaces the color list below with what it finds in the description.</span>
     </div>
-    <table class="coloredit"><thead><tr><th>Code</th><th>Color name</th><th>Part</th><th></th><th></th><th>Check</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="colornote">No colors yet.</td></tr>'}</tbody></table>
+    <table class="coloredit"><thead><tr><th>Code</th><th>Color name</th><th>Part</th><th>% of part</th><th></th><th></th><th>Check</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="colornote">No colors yet.</td></tr>'}</tbody></table>
     <div class="toolbar" style="margin-top:14px;">
       <button class="btn" id="bomSave">${isNew?'Create card':'Save changes'}</button>
       <button class="btn-ghost" id="bomCancel">Cancel</button>
@@ -1574,7 +1592,7 @@ document.getElementById('bomLibBody').addEventListener('click', e=>{
     if(t.dataset.f){ c[t.dataset.f]=t.value; return; }
     if(t.dataset.cf){
       const i=+t.closest('tr').dataset.ci, f=t.dataset.cf, col=c.colors[i];
-      col[f] = t.type==='checkbox' ? t.checked : (f==='part' ? (t.value||null) : t.value);
+      col[f] = t.type==='checkbox' ? t.checked : (f==='part' ? (t.value||null) : (f==='share' ? (+t.value>0?Math.min(+t.value,100):null) : t.value));
       if(f==='code' || f==='name'){
         // live-update the check note without re-rendering (keeps cursor position)
         const r=checkColor(col), note=t.closest('tr').querySelector('.colornote');
@@ -1969,7 +1987,7 @@ function updateMetaLabels(){
   document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(APP.meta.inventory_updated)}`;
   document.getElementById('headerChips').innerHTML = `
     <span class="stat-chip live">● Live — updates appear for everyone</span>
-    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Scan station ▸</a> <span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
+    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Scan station ▸</a> ${APP.role==='admin'?'<a class="btn-ghost" href="sqdc.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">SQDC ▸</a> ':''}<span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
     <span class="stat-chip">${APP.schedule.length} schedule rows</span>
     <span class="stat-chip hi">${APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length} linked to a BOM card</span>
     <span class="stat-chip">${APP.invRaw.length} colors in inventory</span>
@@ -2245,7 +2263,7 @@ function renderActiveProjects(){
     const doneG=(gr.jobs||[]).reduce((n,x)=>n+Math.min(x.pr.doneGuns||0,x.job.total||0),0), left=Math.max(qty-doneG,0);
     const months=gr.rows.map(x=>`${escH(String(x.month).replace(/ \d{4}$/,''))} ${x.qty}`).join(' + ');
     const colors=(b&&b.colors||[]).map(c=>{
-      const per=PART_ML[c.part], ml=per?Math.round(per*qty*10)/10:null;
+      const per=PART_ML[c.part], ml=per?Math.round(per*qty*partShareFraction(b.colors,c)*10)/10:null;
       return `<tr><td class="code">${escH(c.code)}</td><td>${escH(c.name||'')}${c.splatter?' <span class="flag mixed">splatter</span>':''}${c.mixed?' <span class="flag mixed">mixed</span>':''}</td><td>${c.part?escH(PART_LABEL[c.part]||c.part):'<span class="colornote">part not set</span>'}</td><td>${ml!=null?ml+' mL':'—'}</td></tr>`;
     }).join('');
     const pic = img ? `<div class="imgbox"><img src="${escH(img.src)}" alt="" data-apimg="1"><div class="noimg" style="display:none">Picture would not load</div></div><div class="orionname">${escH(img.name)}${img.guessed?'<br><span class="colornote">auto-matched</span>':''}</div>`
@@ -2492,7 +2510,7 @@ document.getElementById('partsBody').addEventListener('click', async e=>{
     else if(t.dataset.ptdel!==undefined){ const p=CUSTOM_PARTS[+t.dataset.ptdel]; if(p.key){ if(!confirm('Delete "'+p.label+'" from the parts list? BOM cards that already use it keep their paint colors, but will show the short code instead of the name.')) return; await saveParts(CUSTOM_PARTS.filter((_,j)=>j!==+t.dataset.ptdel)); } else { CUSTOM_PARTS=CUSTOM_PARTS.filter((_,j)=>j!==+t.dataset.ptdel); renderParts(); } }
   }catch(err){ console.error(err); toast('Could not save the part'); }
 });
-window.__parts={findPartsInText, defaultParts, PART_LABELS, PART_ML, PART_CHOICES};
+window.__parts={colorAllocationForSku, partShareFraction, APP, findPartsInText, defaultParts, PART_LABELS, PART_ML, PART_CHOICES};
 async function loadRecipes(){ try{ const sn=await getDoc(doc(db,'settings','paint_recipes')); APP.paintRecipes=sn.exists()&&Array.isArray(sn.data().list)?sn.data().list:[]; renderJobForm(); }catch(e){ console.error('recipes not loaded', e); } }
 function recipeSteps(text){ const seen=new Set(), out=[]; String(text||'').split('\n').forEach(l=>{ let n=cleanStepName(l).replace(/^paint\s*:\s*/i,''); if(!n) return; let k='Paint: '+n, i=2; while(seen.has(k)) k='Paint: '+n+' '+(i++); seen.add(k); out.push(k); }); return out; }
 function renderRecipes(){
