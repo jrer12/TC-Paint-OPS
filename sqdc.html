@@ -43,8 +43,11 @@
   .x{background:none;border:none;color:var(--dim);cursor:pointer;font-size:.9rem;}
   .xp{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:2px 8px;font-size:.72rem;cursor:pointer;}
   .panel.full{position:fixed;inset:0;z-index:50;overflow:auto;border-radius:0;padding:18px 28px 40px;background:var(--bg);}
-  .panel.full svg{max-height:440px;} .panel.full .cross{max-width:520px;} .panel.full .cross u{height:36px;font-size:.8rem;}
-  .panel.full table.t{font-size:.9rem;} .panel.full .k b{font-size:1.6rem;} .panel.full .hb{font-size:.9rem;margin:6px 0;} .panel.full .hb .tr,.panel.full .hb .tr i{height:16px;}
+  .panel.full svg{max-height:none;width:100%;height:auto;} svg.big text{font-size:15px;} .panel.full .cross{max-width:620px;}
+  .panel.full h2{font-size:2rem;} .panel.full h3{font-size:1.3rem;margin-top:22px;} .panel.full .k span{font-size:1.05rem;} .panel.full .k{padding:12px 16px;}
+  .panel.full .tiny,.panel.full .dim{font-size:1.05rem;} .panel.full .tag{font-size:.9rem;} .panel.full .hb .l{width:280px;} .panel.full .hb .v{width:150px;}
+  .panel.full .leg{font-size:1.1rem;} .panel.full .xp{font-size:1rem;padding:6px 14px;} .panel.full .cross u{height:36px;font-size:.8rem;}
+  .panel.full table.t{font-size:1.25rem;} .panel.full table.t th{font-size:1rem;} .panel.full table.t td,.panel.full table.t th{padding:8px 12px;} .panel.full .k b{font-size:2.8rem;} .panel.full .hb{font-size:.9rem;margin:6px 0;} .panel.full .hb .tr,.panel.full .hb .tr i{height:16px;}
   body.nofs{overflow:hidden;}
   @media print{ .xp{display:none!important;} .top .nav,.bar,.entry,details,.x{display:none!important;} body{background:#fff;color:#000;} .panel{border-color:#999;background:#fff;} .k{background:#eee;} .k span,.dim,.tiny,h3{color:#333;} table.t th,table.t td{border-color:#ccc;} }
 </style>
@@ -195,22 +198,23 @@ function calc(){
 }
 
 // ---------- charts ----------
+let BIG=false;   // true while a tile is shown full screen (TV view): wider, bigger drawings
 function barsSvg(labels,vals,goals,color){
-  const W=Math.max(360,labels.length*46), H=150, pad=20, mx=Math.max(1,...vals,...(goals||[]).map(x=>+x||0))*1.15, bw=Math.min(30,(W-10)/labels.length-8);
-  let s=`<svg viewBox="0 0 ${W} ${H+18}" width="100%" style="max-height:200px">`;
+  const W=BIG?Math.max(1100,labels.length*60):Math.max(360,labels.length*46), H=BIG?150:150, pad=BIG?30:20, mx=Math.max(1,...vals,...(goals||[]).map(x=>+x||0))*1.15, bw=Math.min(BIG?80:30,(W-10)/labels.length-8);
+  let s=`<svg class="${BIG?'big':''}" viewBox="0 0 ${W} ${H+(BIG?24:18)}" width="100%" ${BIG?'':'style="max-height:200px"'}>`;
   labels.forEach((l,i)=>{ const x=6+i*((W-12)/labels.length)+((W-12)/labels.length-bw)/2, h=Math.round(vals[i]/mx*(H-pad)), y=H-h;
     s+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${color}"/>`;
     if(vals[i]) s+=`<text x="${x+bw/2}" y="${y-3}" text-anchor="middle">${n0(vals[i])}</text>`;
-    s+=`<text x="${x+bw/2}" y="${H+12}" text-anchor="middle">${esc(l)}</text>`; });
+    s+=`<text x="${x+bw/2}" y="${H+(BIG?20:12)}" text-anchor="middle">${esc(l)}</text>`; });
   if(goals){ labels.forEach((l,i)=>{ const g=+goals[i]||0; if(!g) return; const x0=6+i*((W-12)/labels.length), x1=x0+(W-12)/labels.length, y=H-Math.round(g/mx*(H-pad)); s+=`<line x1="${x0+2}" x2="${x1-2}" y1="${y}" y2="${y}" stroke="${GOLD}" stroke-width="1.5" stroke-dasharray="4 3"/>`; }); }
   return s+'</svg>';
 }
 function lineSvg(labels,series){
-  const W=Math.max(380,labels.length*30), H=150, mx=Math.max(1,...series.flatMap(s=>s.vals))*1.1, st=(W-40)/Math.max(1,labels.length-1);
-  let s=`<svg viewBox="0 0 ${W} ${H+18}" width="100%" style="max-height:200px">`;
-  [0,.5,1].forEach(f=>{ const y=H-f*(H-10); s+=`<line x1="30" x2="${W-4}" y1="${y}" y2="${y}" stroke="#383c42"/><text x="2" y="${y+3}">${n0(mx/1.1*f)}</text>`; });
-  series.forEach(se=>{ const pts=se.vals.map((v,i)=>v==null?null:`${30+i*st},${H-v/mx*(H-10)}`).filter(Boolean); s+=`<polyline fill="none" stroke="${se.color}" stroke-width="2" ${se.dash?'stroke-dasharray="5 4"':''} points="${pts.join(' ')}"/>`; });
-  labels.forEach((l,i)=>{ if(labels.length<=14||i%Math.ceil(labels.length/12)===0) s+=`<text x="${30+i*st}" y="${H+12}" text-anchor="middle">${esc(l)}</text>`; });
+  const W=BIG?Math.max(1100,labels.length*40):Math.max(380,labels.length*30), H=BIG?140:150, mx=Math.max(1,...series.flatMap(s=>s.vals))*1.1, st=(W-(BIG?60:40))/Math.max(1,labels.length-1), L=BIG?56:30;
+  let s=`<svg class="${BIG?'big':''}" viewBox="0 0 ${W} ${H+(BIG?24:18)}" width="100%" ${BIG?'':'style="max-height:200px"'}>`;
+  [0,.5,1].forEach(f=>{ const y=H-f*(H-10); s+=`<line x1="${L}" x2="${W-4}" y1="${y}" y2="${y}" stroke="#383c42"/><text x="2" y="${y+4}">${n0(mx/1.1*f)}</text>`; });
+  series.forEach(se=>{ const pts=se.vals.map((v,i)=>v==null?null:`${L+i*st},${H-v/mx*(H-10)}`).filter(Boolean); s+=`<polyline fill="none" stroke="${se.color}" stroke-width="${BIG?3.5:2}" ${se.dash?'stroke-dasharray="5 4"':''} points="${pts.join(' ')}"/>`; });
+  labels.forEach((l,i)=>{ if(labels.length<=14||i%Math.ceil(labels.length/12)===0) s+=`<text x="${L+i*st}" y="${H+(BIG?20:12)}" text-anchor="middle">${esc(l)}</text>`; });
   return s+'</svg>';
 }
 function hbars(rows,{max,color=BLUE,fmt=n0}={}){
@@ -351,12 +355,14 @@ function render(){
   const [s,e]=range(); $('rangeLbl').textContent=V.mode==='day'?s:s+' to '+e; $('anchor').value=V.anchor;
   $('reads').textContent=D?`${D.reads} reads for this view`:'';
   if(!D) return; const M=calc(); window.__M=M;
-  renderS(M); renderQ(M); renderD(M); renderC(M); renderDept(M); renderMore(M); renderCfg();
+  const R=(id,fn)=>{ BIG=FULL===id; fn(M); BIG=false; };
+  R('pS',renderS); R('pQ',renderQ); R('pD',renderD); R('pC',renderC); R('pDept',renderDept); renderMore(M); renderCfg();
   document.querySelectorAll('.panel[id]').forEach(p=>{ if(p.id==='pCfg') return; const h=p.querySelector('.ph'); if(h && !h.querySelector('.xp')){ const b=document.createElement('button'); b.className='xp'; b.dataset.xp=p.id; b.textContent='Full screen'; h.appendChild(b); } });
-  setFull(FULL);
+  applyFull();
 }
 let FULL=null;
-function setFull(id){ FULL=id; document.querySelectorAll('.panel[id]').forEach(p=>{ const on=p.id===id; p.classList.toggle('full',on); const b=p.querySelector('.xp'); if(b) b.textContent=on?'Close':'Full screen'; }); document.body.classList.toggle('nofs',!!id); if(id){ const p=$(id); if(p) p.scrollTop=0; } }
+function setFull(id){ FULL=id; if(D) render(); else applyFull(); }
+function applyFull(){ const id=FULL; document.querySelectorAll('.panel[id]').forEach(p=>{ const on=p.id===id; p.classList.toggle('full',on); const b=p.querySelector('.xp'); if(b) b.textContent=on?'Close':'Full screen'; }); document.body.classList.toggle('nofs',!!id); if(id){ const p=$(id); if(p) p.scrollTop=0; } }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && FULL) setFull(null); });
 
 // ---------- saves ----------
@@ -388,6 +394,7 @@ document.addEventListener('change', e=>{
   const t=e.target; if(t.dataset&&t.dataset.lh){ const v=t.value===''?null:+t.value; if(v!=null&&!(v>=0)){ toast('Enter hours as a number'); return; } wr(()=>setDoc(doc(db,'sqdc_days',t.dataset.lh),{date:t.dataset.lh,labor_hours:v},{merge:true}),'Hours saved'); }
 });
 async function importExcel(){
+  $('status').style.color='';
   const months={'2026-08':{good:3101,rejQC:149,rework:505,hours:3429,days:21,goal:3500},'2026-09':{good:3229,rejQC:24,rework:975,hours:3307,days:22,goal:4000},
     '2026-10':{good:6226,rejQC:78,rework:836,hours:4230,days:22,goal:4000},'2026-11':{good:3320,rejQC:25,rework:427,hours:3661,days:18,goal:4000}};
   const reasons={'2026-10':[['HB-Backstrap',1],['Paint not cured',109],['Scratched during assembly',123],['Not fully painted',306],['Paint too thick',45],['Stencil blowout',33],['Bluing on frame',2],['Overspray around stencil',10],['Blast media in paint',16],['Paint wrong color',86],['Amethyst slides',60],['Dropped on floor',1],['Laser wrong design',2]],
@@ -395,11 +402,14 @@ async function importExcel(){
   const hr={}; Object.entries(reasons).forEach(([k,a])=>hr[k]=a.map(([r,q])=>({r,q})));
   const safety=[['2026-08-03','','Andrew','Andrew cut hand with flat head screw driver'],['2026-08-04','12:00','Cody','Left with back pain after lifting pallet'],['2026-08-05','','Cole','Cut pinky with flathead screw driver'],['2026-08-18','','Kristian','Scraped finger with brass punch']];
   const days=[['2026-11-30',191,{},{good:156,rejqc:0,rework:12}],['2026-12-01',203.15,{'Waiting for guns':20},{good:203,rejqc:0,rework:6}],['2026-12-02',199.47,{'Waiting for guns':60,'Sorting CZs':30},{good:235,rejqc:0,rework:25}]];
-  wr(async()=>{
-    await setDoc(doc(db,'sqdc_cfg','history'),{months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}}); HIST={months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}};
-    for(const [d,tm,n,w] of safety) await setDoc(doc(db,'safety_log','xl_'+d.replace(/-/g,'')),{date:d,time:tm,name:n,type:'incident',what:w,by:ME,source:'excel'});
-    for(const [d,h,dt,mn] of days) await setDoc(doc(db,'sqdc_days',d),{date:d,labor_hours:h,downtime:dt,manual:mn},{merge:true});
-  },'Excel history imported');
+  const res=[], fails=[];
+  const step=async(name,fn)=>{ try{ await fn(); res.push(name); }catch(e){ console.error(e); fails.push(name+(e&&e.code==='permission-denied'?' (not allowed)':'')); } };
+  await step('monthly totals',async()=>{ await setDoc(doc(db,'sqdc_cfg','history'),{months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}}); HIST={months:{...HIST.months,...months},reasons:{...HIST.reasons,...hr}}; });
+  await step('safety incidents',async()=>{ for(const [d,tm,n,w] of safety) await setDoc(doc(db,'safety_log','xl_'+d.replace(/-/g,'')),{date:d,time:tm,name:n,type:'incident',what:w,by:ME,source:'excel'}); });
+  await step('Nov 30 to Dec 2 days',async()=>{ for(const [d,h,dt,mn] of days) await setDoc(doc(db,'sqdc_days',d),{date:d,labor_hours:h,downtime:dt,manual:mn},{merge:true}); });
+  CACHE={}; await load(true);
+  const msg=fails.length?('Import problem: '+fails.join(', ')+'. '+(res.length?'Loaded: '+res.join(', ')+'.':'Nothing was saved.')+' If it says not allowed, publish the latest rules.'):('Imported: '+res.join(', '));
+  const st=$('status'); st.textContent=msg; st.style.color=fails.length?'#e3a09b':'#8fc48f'; toast(fails.length?'Import had a problem. See the message at the top.':'Excel history imported');
 }
 
 // ---------- export ----------
