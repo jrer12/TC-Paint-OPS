@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Paint Ops Planner</title>
+<title>Operations Planner</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root{
@@ -19,7 +19,23 @@
 
   header.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
     border-bottom:3px solid var(--safety);padding-bottom:14px;margin-bottom:16px;}
-  header.top h1{font-size:1.4rem;margin:0;font-weight:700;}
+  header.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+  header.top h1{font-size:1.6rem;margin:0;font-weight:700;order:1;width:100%;}
+  header.top .sub{order:2;width:100%;margin:0 0 6px;}
+  .hbr{order:2;flex-basis:100%;height:0;} .hnavs{order:3;display:flex;gap:8px;} .hsep{order:4;width:1px;height:26px;background:var(--steel-600);margin:0 4px;}
+  .hchips{order:5;display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .hubox{order:6;margin-left:auto;display:flex;align-items:stretch;border:1px solid var(--steel-600);border-radius:6px;overflow:hidden;min-width:0;}
+  .hubox span{font-family:var(--mono);font-size:.74rem;padding:7px 11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hubox button{background:transparent;border:0;border-left:1px solid var(--steel-600);color:var(--paper);padding:7px 12px;font-size:.78rem;cursor:pointer;white-space:nowrap;} .hubox button:hover{color:var(--safety);}
+  a.hnav{display:inline-flex;align-items:center;gap:7px;background:var(--steel-700,#2e3238);border:1px solid var(--steel-600);border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper);text-decoration:none;}
+  a.hnav svg{width:16px;height:16px;stroke:var(--safety);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety);}
+  .stat-chip.ok{color:#8fbb8f;border-color:rgba(92,138,92,.4);background:rgba(92,138,92,.1);}
+  .stat-chip.warn{color:var(--safety);border-color:rgba(232,89,12,.45);background:rgba(232,89,12,.12);cursor:pointer;font:inherit;font-family:var(--mono);font-size:.72rem;}
+  @media (max-width:700px){
+    .hbr{display:none;} header.top .sub{order:3;font-size:.8rem;} .hubox{order:2;width:100%;margin-left:0;} .hubox span{flex:1;}
+    .hnavs{order:4;width:100%;} a.hnav{flex:1;flex-direction:column;gap:4px;padding:10px 4px;font-size:.78rem;justify-content:center;} a.hnav svg{width:20px;height:20px;}
+    .hsep{display:none;} .hchips{order:5;width:100%;}
+  }
   header.top .sub{color:var(--paper-dim);font-size:.85rem;max-width:580px;}
   .stat-chip{font-family:var(--mono);font-size:.72rem;padding:3px 9px;border-radius:3px;white-space:nowrap;
     border:1px solid var(--steel-600);color:var(--paper-dim);}
@@ -271,7 +287,7 @@
 <div id="loadingScreen"><div class="l">Loading shared paint ops data…</div></div>
 <div id="loginScreen" style="display:none;">
   <form id="loginForm" autocomplete="on">
-    <h1>Paint Ops Planner</h1>
+    <h1>Operations Planner</h1>
     <div class="sub">Sign in with the account your admin created for you.</div>
     <label>Email<input type="text" id="loginEmail" autocomplete="username" inputmode="email"></label>
     <label>Password<input type="password" id="loginPassword" autocomplete="current-password"></label>
@@ -284,11 +300,10 @@
 <div class="wrap" id="mainWrap" style="display:none;">
 
   <header class="top">
-    <div>
-      <h1>Paint Ops Planner</h1>
-      <div class="sub">Shared, live tool: schedule linked to BOM cards by MOD SKU, inventory burn-down and reorder alerts. Backed by Firebase — everyone who opens this shares the same live data.</div>
-    </div>
-    <div class="chips" id="headerChips"></div>
+    <h1>Operations Planner</h1>
+    <div class="sub">Shared, live tool: schedule linked to BOM cards by MOD SKU, inventory burn-down and reorder alerts. Backed by Firebase — everyone who opens this shares the same live data.</div>
+    <div class="hbr"></div>
+    <div id="headerChips" style="display:contents"></div>
   </header>
 
   <div class="tabs no-print">
@@ -1987,13 +2002,15 @@ function updateMetaLabels(){
   document.getElementById('scheduleMeta').textContent = `${APP.schedule.length} rows · updated ${fmtDate(APP.meta.schedule_updated)}`;
   const lastCnt=Object.values(APP.invOverrides).reduce((m,o)=>o&&o.counted_at&&o.counted_at>m?o.counted_at:m,''); const invUpd=(lastCnt&&lastCnt>(APP.meta.inventory_updated||''))?lastCnt:APP.meta.inventory_updated;
   document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(invUpd)}${lastCnt&&invUpd===lastCnt?' (counted)':''}`;
-  document.getElementById('headerChips').innerHTML = `
-    <span class="stat-chip live">● Live — updates appear for everyone</span>
-    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Scan station ▸</a> ${(APP.role==='admin'||APP.role==='lead')?'<a class="btn-ghost" href="inventory_count.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Count ▸</a> ':''}${APP.role==='admin'?'<a class="btn-ghost" href="sqdc.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">SQDC ▸</a> ':''}<span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
-    <span class="stat-chip">${APP.schedule.length} schedule rows</span>
-    <span class="stat-chip hi">${APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length} linked to a BOM card</span>
-    <span class="stat-chip">${APP.invRaw.length} colors in inventory</span>
-  `;
+  { const total=APP.schedule.length, linked=APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length;
+    const lead=(APP.role==='admin'||APP.role==='lead'), ic={scan:'<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>',
+      flask:'<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>', chart:'<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>'};
+    document.getElementById('headerChips').innerHTML = `
+    <div class="hnavs"><a class="hnav" href="scan.html">${ic.scan}Scan station</a>${lead?`<a class="hnav" href="inventory_count.html">${ic.flask}Count</a>`:''}${APP.role==='admin'?`<a class="hnav" href="sqdc.html">${ic.chart}SQDC</a>`:''}</div>
+    <div class="hsep"></div>
+    <div class="hchips"><span class="stat-chip ok">● Live</span><span class="stat-chip">${total} schedule rows</span>
+      ${total&&linked<total?`<button class="stat-chip warn" id="linkChip" title="Show the rows that need attention">${linked} of ${total} linked to a BOM card</button>`:`<span class="stat-chip ${total?'ok':''}">${total?`${linked} of ${total}`:'0'} linked to a BOM card</span>`}</div>
+    <div class="hubox"><span>${escH(userEmail())}</span><button id="signOutBtn">Sign out</button></div>`; }
 }
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
 
@@ -2963,6 +2980,7 @@ document.getElementById('loginReset').addEventListener('click', async ()=>{
 });
 document.getElementById('headerChips').addEventListener('click', async e=>{
   if(e.target.id==='signOutBtn'){ try{ await signOut(auth); }catch(err){} }
+  if(e.target.id==='linkChip'){ const f=document.getElementById('seFilter'); if(!f) return; const pane=f.closest('[id^="tab-"]'); if(pane){ const b=document.querySelector('.tabbtn[data-tab="'+pane.id.slice(4)+'"]'); if(b) b.click(); } f.value='attn'; f.dispatchEvent(new Event('change',{bubbles:true})); f.scrollIntoView({block:'center'}); }
 });
 
 function showBootError(title, color, body){
