@@ -48,6 +48,15 @@
     cursor:pointer;border-bottom:3px solid transparent;font-family:var(--sans);}
   #tab-history table{display:block;overflow-x:auto;white-space:nowrap;} #tab-history .tag{background:var(--line);border-radius:4px;padding:1px 6px;font-size:.72rem;}
   .tabbtn.active{color:var(--paper);border-bottom-color:var(--safety);}
+  .tabbtn .ts{display:none;}
+  @media (max-width:700px){
+    .wrap{padding:14px 10px 40px;min-width:0;} .tabpage,.panel{min-width:0;max-width:100%;}
+    .tabs{overflow-x:auto;flex-wrap:nowrap;gap:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;} .tabs::-webkit-scrollbar{display:none;}
+    .tabbtn{flex:none;white-space:nowrap;padding:10px 12px;} .tabbtn .tl{display:none;} .tabbtn .ts{display:inline;}
+    .tabpage table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    .toolbar{flex-wrap:wrap;} .toolbar select,.toolbar input{max-width:100%;}
+    html,body{overflow-x:hidden;}
+  }
   .tabpage{display:none;}
   .tabpage.active{display:block;}
 
@@ -308,12 +317,12 @@
 
   <div class="tabs no-print">
     <button class="tabbtn active" data-tab="schedule">Build Plan</button>
-    <button class="tabbtn" data-tab="active">Production Dashboard</button>
-    <button class="tabbtn" data-tab="jobs">Jobs &amp; Labels</button>
-    <button class="tabbtn" data-tab="history" id="histTabBtn" style="display:none">Completed &amp; History</button>
-    <button class="tabbtn" data-tab="inventory">Paint Inventory</button>
-    <button class="tabbtn" data-tab="bom">BOM Library</button>
-    <button class="tabbtn" data-tab="data">Data &amp; Import</button>
+    <button class="tabbtn" data-tab="active"><span class="tl">Production Dashboard</span><span class="ts">Dashboard</span></button>
+    <button class="tabbtn" data-tab="jobs"><span class="tl">Jobs &amp; Labels</span><span class="ts">Jobs</span></button>
+    <button class="tabbtn" data-tab="history" id="histTabBtn" style="display:none"><span class="tl">Completed &amp; History</span><span class="ts">History</span></button>
+    <button class="tabbtn" data-tab="inventory"><span class="tl">Paint Inventory</span><span class="ts">Inventory</span></button>
+    <button class="tabbtn" data-tab="bom"><span class="tl">BOM Library</span><span class="ts">BOM</span></button>
+    <button class="tabbtn" data-tab="data"><span class="tl">Data &amp; Import</span><span class="ts">Data</span></button>
   </div>
 
   <!-- ============ TAB: SCHEDULE / BUILD PLAN ============ -->
@@ -2841,6 +2850,7 @@ document.getElementById('schedBody').addEventListener('click',e=>{ const b=e.tar
 document.querySelectorAll('.tabbtn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
     document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active', b===btn));
+    try{ btn.scrollIntoView({inline:'center',block:'nearest'}); }catch(e){}
     document.querySelectorAll('.tabpage').forEach(p=>p.classList.toggle('active', p.id==='tab-'+btn.dataset.tab));
     if(btn.dataset.tab==='inventory') renderInventory();
     if(btn.dataset.tab==='bom') renderBomLibrary();

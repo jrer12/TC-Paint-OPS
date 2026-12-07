@@ -9,8 +9,8 @@
   :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
          --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --blue:#4a90e2; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
-  .wrap{max-width:1240px;margin:0 auto;padding:0 14px 40px;}
-  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:1240px;margin:0 auto;flex-wrap:wrap;}
+  .wrap{max-width:1840px;margin:0 auto;padding:0 14px 40px;}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:1840px;margin:0 auto;flex-wrap:wrap;}
   .top b{font-size:1.1rem;} .top .nav a,.top .nav button{color:var(--dim);font-size:.78rem;border:1px solid var(--line);border-radius:6px;padding:4px 9px;text-decoration:none;background:none;margin-left:6px;cursor:pointer;}
   h2{font-size:1.02rem;margin:0;font-weight:700;} h3{font-size:.9rem;margin:12px 0 4px;font-weight:700;color:var(--dim);}
   .dim{color:var(--dim);font-size:.8rem;} .tiny{font-size:.74rem;color:var(--dim);}
@@ -22,6 +22,10 @@
   input[type=number]{width:84px;} textarea{width:100%;}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;}
   .grid.g2{grid-template-columns:repeat(auto-fit,minmax(520px,1fr));}
+  .grid.g4{grid-template-columns:1fr;} .grid.g3{grid-template-columns:1fr;}
+  @media (min-width:900px){ .grid.g4,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @media (min-width:1600px){ .grid.g4{grid-template-columns:repeat(4,minmax(0,1fr));} .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr));} }
+  table.t input[type=number]{width:100%;min-width:0;max-width:78px;} details.cfgwrap{margin-top:14px;} details.cfgwrap>summary{font-size:.95rem;font-weight:700;color:var(--paper);padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;} details.cfgwrap[open]>summary{border-radius:10px 10px 0 0;} details.cfgwrap>.panel{border-top:0;border-radius:0 0 10px 10px;margin-top:0 !important;}
   .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;}
   .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;}
   .tag{font-size:.68rem;padding:2px 8px;border-radius:5px;background:var(--card2);color:var(--dim);white-space:nowrap;}
@@ -71,22 +75,23 @@
     <span class="tiny" id="reads"></span><button class="b" id="reload">Reload</button><button class="b" id="xls">Excel</button><button class="b" id="prt">Print</button>
   </div>
   <div id="status" class="dim"></div>
-  <div class="grid g2">
+  <div class="grid g4">
     <div class="panel" id="pS"></div>
     <div class="panel" id="pQ"></div>
     <div class="panel" id="pD"></div>
     <div class="panel" id="pC"></div>
   </div>
-  <div class="panel" style="margin-top:14px" id="pDept"></div>
   <h3 style="margin-top:18px">More views</h3>
-  <div class="grid">
+  <div class="grid g3">
+    <div class="panel" id="pDept"></div>
     <div class="panel" id="pF"></div>
     <div class="panel" id="pT"></div>
     <div class="panel" id="pK"></div>
     <div class="panel" id="pP"></div>
+    <div class="panel" id="pJ"></div>
   </div>
-  <div class="panel" style="margin-top:14px" id="pJ"></div>
-  <div class="panel entry" style="margin-top:14px" id="pCfg"></div>
+  <details class="cfgwrap" id="cfgWrap"><summary>Targets and tools</summary>
+  <div class="panel entry" id="pCfg"></div></details>
 </div>
 </div>
 <div class="toast" id="toast"></div>
