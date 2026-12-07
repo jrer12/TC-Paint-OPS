@@ -91,7 +91,8 @@ const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assemb
 const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat" belongs to the Paint station
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
-  'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Manufacturer Defect'];
+  'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Assembled Incorrectly','Manufacturer Defect'];
+const withNewReasons = list => { const l=list.slice(), has=x=>l.some(y=>String(y).toLowerCase()===x.toLowerCase()); ['Assembled Incorrectly'].forEach(x=>{ if(!has(x)){ const i=l.findIndex(y=>/manufacturer/i.test(y)); if(i<0) l.push(x); else l.splice(i,0,x); } }); return l; };   // reasons added after a saved list may already exist
 const inc = increment;
 const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
 const pkey = e => String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');
@@ -214,7 +215,7 @@ $('stationChips').addEventListener('click', e=>{
 
 // ---------- data ----------
 function start(){
-  { const c=cget('defects',30*60*1000); if(Array.isArray(c)&&c.length) defects=c; else getDoc(doc(db,'settings','defect_reasons')).then(s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length){ defects=s.data().list; cset('defects',defects); } cset('defects',defects); }).catch(()=>{}); }
+  { const c=cget('defects',30*60*1000); if(Array.isArray(c)&&c.length) defects=withNewReasons(c); else getDoc(doc(db,'settings','defect_reasons')).then(s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length){ defects=withNewReasons(s.data().list); cset('defects',defects); } cset('defects',defects); }).catch(()=>{}); }
   if(!flatId && !boxId){ homeStart(); return; }
   const m=boxId ? /^(R?\d{5})-(\d+)$/.exec(boxId) : /^(R?\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
   const job=m[1], boxIdx=+m[2];
@@ -291,7 +292,8 @@ function flatsTable(sibs, box){
 }
 function stepHtml(it,i,s,L,flat,box,sibs){
   const r=recOf(it,flat,box); let line='', btn='';
-  if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}`; }
+  if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}${(r.late||[]).length?` · <b style="color:var(--bad)">${r.late.reduce((n,x)=>n+x.qty,0)} reported later</b>`:''}`;
+    if(isLead() && (+r.good||0)>0) btn=`<button class="big alt" data-late="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Report bad guns found after this step</button>`; }
   else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
     if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button><button class="big alt" data-release="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Release — hand back so someone else can start</button>`; }
   else if(s==='ready'){
@@ -407,16 +409,83 @@ async function doFinish(stage, good, bad, reason, note, lines){
   });
   if(ru) rollup(ru);
 }
-window.__scan = {doStart, doFinish, doRelease};
+window.__scan = {doStart, doFinish, doRelease, doReport};
 
 const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
 document.addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return;
   if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); toast(t.dataset.start+' started'); });
   else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
+  else if(t.dataset.late) openLate(t.dataset.late);
   else if(t.dataset.release){ const why=prompt('Release '+t.dataset.release+' so someone else can start it? Add a short reason (optional).'); if(why!==null) guard(async()=>{ await doRelease(t.dataset.release, why.trim()); toast(t.dataset.release+' released'); render(); }); }
   else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
 });
+
+// ---------- lead/admin: report bad guns on a step that was already finished ----------
+async function doReport(stage, lines, note){
+  if(!isLead()) throw new Error('Only leads and admins can do this');
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null;
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='done') throw new Error('This step is not finished');
+    const isBox=L[i].level==='box';
+    const defs=(lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':(isBox?l.part:flat.part), reason:l.reason}));
+    const total=defs.reduce((n,d)=>n+d.qty,0);
+    if(!defs.length || defs.some(d=>!d.reason)) throw new Error('Pick a defect reason');
+    if(defs.some(d=>!d.part)) throw new Error('Pick which part is bad');
+    if(defs.some(d=>d.qty<=0) || total<=0) throw new Error('Enter how many are bad');
+    if(total>(+r.good||0)) throw new Error('Only '+(+r.good||0)+' good guns are left on this step');
+    const now=new Date().toISOString(), reasons=[...new Set(defs.map(d=>d.reason))].join('; ');
+    const late=[...(r.late||[]), {at:now, by:me.email, byName:me.name, qty:total, reasons, note:note||''}];
+    const upd={...r, good:(+r.good||0)-total, bad:(+r.bad||0)+total, late, reason:[r.reason,reasons].filter(Boolean).join('; ')};
+    const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
+    if(isBox){ const bu={['stages.'+stage]:upd, goodQty:Math.max(0,gq(box)-total)}; tx.update(br,bu);
+      if(stage==='Disassembly') sibs.forEach(f=>{ const sub=defs.filter(d=>d.part==='(whole gun)'||d.part===f.part).reduce((n,d)=>n+d.qty,0); if(sub>0) tx.update(doc(db,'flats',f.id),{goodQty:Math.max(0,gq(f)-sub)}); }); }
+    else tx.update(fr,{['stages.'+stage]:upd, goodQty:Math.max(0,gq(flat)-total)});
+    const st=stationOf(stage), finalStep=isBox && L[L.length-1].stage===stage, skuCode=(ctx.job||{}).sku||'', cz={}, rsn={};
+    const makers=d=>{ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!MAKER_STATIONS.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
+      if(d.part==='(whole gun)') return out;
+      if(isBox) sibs.filter(f=>f.part===d.part).forEach(f=>Object.entries(f.stages||{}).forEach(([k,x])=>{ if(x&&x.state==='done') add(stationOf(k),x.by,x.byName); }));
+      else add(st,r.by,r.byName); return out; };
+    defs.forEach(d=>{ const o=rsn[slug(d.reason)]=rsn[slug(d.reason)]||{label:d.reason,n:0}; o.n+=d.qty; });
+    const ruRsn={}; Object.entries(rsn).forEach(([k,o])=>{ ruRsn[k]={label:o.label, n:inc(o.n), st:{[st]:inc(o.n)}}; });
+    defs.forEach(d=>{ makers(d).forEach(m=>{ const k=pkey(m.by); cz[m.station]=cz[m.station]||{}; cz[m.station][k]={name:m.byName, n:inc(d.qty)}; }); });
+    ru={st:{[st]:{g:inc(-total),b:inc(total)}}, sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(total), fin:inc(finalStep?-total:0)}}, rsn:ruRsn};
+    if(finalStep) ru.fin=inc(-total);
+    if(Object.keys(cz).length) ru.cz=cz;
+    defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+      tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
+        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:upd.good, reason:d.reason, note:note||'', late:true, reported_by:me.email, rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
+    evSet(tx,'late_defect',flat,stage,`${total} bad found after finish: ${defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', ')}`);
+  });
+  if(ru) rollup(ru);
+}
+function openLate(stage){
+  const {flat,box,sibs}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), r=recOf(it,flat,box), isBox=it.level==='box', good=+r.good||0;
+  const parts=(ctx.job&&ctx.job.parts)||[]; let lines=[{qty:1,part:isBox&&parts.length===1?parts[0]:'',reason:''}];
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Report bad guns · ${esc(stage)}</div>
+    <div class="dim">${esc(stage)} was finished with ${good} good. Add the ones found bad afterwards. They go to Rework waiting and the step's good count drops.</div>
+    <div id="ltLines"></div><button class="big alt" id="ltAdd" style="min-height:40px;font-size:.9rem">+ Add another reason${isBox?' or part':''}</button>
+    <label>Note (optional)<input type="text" id="ltNote" maxlength="140"></label><div class="msg" id="ltMsg"></div>
+    <button class="big" id="ltSave">Report</button><button class="big alt" id="ltCancel">Cancel</button></div></div>`;
+  const draw=()=>{ $('ltLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0"><div class="row2"><label>How many<input type="number" inputmode="numeric" data-ln="${i}" data-f="qty" value="${l.qty}" min="1" max="${good}"></label>
+      ${isBox?`<label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:`<div class="dim" style="padding-top:26px">${esc(flat.part)}</div>`}</div>
+      <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      ${lines.length>1?`<button class="big alt" data-ltrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
+  draw();
+  $('ltLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') draw(); });
+  $('ltLines').addEventListener('click',e=>{ const t=e.target.closest('[data-ltrm]'); if(t){ lines.splice(+t.dataset.ltrm,1); draw(); } });
+  $('ltAdd').addEventListener('click',()=>{ lines.push({qty:1,part:'',reason:''}); draw(); });
+  $('ltCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('ltSave').addEventListener('click',()=>{
+    if(lines.some(l=>!l.reason)){ $('ltMsg').textContent='Pick a reason on every line.'; return; }
+    if(isBox && lines.some(l=>l.reason!=='Manufacturer Defect' && !l.part)){ $('ltMsg').textContent='Pick the part on every line.'; return; }
+    const tot=lines.reduce((n,l)=>n+(+l.qty||0),0); if(lines.some(l=>!(+l.qty>0))||tot>good){ $('ltMsg').textContent='Enter a quantity on every line, no more than '+good+' in total.'; return; }
+    $('ltSave').disabled=true;
+    guard(async()=>{ await doReport(stage,lines,$('ltNote').value.trim()); $('sheetHost').innerHTML=''; toast(tot+' reported to Rework waiting'); }).finally(()=>{ const s=$('ltSave'); if(s) s.disabled=false; });
+  });
+}
 function openFinish(stage, level){
   const {flat,box,sibs}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box,sibs), isBox=it.level==='box';
   const parts=(ctx.job&&ctx.job.parts)||[];

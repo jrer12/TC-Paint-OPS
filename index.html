@@ -2181,13 +2181,15 @@ function openRework(key){
   const orig=[...new Set(((APP.skuRoutes[g.sku]&&APP.skuRoutes[g.sku].partRoutes&&APP.skuRoutes[g.sku].partRoutes[g.part])||['Blast','Paint','Laser']).map(stationOf).filter(x=>RW_STAGES.includes(x)))];
   const failedIdx=g.items.map(d=>orig.indexOf(stationOf(d.stage))).filter(i=>i>=0); const from=failedIdx.length?Math.min(...failedIdx):0;
   const on=orig.slice(from).filter(s=>RW_STAGES.includes(s)); const order=[...on, ...RW_STAGES.filter(s=>!on.includes(s))];
-  rwState={g, oj, order, on:new Set(on), sel:new Set(g.items.map(d=>d.id)), assem:true, disasm:false};
+  const asmOnly=g.items.every(d=>d.reason==='Assembled Incorrectly');          // put together wrong: straight back to Assembly, then QC. No paint steps.
+  rwState={g, oj, order, on:new Set(asmOnly?[]:on), sel:new Set(g.items.map(d=>d.id)), assem:true, disasm:false, asmOnly};
   drawRework();
 }
 function drawRework(){
   const st=rwState, ov=document.getElementById('rwOv'); const qty=st.g.items.filter(d=>st.sel.has(d.id)).reduce((n,d)=>n+(d.qty_bad||0),0);
   ov.innerHTML=`<div class="box"><h3>Rework flat · ${escH(st.g.design||st.g.sku)}</h3><div class="colornote">${escH(String(st.g.part).toUpperCase())} · ${escH(st.g.sku)}</div>
     <div class="jb-subhead">Guns to include</div>${st.g.items.map(d=>`<label class="def"><input type="checkbox" data-rwdef="${escH(d.id)}" ${st.sel.has(d.id)?'checked':''}><span>JOB ${escH(d.job)} · ${escH(d.stage)} · ${escH(d.reason)} · <b>${d.qty_bad}</b></span></label>`).join('')}
+    ${st.asmOnly?'<div class="colornote" style="color:var(--accent,#ff8a47)">Assembled incorrectly: this goes straight back to Assembly, then QC. Tick a step below only if it also needs paint work.</div>':''}
     <div class="jb-subhead">Steps for this rework flat, in order</div>
     ${st.order.map((s,i)=>`<div class="rt"><input type="checkbox" data-rwstage="${s}" ${st.on.has(s)?'checked':''}> <span style="min-width:70px">${s}</span><button class="btn-ghost" data-rwup="${i}">▲</button><button class="btn-ghost" data-rwdown="${i}">▼</button></div>`).join('')}
     <label class="def" style="margin-top:6px;"><input type="checkbox" id="rwDisasm" ${st.disasm?'checked':''}><span>Start with Disassembly (take the gun apart first). Otherwise the flat starts at Blast.</span></label>
@@ -2216,7 +2218,7 @@ async function makeRework(){
   const st=rwState, msg=document.getElementById('rwMsg');
   const sel=st.g.items.filter(d=>st.sel.has(d.id)), route=st.order.filter(s=>st.on.has(s)), qty=sel.reduce((n,d)=>n+(d.qty_bad||0),0);
   if(!sel.length){ msg.textContent='Include at least one defect.'; return; }
-  if(!route.length){ msg.textContent='Tick at least one step.'; return; }
+  if(!route.length && !st.assem && !st.disasm){ msg.textContent='Tick at least one step.'; return; }
   const btn=document.getElementById('rwMake'); btn.disabled=true; msg.textContent='Creating…';
   const partName=st.g.part==='(whole gun)'?'Whole gun':st.g.part, by=userEmail(), at=new Date().toISOString(), oj=st.oj, g0=st.g;
   const orig=[...new Set(sel.map(d=>d.job))], boxStages={disassembly:!!st.disasm, assembly:!!st.assem, qc:!!st.assem};
