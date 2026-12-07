@@ -11,6 +11,10 @@
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
   body{padding:env(safe-area-inset-top) 0 40px;}
   .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
+  .hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper);text-decoration:none;}
+  a.hnav svg{width:16px;height:16px;stroke:var(--safety);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety);} a.hnav svg circle{fill:var(--safety);stroke:none;}
+  #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:nowrap;} #navRow a.hnav{flex:1;padding:9px 6px;}
+
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
   .top b{font-size:1.05rem;} .top .who{font-size:.78rem;color:var(--dim);text-align:right;}
   .top button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:4px 8px;font-size:.74rem;margin-left:6px;}
@@ -66,7 +70,8 @@
 </form></div>
 <div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
 <div id="app" hidden>
-  <div class="top"><b>TC Floor</b><span class="who"><a id="plannerLink" href="index.html" hidden style="color:var(--dim);font-size:.74rem;border:1px solid var(--line);border-radius:6px;padding:4px 8px;text-decoration:none;margin-right:6px;">Planner ▸</a><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
+  <div class="top"><b>TC Floor</b><span class="who"><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
+  <div id="navRow" hidden><div class="hnavs"><a class="hnav" href="index.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> Planner</a><a class="hnav" href="inventory_count.html"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg> Count</a><a class="hnav" id="navSqdc" href="sqdc.html" hidden><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg> SQDC</a></div></div>
   <div class="wrap">
     <div class="card"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
       <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div>
@@ -186,7 +191,7 @@ onAuthStateChanged(auth, async user=>{
   { const apply=d=>{ const st=hm(d.start), en=hm(d.end); if(st!=null&&en!=null&&en>st) SHIFT={start:st,end:en,days:Array.isArray(d.days)&&d.days.length?d.days:SHIFT.days}; };
     const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
     else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
-  $('plannerLink').hidden=!isLead(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
+  $('navRow').hidden=!isLead(); $('navSqdc').hidden=!isAdmin(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
   show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
 

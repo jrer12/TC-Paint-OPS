@@ -9,6 +9,10 @@
   :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
          --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --blue:#4a90e2; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+
+  .hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper);text-decoration:none;}
+  a.hnav svg{width:16px;height:16px;stroke:var(--safety);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety);} a.hnav svg circle{fill:var(--safety);stroke:none;}
+  .top .hnavs{margin-right:auto;margin-left:18px;}
   .wrap{max-width:1840px;margin:0 auto;padding:0 14px 40px;}
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:1840px;margin:0 auto;flex-wrap:wrap;}
   .top b{font-size:1.1rem;} .top .nav a,.top .nav button{color:var(--dim);font-size:.78rem;border:1px solid var(--line);border-radius:6px;padding:4px 9px;text-decoration:none;background:none;margin-left:6px;cursor:pointer;}
@@ -66,7 +70,8 @@
 
 <div id="app" hidden>
 <div class="top"><b>SQDC <span class="dim">· admins only</span></b>
-  <div class="nav"><span class="dim" id="who"></span><a href="index.html">Planner</a><a href="scan.html">Scan</a><button id="so">Sign out</button></div></div>
+  <div class="hnavs"><a class="hnav" href="index.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> Planner</a><a class="hnav" href="scan.html"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg> Scan station</a><a class="hnav" href="inventory_count.html"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg> Count</a></div>
+  <div class="nav"><span class="dim" id="who"></span><button id="so">Sign out</button></div></div>
 <div class="wrap">
   <div class="bar">
     <div class="seg" id="modeSeg"><button data-m="day">Day</button><button data-m="week" class="on">Week</button><button data-m="month">Month</button></div>
