@@ -231,7 +231,7 @@ function start(){
   { const cj=cget('job_'+job, 30*60*1000); if(cj) gotJob(cj); else getDoc(doc(db,'jobs',job)).then(d=>{ const jd=d.exists()?d.data():{}; if(d.exists()) cset('job_'+job, jd); gotJob(jd); }).catch(()=>{ ctx.job={}; }); }
 }
 let myWork={flats:[],boxes:[]};
-let finished=null;      // set after Finish: the screen then offers only “Scan next flat” until the next scan reloads the page
+let finished=null;      // set after Finish: a green confirmation shows above the step list, so the next step on this flat can be started without re-scanning
 function homeStart(){
   $('view').innerHTML='';
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
@@ -254,6 +254,7 @@ function render(){
     $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
       <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jb0.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
+  { const sb=$('scanBtn'); if(sb) sb.classList.toggle('alt', !!finished); }
   const myIdxs = station ? L.map((x,i)=>stationOf(x.stage)===station?i:-1).filter(i=>i>=0) : [];
   const myIdx = station ? (myIdxs.length ? (myIdxs.find(i=>st[i]!=='done') ?? myIdxs[myIdxs.length-1]) : -1) : -2;
   let banner='';
@@ -278,10 +279,11 @@ function render(){
     ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
       <div class="meta"><span>${jb.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
-    ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}<div class="why" style="font-weight:400;margin-top:4px">Tap <b>Scan next flat</b> below to keep going. To start the next step on this one, scan its label again.</div></div>`
-      : `<h2>Steps</h2>\n    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}`}
+    ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}</div>`:''}
+    <h2>Steps</h2>
+    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
     ${boxId?flatsTable(sibs, box):''}
-    ${finished?'':bomHtml}`;
+    ${bomHtml}`;
 }
 function flatsTable(sibs, box){
   const dis=(box.boxStages||{}).disassembly!==false && (rec(box,'Disassembly')||{}).state!=='done';
