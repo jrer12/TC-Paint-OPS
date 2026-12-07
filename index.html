@@ -596,8 +596,9 @@
           <input type="file" id="importSchedule" accept=".xlsx,.xls">
         </div>
         <div class="import-card">
-          <div class="title">Paint Inventory</div>
+          <div class="title">Paint Inventory <span style="font-size:.7rem;font-weight:400;opacity:.7">· backup upload</span></div>
           <div class="meta" id="inventoryMeta">—</div>
+          <div class="meta" style="margin-top:2px">Counts are normally done on the <a href="inventory_count.html" style="color:inherit;text-decoration:underline">Count page</a>. Upload only to restore from a spreadsheet.</div>
           <input type="file" id="importInventory" accept=".xlsx,.xls">
         </div>
       </div>
@@ -1984,10 +1985,11 @@ document.getElementById('invExportBtn').addEventListener('click', ()=>{
 function updateMetaLabels(){
   document.getElementById('bomMeta').textContent = `${APP.bom.length} SKUs · updated ${fmtDate(APP.meta.bom_updated)}`;
   document.getElementById('scheduleMeta').textContent = `${APP.schedule.length} rows · updated ${fmtDate(APP.meta.schedule_updated)}`;
-  document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(APP.meta.inventory_updated)}`;
+  const lastCnt=Object.values(APP.invOverrides).reduce((m,o)=>o&&o.counted_at&&o.counted_at>m?o.counted_at:m,''); const invUpd=(lastCnt&&lastCnt>(APP.meta.inventory_updated||''))?lastCnt:APP.meta.inventory_updated;
+  document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(invUpd)}${lastCnt&&invUpd===lastCnt?' (counted)':''}`;
   document.getElementById('headerChips').innerHTML = `
     <span class="stat-chip live">● Live — updates appear for everyone</span>
-    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Scan station ▸</a> ${APP.role==='admin'?'<a class="btn-ghost" href="sqdc.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">SQDC ▸</a> ':''}<span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
+    <a class="btn-ghost" href="scan.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Scan station ▸</a> ${(APP.role==='admin'||APP.role==='lead')?'<a class="btn-ghost" href="inventory_count.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">Count ▸</a> ':''}${APP.role==='admin'?'<a class="btn-ghost" href="sqdc.html" style="padding:3px 10px;text-decoration:none;color:var(--paper);">SQDC ▸</a> ':''}<span class="stat-chip">${escH(userEmail())}</span><button class="btn-ghost" id="signOutBtn" style="padding:3px 10px;">Sign out</button>
     <span class="stat-chip">${APP.schedule.length} schedule rows</span>
     <span class="stat-chip hi">${APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length} linked to a BOM card</span>
     <span class="stat-chip">${APP.invRaw.length} colors in inventory</span>

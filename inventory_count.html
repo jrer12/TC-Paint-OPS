@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<title>Cerakote count — Taylor Customs</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{ --bg:#14161a; --card:#1d2025; --card2:#272b31; --line:#2f343b; --ink:#f4f1ea; --dim:#a7a398; --acc:#ff6a1a; --acc2:#ff8a47; --ok:#4cc38a; --warn:#f2b84b; --bad:#ef6b61;
+         --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --r:16px; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;} html,body{margin:0;background:#0b0c0e;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+  button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer;} input{font-family:inherit;}
+  #app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:calc(96px + env(safe-area-inset-bottom));}
+  @media(min-width:600px){ #app{border-left:1px solid var(--line);border-right:1px solid var(--line);} }
+  header{position:sticky;top:0;z-index:20;background:rgba(20,22,26,.96);backdrop-filter:blur(10px);padding:calc(10px + env(safe-area-inset-top)) 14px 8px;border-bottom:1px solid var(--line);}
+  .row{display:flex;align-items:center;gap:10px;} .grow{flex:1;min-width:0;}
+  h1{font-size:1.15rem;margin:0;font-weight:800;letter-spacing:.1px;} .sub{font-size:.76rem;color:var(--dim);margin-top:1px;}
+  .ib{width:40px;height:40px;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:1.2rem;}
+  .prog{height:6px;background:var(--card2);border-radius:4px;margin:10px 0 8px;overflow:hidden;} .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:4px;transition:width .35s;}
+  .search{position:relative;margin:6px 0;} .search input{width:100%;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px 0 38px;font-size:1rem;outline:none;} .search input:focus{border-color:var(--acc);}
+  .search span{position:absolute;left:13px;top:10px;font-size:1rem;opacity:.6;}
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none;} .tabs::-webkit-scrollbar{display:none;}
+  .tab{flex:none;padding:8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:.86rem;font-weight:700;color:var(--dim);}
+  .tab b{color:var(--ink);margin-left:5px;font-weight:700;} .tab.on{background:var(--acc);border-color:var(--acc);color:#1a0d04;} .tab.on b{color:#1a0d04;}
+  .pills{display:flex;gap:6px;margin-top:4px;} .pill{flex:1;padding:7px 4px;border-radius:10px;background:var(--card);font-size:.78rem;color:var(--dim);font-weight:600;text-align:center;} .pill.on{background:var(--card2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--acc);}
+  .sec{position:sticky;top:var(--hh,190px);z-index:5;padding:14px 16px 6px;font-size:.72rem;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);background:var(--bg);display:flex;justify-content:space-between;}
+  .list{padding:0 12px;} .card{width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:11px 12px;margin:0 0 8px;transition:transform .08s,border-color .2s;}
+  .card:active{transform:scale(.985);} .card.done{border-color:rgba(76,195,138,.45);background:linear-gradient(0deg,rgba(76,195,138,.07),rgba(76,195,138,.07)),var(--card);}
+  .sw{flex:none;width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.14),0 2px 6px rgba(0,0,0,.4);}
+  .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;} .cd{font-family:var(--mono);font-size:.95rem;font-weight:800;letter-spacing:.3px;} .nm{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sys{font-size:.72rem;color:var(--dim);} .low{color:var(--warn);font-weight:700;}
+  .rt{text-align:right;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;} .rt .go{font-style:normal;font-size:.8rem;color:var(--acc2);font-weight:700;}
+  .rt .tot{font-size:1.1rem;font-weight:800;} .rt .tot small{font-size:.68rem;color:var(--dim);font-weight:600;margin-left:2px;}
+  .chip{font-style:normal;font-size:.7rem;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--card2);} .chip.up{color:#8fd8b3;} .chip.dn{color:#ffb38a;} .chip.sv{color:#8fd8b3;background:rgba(76,195,138,.15);}
+  .empty{text-align:center;color:var(--dim);padding:50px 20px;font-size:.95rem;}
+  #bar{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:430px;margin:0 auto;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,22,26,0),var(--bg) 40%);}
+  .btn{width:100%;height:56px;border-radius:16px;font-size:1.05rem;font-weight:800;background:var(--acc);color:#1a0d04;box-shadow:0 6px 18px rgba(255,106,26,.28);} .btn.sec2{background:var(--card2);color:var(--ink);box-shadow:none;} .btn[disabled]{background:var(--card2);color:var(--dim);box-shadow:none;}
+  .back{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s;} .back.on{opacity:1;pointer-events:auto;}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:430px;margin:0 auto;background:#1a1d22;border-radius:24px 24px 0 0;border-top:1px solid var(--line);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);max-height:94vh;overflow-y:auto;padding:8px 16px calc(18px + env(safe-area-inset-bottom));}
+  .sheet.count{display:flex;flex-direction:column;padding:0;overflow:hidden;} .sheet.count .sb-body{overflow-y:auto;flex:1;padding:6px 16px 4px;-webkit-overflow-scrolling:touch;} .sheet.count .sb-foot{flex:none;padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#1a1d22;display:flex;gap:8px;}
+  .sheet.on{transform:none;} .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px;}
+  .sh-h{display:flex;gap:12px;align-items:center;margin-bottom:8px;} .sh-h .sw{width:48px;height:48px;} .sh-h .cd{font-size:1.15rem;} .sh-h .nm{font-size:1rem;}
+  .note{font-size:.8rem;color:var(--dim);margin:2px 0 10px;}
+  .lab{font-size:.72rem;letter-spacing:1px;text-transform:uppercase;color:var(--dim);margin:14px 0 6px;font-weight:700;display:flex;justify-content:space-between;}
+  .chips{display:flex;gap:7px;flex-wrap:wrap;} .bchip{padding:9px 12px;border-radius:12px;background:var(--card2);font-weight:700;font-size:.84rem;border:1px solid transparent;} .bchip.on{border-color:var(--acc);background:rgba(255,106,26,.15);color:var(--acc2);}
+  .step{display:flex;align-items:center;gap:12px;} .sb{flex:none;width:64px;height:64px;border-radius:20px;background:var(--card2);font-size:2rem;font-weight:700;display:grid;place-items:center;} .sb:active{background:var(--acc);color:#1a0d04;}
+  .step input{flex:1;min-width:0;height:64px;text-align:center;font-size:2.3rem;font-weight:800;background:var(--card);border:1px solid var(--line);border-radius:20px;color:var(--ink);outline:none;} .step input:focus{border-color:var(--acc);}
+  .part{display:flex;gap:8px;margin-bottom:8px;} .part input{flex:1;min-width:0;height:54px;font-size:1.4rem;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink);padding:0 14px;outline:none;} .part input:focus{border-color:var(--acc);}
+  .part .x{width:54px;height:54px;border-radius:14px;background:var(--card2);font-size:1.1rem;color:var(--dim);} .add{width:100%;height:46px;border-radius:14px;border:1.5px dashed var(--line);color:var(--acc2);font-weight:700;font-size:.95rem;}
+  .total{margin-top:14px;padding:12px 16px;border-radius:18px;background:linear-gradient(135deg,#262a31,#1f2328);border:1px solid var(--line);} .total .tbig{font-size:2.4rem;font-weight:800;letter-spacing:-.5px;line-height:1.1;} .total .tbig small{font-size:1rem;color:var(--dim);font-weight:700;margin-left:4px;}
+  .math{font-size:.86rem;color:var(--dim);margin-top:2px;font-family:var(--mono);} .diff{margin-top:8px;font-size:.88rem;font-weight:700;} .diff.up{color:#8fd8b3;} .diff.dn{color:#ffb38a;} .diff.warnc{color:var(--warn);}
+  .sb-foot .btn{height:56px;flex:1.7;font-size:1rem;} .ghost{height:56px;padding:0 14px;border-radius:16px;background:var(--card2);font-weight:700;font-size:.95rem;}
+  .full{position:fixed;inset:0;z-index:60;background:var(--bg);max-width:430px;margin:0 auto;overflow-y:auto;transform:translateY(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1);padding:calc(12px + env(safe-area-inset-top)) 14px calc(110px + env(safe-area-inset-bottom));} .full.on{transform:none;}
+  .rv{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;} .rv.flag{border-color:rgba(242,184,75,.6);} .rv .tx{flex:1;min-width:0;} .rv .ba{font-size:.78rem;color:var(--dim);}
+  .stats{display:flex;gap:8px;margin:12px 0;} .stat{flex:1;background:var(--card);border-radius:14px;padding:10px 12px;border:1px solid var(--line);} .stat b{font-size:1.5rem;display:block;} .stat span{font-size:.72rem;color:var(--dim);}
+  .okc{width:96px;height:96px;border-radius:50%;background:rgba(76,195,138,.15);display:grid;place-items:center;font-size:3rem;color:var(--ok);margin:40px auto 14px;animation:pop .5s cubic-bezier(.2,1.4,.4,1);} @keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+  .toast{position:fixed;left:50%;bottom:100px;transform:translate(-50%,20px);background:#000;color:#fff;padding:10px 16px;border-radius:12px;font-size:.9rem;z-index:80;opacity:0;pointer-events:none;transition:.25s;max-width:90%;} .toast.on{opacity:1;transform:translate(-50%,0);}
+  .ribbon{background:#3a2a10;color:#f2c879;font-size:.72rem;text-align:center;padding:5px 8px;font-weight:600;}
+  .fld{width:100%;height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font-size:1.05rem;outline:none;margin-bottom:8px;} .fld:focus{border-color:var(--acc);}
+  .menu button{width:100%;text-align:left;padding:16px 8px;font-size:1rem;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;} .menu button:last-child{border:0;}
+  .scr{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--dim);max-width:430px;margin:0 auto;} .scr[hidden],#app[hidden]{display:none;}
+  .lg{width:100%;text-align:left;} .lg h1{margin-bottom:14px;} .lg label{display:block;font-size:.8rem;color:var(--dim);margin:10px 0 4px;} .lg .msg{color:var(--bad);font-size:.85rem;min-height:1.3em;margin:8px 0;}
+  .lg .btn{margin-top:6px;} .lnk{display:block;text-align:center;color:var(--dim);font-size:.9rem;padding:14px;text-decoration:none;}
+</style>
+</head>
+<body>
+<div id="loading" class="scr">Loading…</div>
+<div id="login" class="scr" hidden><form class="lg" id="loginForm"><h1>Cerakote count</h1>
+  <label>Email</label><input class="fld" type="email" id="lgEmail" autocomplete="username" required>
+  <label>Password</label><input class="fld" type="password" id="lgPass" autocomplete="current-password" required>
+  <div class="msg" id="lgMsg"></div><button class="btn" type="submit">Sign in</button></form></div>
+<div id="noaccess" class="scr" hidden><div><h1>Leads and admins only</h1><p id="naMsg"></p><button class="ghost" id="naOut" style="width:100%">Sign out</button><a class="lnk" href="scan.html">Back to the floor page</a></div></div>
+<div id="app" hidden>
+  <header id="hd">
+    <div class="row"><div class="grow"><h1>Cerakote count</h1><div class="sub" id="sub"></div></div><button class="ib" id="menuBtn" aria-label="Menu">⋯</button></div>
+    <div class="prog"><i id="progBar"></i></div>
+    <div class="search"><span>⌕</span><input id="q" type="search" inputmode="search" placeholder="Find a color or code (136, snow…)" autocomplete="off"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="pills" id="pills"></div>
+  </header>
+  <main class="list" id="list"></main>
+  <div id="bar"><button class="btn" id="reviewBtn">Review counts</button></div>
+</div>
+
+<div class="back" id="back"></div>
+<div class="sheet" id="sheet"></div>
+<div class="full" id="review"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, doc, getDoc, getDocs, collection, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
+  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
+};
+const fapp = initializeApp(firebaseConfig), db = getFirestore(fapp), auth = getAuth(fapp);
+const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
+let me = null;
+const SERIES_ORDER = ['H','C','F','FX'];
+const SERIES_NAME = {H:'H-Series',C:'C-Series',F:'F-Series',FX:'FX-Series',O:'Other'};
+const BOTTLES = [946,473,118,3785];
+const $ = id => document.getElementById(id);
+const fmt = n => (Math.round((+n||0)*10)/10).toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sKey = s => SERIES_ORDER.includes(s)?s:'O';
+const unitOf = it => it.series==='FX' ? 'g' : 'ml';
+function approxColor(name){ const n=(name||'').toLowerCase(); const t=[[/black|graphite/,'#2b2b2b'],[/white|snow|stormtrooper/,'#eee9df'],[/gold(?!en)/,'#c9a227'],[/silver|nickel|aluminum/,'#b9bec4'],[/gr[ae]y|titanium|tungsten/,'#7d8288'],[/tan|coyote|khaki|sand|mcmillan|foliage/,'#b79a6b'],[/bronze|copper|brown|suede/,'#8a5a34'],[/pink|bazooka|blush/,'#e07ba0'],[/red|crimson|usmc|blaze/,'#a13b2f'],[/orange|sunset|sunrise/,'#d1662b'],[/yellow|zest/,'#d8b54a'],[/green|teal|parakeet|olive|od |shamrock|ranger/,'#4f7a52'],[/blue|nra|periwinkle|navy|typhoon|liberty/,'#4a6fa1'],[/purple|purplexed/,'#7a5a9e'],[/champagne/,'#d8c9a3'],[/clear|gloss/,'#cfcfcf']]; for(const [re,c] of t){ if(re.test(n)) return c; } return '#8a9099'; }
+
+const ACR=/^(usmc|nra|od|fde|mc|us|uv|dfl|fx|ar|ak|pvd)$/i;
+const tc = s => String(s||'').toLowerCase().replace(/[a-z0-9']+/g,w=>ACR.test(w)?w.toUpperCase():w[0].toUpperCase()+w.slice(1));
+const splitCode = c => { const m=/^([A-Za-z]+)-(.+)$/.exec(c); return m?{series:m[1].toUpperCase(),sku:m[2]}:{series:'S',sku:c}; };
+let items=[], drafts={}, DKEY='';
+const rank = s => { const i=SERIES_ORDER.indexOf(s); return i<0?9:i; };
+const sortItems=()=>items.sort((a,b)=>rank(a.series)-rank(b.series) || String(a.series).localeCompare(b.series) || (a.num-b.num) || String(a.code).localeCompare(b.code));
+async function loadSystem(){
+  const [rawSnap, ovSnap] = await Promise.all([getDoc(doc(db,'paint_ops','inventory_raw')), getDocs(collection(db,'inv_overrides'))]);
+  const raw = rawSnap.exists() && Array.isArray(rawSnap.data().value) ? rawSnap.data().value : [];
+  const ov = {}; ovSnap.forEach(d=>{ ov[decodeURIComponent(d.id)] = d.data(); });
+  const m = new Map();
+  raw.forEach(r=>m.set(r.code,{code:r.code,name:r.name||'',system:+r.current_ml||0,reorder:500,bottle:946}));
+  Object.entries(ov).forEach(([code,o])=>{ const b=m.get(code)||{code,name:'',system:0,reorder:500,bottle:946}; if(o.current!=null) b.system=+o.current||0; if(o.reorder!=null) b.reorder=+o.reorder; if(o.name) b.name=o.name; if(o.bottle_ml) b.bottle=+o.bottle_ml; m.set(code,b); });
+  items=[...m.values()].map(b=>{ const s=splitCode(b.code); const n=parseInt(s.sku,10); return {...b, dbName:b.name, name:tc(b.name)||b.code, series:s.series, num:isNaN(n)?1e9:n, counted:null, applied:false}; });
+  // bring back unsent counts and colors added on this phone
+  Object.values(drafts).forEach(d=>{ let it=items.find(i=>i.code===d.code);
+    if(!it && d.custom){ it={code:d.code,name:d.custom.name,dbName:d.custom.name.toUpperCase(),series:d.custom.series,num:d.custom.num,system:0,reorder:500,bottle:946,counted:null,applied:false,custom:true}; items.push(it); }
+    if(it){ it.counted=d.counted; it.bottle=d.bottle||it.bottle; if(d.custom) it.custom=true; } });
+  sortItems();
+}
+const save=()=>{ const o={}; items.forEach(i=>{ if(i.counted && !i.applied) o[i.code]={code:i.code,counted:i.counted,bottle:i.bottle,custom:i.custom?{series:i.series,num:i.num,name:i.name}:undefined}; }); drafts=o; try{ localStorage.setItem(DKEY,JSON.stringify(o)); }catch(e){} };
+let tab='all', filt='all', cur=null, draft=null;
+
+// ---------- list ----------
+function renderTabs(){
+  const cnt={all:items.length}; items.forEach(i=>cnt[sKey(i.series)]=(cnt[sKey(i.series)]||0)+1);
+  const keys=['all',...SERIES_ORDER,'O'].filter(k=>cnt[k]);
+  $('tabs').innerHTML=keys.map(k=>`<button class="tab ${tab===k?'on':''}" data-tab="${k}">${k==='all'?'All':k==='O'?'Other':k}<b>${cnt[k]}</b></button>`).join('');
+  const done=items.filter(i=>i.counted).length;
+  $('pills').innerHTML=[['all','Everything'],['todo','To count'],['done','Counted'],['low','Low stock']].map(([k,l])=>`<button class="pill ${filt===k?'on':''}" data-f="${k}">${l}</button>`).join('');
+  $('sub').textContent=`${done} of ${items.length} counted · ${me?me.name:''} · ${new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}`;
+  $('progBar').style.width=(items.length?100*done/items.length:0)+'%';
+  document.documentElement.style.setProperty('--hh',($('hd').offsetHeight-1)+'px');
+}
+function visible(){
+  const q=$('q').value.trim().toLowerCase();
+  return items.filter(i=>{
+    if(tab!=='all' && sKey(i.series)!==tab) return false;
+    if(filt==='todo' && i.counted) return false;
+    if(filt==='done' && !i.counted) return false;
+    if(filt==='low' && !(i.system<=i.reorder)) return false;
+    if(q && !(i.code.toLowerCase().includes(q) || String(i.num).includes(q) || i.name.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function cardHtml(it){
+  const u=unitOf(it), c=it.counted, d=c?c.total-it.system:0;
+  const right = c ? `<span class="tot">${fmt(c.total)}<small>${u}</small></span><i class="chip ${it.applied?'sv':d>=0?'up':'dn'}">${it.applied?'✓ saved':(d>=0?'+':'−')+fmt(Math.abs(d))}</i>` : `<i class="go">Count ›</i>`;
+  return `<button class="card ${c?'done':''}" data-code="${esc(it.code)}"><span class="sw" style="background:${approxColor(it.name)}"></span>
+    <span class="tx"><b class="cd">${esc(it.code)}</b><span class="nm">${esc(it.name)}</span><span class="sys">System: ${fmt(it.system)} ${u}${it.system<=it.reorder?' · <span class="low">'+(it.system<=0?'Out':'Low')+'</span>':''}</span></span><span class="rt">${right}</span></button>`;
+}
+function renderList(){
+  const v=visible(); let html='', last='';
+  v.forEach(it=>{ const k=sKey(it.series); if(tab==='all' && k!==last){ last=k; const n=v.filter(x=>sKey(x.series)===k).length; html+=`<div class="sec"><span>${SERIES_NAME[k]}${k==='FX'?' · counted in grams':''}</span><span>${n}</span></div>`; } html+=cardHtml(it); });
+  $('list').innerHTML=html||`<div class="empty">${$('q').value?'No colors match that search.':filt==='todo'?'Everything here is counted. 🎉':'Nothing to show here.'}</div>`;
+  const n=items.filter(i=>i.counted&&!i.applied).length;
+  $('reviewBtn').textContent=n?`Review ${n} count${n===1?'':'s'}`:'Nothing to review yet'; $('reviewBtn').disabled=!n;
+  renderTabs();
+}
+$('tabs').addEventListener('click',e=>{ const b=e.target.closest('[data-tab]'); if(!b) return; tab=b.dataset.tab; renderList(); window.scrollTo({top:0,behavior:'smooth'}); });
+$('pills').addEventListener('click',e=>{ const b=e.target.closest('[data-f]'); if(!b) return; filt=b.dataset.f; renderList(); });
+$('q').addEventListener('input',renderList);
+$('list').addEventListener('click',e=>{ const b=e.target.closest('[data-code]'); if(b) openSheet(b.dataset.code); });
+
+// ---------- count sheet ----------
+const num=v=>{ const n=parseFloat(String(v).replace(/,/g,'')); return isFinite(n)&&n>0?n:0; };
+function calc(){ const full=Math.max(0,Math.floor(num(draft.full))), parts=draft.parts.map(num).filter(x=>x>0); const total=Math.round((full*draft.bottle+parts.reduce((a,b)=>a+b,0))*10)/10; return {full,parts,total}; }
+function openSheet(code){
+  cur=items.find(i=>i.code===code); const c=cur.counted;
+  draft={full:c?c.full:0, parts:c?c.parts.map(String):[], bottle:c?c.bottle:cur.bottle};
+  renderSheet(); $('back').classList.add('on'); $('sheet').classList.add('on'); document.body.style.overflow='hidden';
+}
+function closeSheet(){ $('sheet').dataset.mode=''; $('sheet').onclick=null; $('sheet').classList.remove('on'); if(!$('review').classList.contains('on')) $('back').classList.remove('on'); document.body.style.overflow=''; }
+function renderSheet(keepFocus){
+  const it=cur, u=unitOf(it), t=calc(), d=t.total-it.system, big=Math.abs(d)>Math.max(500,it.system*0.4);
+  const bottleChips=[...new Set([...BOTTLES,draft.bottle])].map(b=>`<button class="bchip ${draft.bottle===b?'on':''}" data-bottle="${b}">${fmt(b)} ${u}</button>`).join('')+`<button class="bchip" data-bottle="custom">Other…</button>`;
+  const m=[]; if(t.full) m.push(`${t.full} × ${fmt(draft.bottle)}`); t.parts.forEach(p=>m.push(fmt(p)));
+  $('sheet').classList.add('count');
+  $('sheet').innerHTML=`<div class="sb-body"><div class="grab"></div>
+   <div class="sh-h"><span class="sw" style="background:${approxColor(it.name)}"></span><div class="grow"><b class="cd">${esc(it.code)}</b><div class="nm">${esc(it.name)}</div></div><button class="ib" id="shClose" aria-label="Close">✕</button></div>
+   <div class="note">System shows ${fmt(it.system)} ${u}${it.series==='FX'?' · FX is counted in grams':''}</div>
+   <div class="lab"><span>Bottle size</span><span style="text-transform:none;letter-spacing:0">${draft.bottle===946?'quart':''}</span></div><div class="chips">${bottleChips}</div>
+   <div class="lab"><span>Full bottles</span></div>
+   <div class="step"><button class="sb" id="fMinus" aria-label="One less">−</button><input id="fIn" type="text" inputmode="numeric" value="${t.full||''}" placeholder="0"><button class="sb" id="fPlus" aria-label="One more">+</button></div>
+   <div class="lab"><span>Partial bottles (${u} left in each)</span></div>
+   <div id="parts">${draft.parts.map((p,i)=>`<div class="part"><input inputmode="decimal" data-p="${i}" value="${esc(p)}" placeholder="${u} in this bottle"><button class="x" data-rm="${i}" aria-label="Remove">✕</button></div>`).join('')}</div>
+   <button class="add" id="addP">+ Add a partial bottle</button>
+   <div class="total"><div class="tbig" id="tot">${fmt(t.total)}<small>${u}</small></div><div class="math" id="math">${m.length?m.join(' + ')+' = '+fmt(t.total):'Enter full bottles and partials above'}</div>
+     <div class="diff ${big?'warnc':d>=0?'up':'dn'}" id="dif">${t.total||it.counted?(d>=0?'+':'−')+fmt(Math.abs(d))+' '+u+' vs system'+(big?' · double check':''):''}</div></div></div>
+   <div class="sb-foot"><button class="ghost" id="zero">Empty</button><button class="ghost" id="saveOnly">Save</button><button class="btn" id="saveNext">Save &amp; next ›</button></div>`;
+  if(keepFocus){ const el=$(keepFocus); if(el){ el.focus(); const v=el.value; el.value=''; el.value=v; } }
+}
+function liveUpdate(){ const it=cur,u=unitOf(it),t=calc(),d=t.total-it.system,big=Math.abs(d)>Math.max(500,it.system*0.4), m=[]; if(t.full) m.push(`${t.full} × ${fmt(draft.bottle)}`); t.parts.forEach(p=>m.push(fmt(p)));
+  $('tot').innerHTML=`${fmt(t.total)}<small>${u}</small>`; $('math').textContent=m.length?m.join(' + ')+' = '+fmt(t.total):'Enter full bottles and partials above';
+  const dv=$('dif'); dv.className='diff '+(big?'warnc':d>=0?'up':'dn'); dv.textContent=(d>=0?'+':'−')+fmt(Math.abs(d))+' '+u+' vs system'+(big?' · double check':''); }
+$('sheet').addEventListener('click',e=>{ const t=e.target.closest('button'); if(!t) return;
+  if(t.id==='shClose'){ closeSheet(); }
+  else if(t.dataset.bottle){ if(t.dataset.bottle==='custom'){ const v=num(prompt('Bottle size in '+unitOf(cur)+':')); if(v>0) draft.bottle=v; } else draft.bottle=+t.dataset.bottle; renderSheet(); }
+  else if(t.id==='fMinus'){ draft.full=Math.max(0,Math.floor(num(draft.full))-1); renderSheet(); haptic(); }
+  else if(t.id==='fPlus'){ draft.full=Math.floor(num(draft.full))+1; renderSheet(); haptic(); }
+  else if(t.id==='addP'){ draft.parts.push(''); renderSheet(); const els=document.querySelectorAll('[data-p]'); if(els.length) els[els.length-1].focus(); }
+  else if(t.dataset.rm){ draft.parts.splice(+t.dataset.rm,1); renderSheet(); }
+  else if(t.id==='zero'){ draft.full=0; draft.parts=[]; commit(true); }
+  else if(t.id==='saveNext'){ commit(true); }
+  else if(t.id==='saveOnly'){ commit(false); } });
+$('sheet').addEventListener('input',e=>{ const t=e.target; if(t.id==='fIn'){ draft.full=t.value.replace(/[^\d]/g,''); t.value=draft.full; liveUpdate(); } else if(t.dataset.p!==undefined){ draft.parts[+t.dataset.p]=t.value; liveUpdate(); } });
+function haptic(){ try{ navigator.vibrate&&navigator.vibrate(12); }catch(e){} }
+function commit(next){
+  const t=calc(); cur.counted={full:t.full,parts:t.parts,bottle:draft.bottle,total:t.total,at:new Date().toISOString()}; cur.bottle=draft.bottle; cur.applied=false; save(); haptic();
+  const list=visible(), idx=list.findIndex(i=>i.code===cur.code); let nxt=null;
+  if(next){ nxt=list.slice(idx+1).find(i=>!i.counted)||list.find(i=>!i.counted&&i.code!==cur.code); }
+  toast(`${cur.code} saved: ${fmt(t.total)} ${unitOf(cur)}`); renderList();
+  if(next && nxt){ openSheet(nxt.code); } else { closeSheet(); }
+}
+
+// ---------- review & apply ----------
+function openReview(){
+  const list=items.filter(i=>i.counted&&!i.applied); if(!list.length) return;
+  const net=list.reduce((a,i)=>a+(i.counted.total-i.system),0), flagged=list.filter(i=>Math.abs(i.counted.total-i.system)>Math.max(500,i.system*0.4));
+  const row=i=>{ const d=i.counted.total-i.system, u=unitOf(i), f=flagged.includes(i); return `<div class="rv ${f?'flag':''}"><span class="sw" style="width:34px;height:34px;background:${approxColor(i.name)}"></span><div class="tx"><b class="cd">${esc(i.code)}</b><span class="nm">${esc(i.name)}</span><span class="ba">${fmt(i.system)} → <b style="color:var(--ink)">${fmt(i.counted.total)}</b> ${u}</span></div><i class="chip ${d>=0?'up':'dn'}">${f?'⚠ ':''}${d>=0?'+':'−'}${fmt(Math.abs(d))}</i></div>`; };
+  $('review').innerHTML=`<div class="row" style="margin-bottom:6px"><button class="ib" id="rvBack" aria-label="Back">‹</button><div class="grow"><h1>Review counts</h1><div class="sub">Check these before they update Paint Inventory</div></div></div>
+   <div class="stats"><div class="stat"><b>${list.length}</b><span>colors counted</span></div><div class="stat"><b style="color:${flagged.length?'var(--warn)':'var(--ink)'}">${flagged.length}</b><span>big changes</span></div></div>
+   ${flagged.length?`<div class="lab"><span>Double check these</span></div>${flagged.map(row).join('')}`:''}
+   <div class="lab"><span>All counts</span></div>${list.filter(i=>!flagged.includes(i)).map(row).join('')}
+   <div id="bar" style="position:fixed"><button class="btn" id="applyBtn">Update Paint Inventory (${list.length})</button></div>`;
+  $('review').classList.add('on'); $('back').classList.add('on'); document.body.style.overflow='hidden';
+}
+$('review').addEventListener('click',e=>{ const t=e.target.closest('button'); if(!t) return;
+  if(t.id==='rvBack'||t.id==='doneBtn'){ $('review').classList.remove('on'); $('back').classList.remove('on'); document.body.style.overflow=''; renderList(); }
+  else if(t.id==='applyBtn'){ applyAll(t); } });
+async function applyAll(btn){
+  const list=items.filter(i=>i.counted&&!i.applied); if(!list.length) return;
+  btn.disabled=true; btn.textContent='Saving…';
+  const at=new Date().toISOString();
+  try{
+    const b=writeBatch(db);
+    list.forEach(i=>{ const c=i.counted;
+      b.set(doc(db,'inv_overrides',encId(i.code)),{current:c.total,reorder:i.reorder??500,name:i.dbName||i.name.toUpperCase(),unit:unitOf(i),bottle_ml:c.bottle,counted_at:at,counted_by:me.email,last_count:{full:c.full,parts:c.parts,bottle:c.bottle,total:c.total},_by:me.email,_at:at},{merge:true}); });
+    b.set(doc(collection(db,'inv_counts')),{at,by:me.email,name:me.name,n:list.length,items:list.map(i=>({code:i.code,name:i.name,unit:unitOf(i),before:i.system,after:i.counted.total,full:i.counted.full,parts:i.counted.parts,bottle:i.counted.bottle}))});
+    await b.commit();
+  }catch(e){ console.error(e); btn.disabled=false; btn.textContent='Update Paint Inventory ('+list.length+')'; toast(/permission/i.test(String(e.code||e.message))?'Not allowed. Publish the new firestore.rules.':'Could not save. Check your connection and try again.'); return; }
+  list.forEach(i=>{ i.system=i.counted.total; i.applied=true; }); save();
+  $('review').innerHTML=`<div style="text-align:center"><div class="okc">✓</div><h1>Paint Inventory updated</h1><div class="sub" style="margin:8px 0 22px">${list.length} color${list.length===1?'':'s'} saved. The planner shows the new numbers now.</div></div><div id="bar" style="position:fixed"><button class="btn" id="doneBtn">Done</button></div>`; haptic();
+}
+$('reviewBtn').addEventListener('click',openReview);
+$('back').addEventListener('click',()=>{ if($('sheet').classList.contains('on')) closeSheet(); else if($('review').classList.contains('on')&&!$('applyBtn')){} closeMenu(); });
+
+// ---------- menu / new color ----------
+function closeMenu(){ if($('sheet').dataset.mode==='menu'||$('sheet').dataset.mode==='new'){ $('sheet').classList.remove('on'); $('sheet').dataset.mode=''; $('back').classList.remove('on'); document.body.style.overflow=''; } }
+$('menuBtn').addEventListener('click',()=>{ $('sheet').classList.remove('count'); $('sheet').dataset.mode='menu'; $('sheet').innerHTML=`<div class="grab"></div><div class="menu"><button data-m="new">＋ Add a color that isn't listed</button><button data-m="clear">↺ Clear counts not yet saved</button><button data-m="refresh">⟳ Refresh system numbers</button><button data-m="planner">▤ Open the planner</button><button data-m="out">⎋ Sign out</button><button data-m="help">？ How counting works</button></div>`; $('back').classList.add('on'); $('sheet').classList.add('on'); });
+function menuAct(a){
+  $('sheet').classList.remove('count');
+  if(a==='refresh'){ closeMenu(); toast('Refreshing…'); loadSystem().then(()=>{ renderList(); toast('System numbers refreshed'); }).catch(()=>toast('Could not refresh')); return; }
+  if(a==='planner'){ location.href='index.html'; return; }
+  if(a==='out'){ signOut(auth); return; }
+  if(a==='new'){ $('sheet').dataset.mode='new'; let ser='H';
+    const draw=()=>{ $('sheet').innerHTML=`<div class="grab"></div><h1 style="margin:4px 0 10px">Add a color</h1><div class="chips" style="margin-bottom:12px">${['H','C','F','FX','Other'].map(s=>`<button class="bchip ${ser===s?'on':''}" data-ser="${s}">${s}</button>`).join('')}</div><input class="fld" id="nNum" inputmode="numeric" placeholder="Color number (e.g. 190)"><input class="fld" id="nName" placeholder="Color name"><button class="btn" id="nAdd">Add to the list</button>`; };
+    draw(); $('sheet').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.ser){ ser=b.dataset.ser; const a=$('nNum').value,c=$('nName').value; draw(); $('nNum').value=a; $('nName').value=c; }
+      else if(b.id==='nAdd'){ const n=parseInt($('nNum').value,10), nm=$('nName').value.trim(); if(!n||!nm){ toast('Add the number and the name'); return; } const s=ser==='Other'?'S':ser; if(items.some(i=>i.series===s&&i.num===n)){ toast('That code is already in the list'); return; }
+        items.push({code:s+'-'+n,series:s,num:n,name:nm,dbName:nm.toUpperCase(),system:0,reorder:500,bottle:946,counted:null,applied:false,custom:true}); sortItems(); save(); $('sheet').onclick=null; closeMenu(); tab='all'; renderList(); toast(s+'-'+n+' added'); openSheet(s+'-'+n); } };
+  } else if(a==='clear'){ if(confirm('Clear every count that has not been saved to inventory?')){ items.forEach(i=>{ if(!i.applied) i.counted=null; }); items=items.filter(i=>!i.custom||i.applied||i.counted); save(); closeMenu(); renderList(); } }
+  else if(a==='help'){ $('sheet').dataset.mode='menu'; $('sheet').innerHTML=`<div class="grab"></div><h1 style="margin:4px 0 8px">How counting works</h1><div class="note" style="font-size:.95rem;line-height:1.55">1. Tap a color.<br>2. Set the bottle size if it isn't a quart (946).<br>3. Tap + for each full bottle.<br>4. Add each partial bottle with what's left in it.<br>5. Tap <b>Save &amp; next</b> to jump to the next color.<br><br>When you're done, tap <b>Review</b> at the bottom. Nothing changes in Paint Inventory until you tap <b>Update Paint Inventory</b>. FX colors are counted in grams, everything else in ml.</div>`; }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(b&&$('sheet').classList.contains('on')) menuAct(b.dataset.m); });
+let tt; function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('on'),2200); }
+window.addEventListener('resize',renderTabs);
+const show = w => { ['loading','login','noaccess'].forEach(k=>$(k).hidden=k!==w); $('app').hidden = w!=='app'; };
+$('loginForm').addEventListener('submit', async e=>{ e.preventDefault(); $('lgMsg').textContent='';
+  try{ await signInWithEmailAndPassword(auth,$('lgEmail').value.trim(),$('lgPass').value); }
+  catch(err){ $('lgMsg').textContent=/invalid|wrong|user-not-found|credential/i.test(err.code||'')?'Email or password is incorrect.':'Could not sign in. Check your connection.'; } });
+$('naOut').addEventListener('click',()=>signOut(auth));
+onAuthStateChanged(auth, async user=>{
+  me=null; closeSheet(); if(!user){ show('login'); return; }
+  const email=String(user.email||'').toLowerCase(); show('loading');
+  let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
+  const role=sd&&sd.exists()?sd.data().role:null;
+  if(role!=='lead'&&role!=='admin'){ $('naMsg').textContent=email+(sd&&sd.exists()?' is set up as an operator. Counting is for leads and admins.':' is not on the staff list.'); show('noaccess'); return; }
+  me={email,name:sd.data().name||email,role};
+  DKEY='tc_inv_draft_v2_'+email; try{ drafts=JSON.parse(localStorage.getItem(DKEY)||'{}')||{}; }catch(e){ drafts={}; }
+  try{ await loadSystem(); }catch(e){ console.error(e); $('naMsg').textContent='Could not load the inventory. Check your connection and reload.'; show('noaccess'); return; }
+  show('app'); renderList();
+});
+</script>
+</body>
+</html>
