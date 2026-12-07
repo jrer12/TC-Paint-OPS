@@ -94,14 +94,16 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
 
 const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
-// Wait time counts only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri). Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
-let SHIFT={start:510,end:1050,days:[1,2,3,4,5]};
+// Wait time and time-in-step count only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri) and skip the break windows. Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
+let SHIFT={start:510,end:1050,days:[1,2,3,4,5],breaks:[[630,645],[750,780],[870,885]]};   // breaks = minutes since midnight [start,end]: 10:30-10:45, lunch 12:30-1:00, 2:30-2:45
 const hm=s=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(s||'')); return m?(+m[1])*60+(+m[2]):null; };
-function workSec(a,b){      // seconds between two times (ms) that fall inside the shift on a working day
+function workSec(a,b){      // seconds between two times (ms) that fall inside the shift on a working day, minus the break windows
   if(!(b>a)) return 0; let tot=0; const d=new Date(a); d.setHours(0,0,0,0);
+  const bk=(SHIFT.breaks||[]).filter(x=>x[1]>x[0]&&x[0]>=SHIFT.start&&x[1]<=SHIFT.end).sort((p,q)=>p[0]-q[0]);
+  const parts=[]; let cur=SHIFT.start; bk.forEach(x=>{ if(x[0]>cur) parts.push([cur,x[0]]); cur=Math.max(cur,x[1]); }); if(SHIFT.end>cur) parts.push([cur,SHIFT.end]);
   for(let n=0; n<10 && d.getTime()<b; n++){
-    if(SHIFT.days.includes(d.getDay())){ const s=new Date(d), e=new Date(d); s.setHours(Math.floor(SHIFT.start/60),SHIFT.start%60,0,0); e.setHours(Math.floor(SHIFT.end/60),SHIFT.end%60,0,0);
-      const lo=Math.max(a,s.getTime()), hi=Math.min(b,e.getTime()); if(hi>lo) tot+=(hi-lo)/1000; }
+    if(SHIFT.days.includes(d.getDay())) parts.forEach(([m1,m2])=>{ const s=new Date(d), e=new Date(d); s.setHours(Math.floor(m1/60),m1%60,0,0); e.setHours(Math.floor(m2/60),m2%60,0,0);
+      const lo=Math.max(a,s.getTime()), hi=Math.min(b,e.getTime()); if(hi>lo) tot+=(hi-lo)/1000; });
     d.setDate(d.getDate()+1); }
   return tot;
 }
@@ -188,7 +190,7 @@ onAuthStateChanged(auth, async user=>{
     if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
     sdata=sd.data(); cset('staff_'+email, sdata); }
   me={email, name:sdata.name||email, role:sdata.role||'operator'};
-  { const apply=d=>{ const st=hm(d.start), en=hm(d.end); if(st!=null&&en!=null&&en>st) SHIFT={start:st,end:en,days:Array.isArray(d.days)&&d.days.length?d.days:SHIFT.days}; };
+  { const apply=d=>{ const st=hm(d.start), en=hm(d.end); if(st!=null&&en!=null&&en>st){ let bk=SHIFT.breaks; if(Array.isArray(d.breaks)) bk=d.breaks.map(x=>[hm(x&&x.start),hm(x&&x.end)]).filter(x=>x[0]!=null&&x[1]!=null&&x[1]>x[0]); SHIFT={start:st,end:en,days:Array.isArray(d.days)&&d.days.length?d.days:SHIFT.days,breaks:bk}; } };
     const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
     else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
   $('navRow').hidden=!isLead(); $('navSqdc').hidden=!isAdmin(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
@@ -410,7 +412,7 @@ async function doFinish(stage, good, bad, reason, note, lines){
       const last=(flat.route||[]).every(s=>s===stage || (rec(flat,s)||{}).state==='done');
       tx.update(fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status:last?'done':'in_progress'});
     }
-    const st=stationOf(stage), pk=pkey(r.by), pname=r.byName||r.by||'', secRaw=r.start_at?(Date.parse(done.end_at)-Date.parse(r.start_at))/1000:0, sec=Math.max(0,Math.min(secRaw||0,21600));
+    const st=stationOf(stage), pk=pkey(r.by), pname=r.byName||r.by||'', secRaw=r.start_at?(Date.parse(done.end_at)-Date.parse(r.start_at))/1000:0, sec=Math.max(0,Math.min(r.start_at?(()=>{ const w=workSec(Date.parse(r.start_at),Date.parse(done.end_at)); return w>0?w:(secRaw>0&&secRaw<21600?secRaw:0); })():0,21600));   // shift time minus breaks; a step done entirely outside shift hours (overtime) keeps its real time
     const finalStep=isBox && L[L.length-1].stage===stage, skuCode=(ctx.job||{}).sku||'', cz={}, rsn={};
     const makers=d=>{ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!MAKER_STATIONS.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
       if(d.part==='(whole gun)') return out;

@@ -127,7 +127,7 @@ const todayS=()=>fd(new Date());
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const sum=(a,f)=>a.reduce((n,x)=>n+(+f(x)||0),0);
 
-let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}}, SHIFT={start:'08:30',end:'17:30'};
+let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}}, SHIFT={start:'08:30',end:'17:30',breaks:[{start:'10:30',end:'10:45'},{start:'12:30',end:'13:00'},{start:'14:30',end:'14:45'}]};
 let V={mode:'week', anchor:todayS()}, D=null, CACHE={}, READS=0, ME=null;
 
 // ---------- range ----------
@@ -143,7 +143,7 @@ function eachDay(s,e){ const o=[]; for(let x=s; x<=e; x=addD(x,1)) o.push(x); re
 const listQ=async(col,...w)=>{ const sn=await getDocs(query(collection(db,col),...w)); const a=[]; sn.forEach(d=>a.push({id:d.id,...d.data()})); READS+=Math.max(a.length,1); return a; };
 async function loadCfg(){
   try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); READS++; if(c.exists()) CFG={...CFG,...c.data(), months:{...(c.data().months||{})}}; }catch(e){ console.error(e); }
-  try{ const sh=await getDoc(doc(db,'settings','shift')); READS++; if(sh.exists()){ const d=sh.data(); SHIFT={start:d.start||SHIFT.start,end:d.end||SHIFT.end}; } }catch(e){ console.error(e); }
+  try{ const sh=await getDoc(doc(db,'settings','shift')); READS++; if(sh.exists()){ const d=sh.data(); SHIFT={start:d.start||SHIFT.start,end:d.end||SHIFT.end,breaks:Array.isArray(d.breaks)?d.breaks:SHIFT.breaks}; } }catch(e){ console.error(e); }
   try{ const h=await getDoc(doc(db,'sqdc_cfg','history')); READS++; if(h.exists()) HIST={months:h.data().months||{}, reasons:h.data().reasons||{}}; }catch(e){ console.error(e); }
 }
 async function load(force){
@@ -335,7 +335,7 @@ function renderMore(M){
   $('pF').innerHTML=`<div class="ph"><h2>Pass rate by station</h2><span class="tag a">from scans</span></div><div class="tiny">Good ÷ (good + bad) at each step. Shows where defects start.</div>${hbars(fpy,{max:100})}`;
   const tm=STATIONS.filter(s=>A.st[s]&&A.st[s].q>0&&A.st[s].sec>0), mx=Math.max(1,...tm.map(s=>A.st[s].sec/A.st[s].q/60),...STATIONS.map(s=>A.wait[s]&&A.wait[s].n?A.wait[s].sec/A.wait[s].n/60:0));
   $('pT').innerHTML=`<div class="ph"><h2>Time in step and waiting</h2><span class="tag a">from scans</span></div>
-   <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Steps open longer than 6 hours count as 6. Waiting only counts shift time (${esc(SHIFT.start)} to ${esc(SHIFT.end)}, Mon to Fri).</div>
+   <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Both numbers count only shift time (${esc(SHIFT.start)} to ${esc(SHIFT.end)}, Mon to Fri), minus ${(SHIFT.breaks||[]).length?'the breaks':'no breaks'}${(SHIFT.breaks||[]).length?' ('+SHIFT.breaks.map(b=>esc(b.start)+'-'+esc(b.end)).join(', ')+')':''}. A step counts at most 6 hours.</div>
    <h3>Working time per gun (min)</h3>${hbars(tm.map(s=>({l:s,v:A.st[s].sec/A.st[s].q/60,t:n1(A.st[s].sec/A.st[s].q/60)+' min'})),{max:mx,color:BLUE})}
    <h3>Average wait before the step started (min)</h3>${hbars(STATIONS.filter(s=>A.wait[s]&&A.wait[s].n>0).map(s=>({l:s,v:A.wait[s].sec/A.wait[s].n/60,t:n0(A.wait[s].sec/A.wait[s].n/60)+' min'})),{max:mx,color:ORANGE})}
    <div class="tiny" style="margin-top:6px">${CFG.wait_from?'Counting waits since '+esc(CFG.wait_from)+'. ':'Counting every day with data. '}<button class="xp" id="waitReset">Reset wait averages</button></div>`;
@@ -362,6 +362,7 @@ function renderCfg(){
     <label class="f">${MN[+m.slice(5)-1]} working days<input type="number" id="cfMD" value="${mc.days||''}" placeholder="auto"></label>
     <label class="f">Shift start<input type="time" id="cfSS" value="${esc(SHIFT.start)}"></label><label class="f">Shift end<input type="time" id="cfSE" value="${esc(SHIFT.end)}"></label>
     <button class="b p" id="cfSave">Save targets</button></div>
+   <div class="row" style="margin-top:8px"><label class="f">Break 1 start<input type="time" id="cfB1s" value="${esc(((SHIFT.breaks||[])[0]||{}).start||'')}"></label><label class="f">end<input type="time" id="cfB1e" value="${esc(((SHIFT.breaks||[])[0]||{}).end||'')}"></label><label class="f">Break 2 start<input type="time" id="cfB2s" value="${esc(((SHIFT.breaks||[])[1]||{}).start||'')}"></label><label class="f">end<input type="time" id="cfB2e" value="${esc(((SHIFT.breaks||[])[1]||{}).end||'')}"></label><label class="f">Break 3 start<input type="time" id="cfB3s" value="${esc(((SHIFT.breaks||[])[2]||{}).start||'')}"></label><label class="f">end<input type="time" id="cfB3e" value="${esc(((SHIFT.breaks||[])[2]||{}).end||'')}"></label><span class="tiny" style="align-self:center">Breaks are left out of step time and waits. Leave blank to remove one.</span></div>
    <div class="tiny">A monthly goal replaces the daily goal for that month (spread over its working days). Leave working days blank to count weekdays.</div>
    <div class="row" style="margin-top:10px"><label class="f">Mark a day off (holiday, shutdown)<input type="date" id="offD"></label><button class="b" id="offSave">Mark off</button><button class="b" id="offClear">Clear</button></div>
    <h3>History</h3><div class="row"><button class="b" id="histMonth">Save ${MN[+m.slice(5)-1]} totals to history</button><button class="b" id="histImport">Import Excel history (Aug 2026 to Dec 2)</button></div>
@@ -400,7 +401,8 @@ document.addEventListener('click', e=>{
   else if(t.id==='cfSave'){ const mm=ym(V.mode==='month'?D.s:V.anchor), months={...CFG.months}; const g=+val('cfMG'), dd=+val('cfMD'); if(g>0||dd>0) months[mm]={...(g>0?{goal:g}:{}),...(dd>0?{days:dd}:{})}; else delete months[mm];
     const nc={daily_goal:+val('cfG')||0,labor_rate:+val('cfR')||0,months,...(CFG.wait_from?{wait_from:CFG.wait_from}:{})}, ss=val('cfSS')||SHIFT.start, se=val('cfSE')||SHIFT.end;
     if(se<=ss){ toast('Shift end must be after shift start'); return; }
-    wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); await setDoc(doc(db,'settings','shift'),{start:ss,end:se,days:[1,2,3,4,5]}); CFG={...CFG,...nc}; SHIFT={start:ss,end:se}; },'Targets saved'); }
+    const brk=[1,2,3].map(i=>({start:val('cfB'+i+'s'),end:val('cfB'+i+'e')})).filter(x=>x.start||x.end); if(brk.some(x=>!x.start||!x.end||x.end<=x.start||x.start<ss||x.end>se)){ toast('Each break needs a start and an end inside the shift'); return; }
+    wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); await setDoc(doc(db,'settings','shift'),{start:ss,end:se,days:[1,2,3,4,5],breaks:brk}); CFG={...CFG,...nc}; SHIFT={start:ss,end:se,breaks:brk}; },'Targets saved'); }
   else if(t.id==='waitReset'){ if(!confirm('Start the wait averages fresh from today? Earlier days stay saved but are left out of this average.')) return; const today=todayS(); wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),{wait_from:today},{merge:true}); CFG={...CFG,wait_from:today}; },'Wait averages reset'); }
   else if(t.id==='offSave'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:true},{merge:true}),'Marked off'); }
   else if(t.id==='offClear'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:false},{merge:true}),'Cleared'); }
