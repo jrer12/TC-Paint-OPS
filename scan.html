@@ -29,6 +29,7 @@
   .step .nm{font-weight:700;} .step .lv{font-size:.68rem;color:var(--dim);margin-left:6px;font-weight:400;} .step .st{font-size:.8rem;color:var(--dim);margin-top:2px;}
   button.big{width:100%;min-height:54px;border:none;border-radius:10px;font-size:1.05rem;font-weight:800;background:var(--safety);color:#fff;margin-top:8px;}
   button.big.alt{background:var(--card2);border:1px solid var(--line);color:var(--paper);font-weight:600;}
+  button.big.alt.rel{background:rgba(232,176,48,.14);border:1.5px solid #e0b030;color:#f5cf6a;} button.big.alt.rep{background:rgba(224,96,88,.14);border:1.5px solid #e06058;color:#ff9a92;}
   button.big.danger{background:var(--bad);} button.big:disabled{opacity:.45;}
   .banner{border-radius:10px;padding:12px;margin:10px 0;font-weight:700;}
   .banner.bad{background:#4a2321;border:2px solid var(--bad);} .banner.bad .why{font-weight:400;margin-top:4px;font-size:.9rem;}
@@ -88,6 +89,17 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
 
 const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
+// Wait time counts only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri). Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
+let SHIFT={start:510,end:1050,days:[1,2,3,4,5]};
+const hm=s=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(s||'')); return m?(+m[1])*60+(+m[2]):null; };
+function workSec(a,b){      // seconds between two times (ms) that fall inside the shift on a working day
+  if(!(b>a)) return 0; let tot=0; const d=new Date(a); d.setHours(0,0,0,0);
+  for(let n=0; n<10 && d.getTime()<b; n++){
+    if(SHIFT.days.includes(d.getDay())){ const s=new Date(d), e=new Date(d); s.setHours(Math.floor(SHIFT.start/60),SHIFT.start%60,0,0); e.setHours(Math.floor(SHIFT.end/60),SHIFT.end%60,0,0);
+      const lo=Math.max(a,s.getTime()), hi=Math.min(b,e.getTime()); if(hi>lo) tot+=(hi-lo)/1000; }
+    d.setDate(d.getDate()+1); }
+  return tot;
+}
 const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat" belongs to the Paint station
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
@@ -171,6 +183,9 @@ onAuthStateChanged(auth, async user=>{
     if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
     sdata=sd.data(); cset('staff_'+email, sdata); }
   me={email, name:sdata.name||email, role:sdata.role||'operator'};
+  { const apply=d=>{ const st=hm(d.start), en=hm(d.end); if(st!=null&&en!=null&&en>st) SHIFT={start:st,end:en,days:Array.isArray(d.days)&&d.days.length?d.days:SHIFT.days}; };
+    const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
+    else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
   $('plannerLink').hidden=!isLead(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
   show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
@@ -295,9 +310,9 @@ function flatsTable(sibs, box){
 function stepHtml(it,i,s,L,flat,box,sibs){
   const r=recOf(it,flat,box); let line='', btn='';
   if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}${(r.late||[]).length?` · <b style="color:var(--bad)">${r.late.reduce((n,x)=>n+x.qty,0)} reported later</b>`:''}`;
-    if(isLead() && (+r.good||0)>0) btn=`<button class="big alt" data-late="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Report bad guns found after this step</button>`; }
+    if(isLead() && (+r.good||0)>0) btn=`<button class="big alt rep" data-late="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Report bad guns found after this step</button>`; }
   else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
-    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button><button class="big alt" data-release="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Release — hand back so someone else can start</button>`; }
+    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button><button class="big alt rel" data-release="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Release — hand back so someone else can start</button>`; }
   else if(s==='ready'){
     if(!isLead() && stationOf(it.stage)!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(stationOf(it.stage))}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
     else { line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; } }
@@ -345,7 +360,7 @@ async function doStart(stage, override){
     { const ends=[], add=o=>Object.values((o&&o.stages)||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); });
       add(flat); add(box); if(L[i].level==='box') sibs.forEach(add);
       const st=stationOf(stage); ru={};
-      if(ends.length){ const w=(Date.parse(r.start_at)-Math.max(...ends))/1000; if(w>0 && w<7*86400) ru.wait={[st]:{sec:inc(Math.round(w)), n:inc(1)}}; }
+      if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400) ru.wait={[st]:{sec:inc(Math.round(workSec(last,Date.parse(r.start_at)))), n:inc(1)}}; }
       if(override) ru.ovr={[st]:inc(1)}; }
   });
   if(ru && Object.keys(ru).length) rollup(ru);
@@ -411,7 +426,7 @@ async function doFinish(stage, good, bad, reason, note, lines){
   });
   if(ru) rollup(ru);
 }
-window.__scan = {doStart, doFinish, doRelease, doReport};
+window.__scan = {doStart, doFinish, doRelease, doReport, workSec, setShift:s=>{SHIFT=s;}};
 
 const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
 document.addEventListener('click', e=>{

@@ -122,7 +122,7 @@ const todayS=()=>fd(new Date());
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const sum=(a,f)=>a.reduce((n,x)=>n+(+f(x)||0),0);
 
-let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}};
+let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}}, SHIFT={start:'08:30',end:'17:30'};
 let V={mode:'week', anchor:todayS()}, D=null, CACHE={}, READS=0, ME=null;
 
 // ---------- range ----------
@@ -138,6 +138,7 @@ function eachDay(s,e){ const o=[]; for(let x=s; x<=e; x=addD(x,1)) o.push(x); re
 const listQ=async(col,...w)=>{ const sn=await getDocs(query(collection(db,col),...w)); const a=[]; sn.forEach(d=>a.push({id:d.id,...d.data()})); READS+=Math.max(a.length,1); return a; };
 async function loadCfg(){
   try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); READS++; if(c.exists()) CFG={...CFG,...c.data(), months:{...(c.data().months||{})}}; }catch(e){ console.error(e); }
+  try{ const sh=await getDoc(doc(db,'settings','shift')); READS++; if(sh.exists()){ const d=sh.data(); SHIFT={start:d.start||SHIFT.start,end:d.end||SHIFT.end}; } }catch(e){ console.error(e); }
   try{ const h=await getDoc(doc(db,'sqdc_cfg','history')); READS++; if(h.exists()) HIST={months:h.data().months||{}, reasons:h.data().reasons||{}}; }catch(e){ console.error(e); }
 }
 async function load(force){
@@ -167,7 +168,7 @@ function agg(daily){
     Object.entries(d.ppl||{}).forEach(([k,p])=>{ const t=A.ppl[k]=A.ppl[k]||{name:p.name,st:{}}; t.name=p.name||t.name; Object.entries(p.st||{}).forEach(([s,o])=>{ const u=t.st[s]=t.st[s]||{g:0,b:0,n:0}; u.g+=+o.g||0; u.b+=+o.b||0; u.n+=+o.n||0; }); });
     Object.entries(d.rsn||{}).forEach(([k,o])=>{ const t=A.rsn[k]=A.rsn[k]||{label:o.label,n:0,st:{}}; t.n+=+o.n||0; Object.entries(o.st||{}).forEach(([s,v])=>t.st[s]=(t.st[s]||0)+(+v||0)); });
     Object.entries(d.sku||{}).forEach(([k,o])=>{ const t=A.sku[k]=A.sku[k]||{label:o.label,design:o.design,bad:0,fin:0}; t.bad+=+o.bad||0; t.fin+=+o.fin||0; });
-    ['wait','rel','ovr'].forEach(f=>Object.entries(d[f]||{}).forEach(([s,o])=>{ if(f==='wait'){ const t=A.wait[s]=A.wait[s]||{sec:0,n:0}; t.sec+=+o.sec||0; t.n+=+o.n||0; } else A[f][s]=(A[f][s]||0)+(+o||0); }));
+    ['wait','rel','ovr'].forEach(f=>Object.entries(d[f]||{}).forEach(([s,o])=>{ if(f==='wait'){ if(CFG.wait_from && d.date<CFG.wait_from) return; const t=A.wait[s]=A.wait[s]||{sec:0,n:0}; t.sec+=+o.sec||0; t.n+=+o.n||0; } else A[f][s]=(A[f][s]||0)+(+o||0); }));
     Object.entries(d.cz||{}).forEach(([s,m])=>Object.entries(m).forEach(([k,o])=>{ const t=(A.cz[s]=A.cz[s]||{})[k]=(A.cz[s][k]||{name:o.name,n:0}); t.n+=+o.n||0; }));
   });
   return A;
@@ -281,17 +282,20 @@ function renderD(M){
   if(hist){ g=hist.good; gl=hist.goal||0; note='<span class="tag">from Excel history</span>'; }
   const att=pct(g,gl), wd=hist?hist.days:cols.length, dm={}; D.days.forEach(x=>dm[x.date]=x);
   let cumA=0,cumG=0; const ca=[],cg=[]; cols.forEach(s=>{ cumA+=(A.byDay[s]||{}).fin||0; cumG+=dayGoal(s,M.hasData(s)); ca.push(s<=todayS()?cumA:null); cg.push(Math.round(cumG)); });
-  const dt={}; D.days.forEach(x=>Object.entries(x.downtime||{}).forEach(([c,m])=>dt[c]=(dt[c]||0)+(+m||0)));
+  const dt={}, dst={}, dtList=[]; D.days.forEach(x=>Object.entries(x.downtime||{}).forEach(([k,m])=>{ const p=dtKey(k), mm=+m||0; const lab=p.st?p.c+' ('+p.st+')':p.c; dt[lab]=(dt[lab]||0)+mm; dst[p.st||'No station']=(dst[p.st||'No station']||0)+mm; dtList.push({date:x.date,k,c:p.c,st:p.st,m}); }));
   const dtRows=Object.entries(dt).sort((a,b)=>b[1]-a[1]).map(([c,m])=>({l:c,v:m,t:m+' min'}));
-  const dtList=[]; D.days.forEach(x=>Object.entries(x.downtime||{}).forEach(([c,m])=>dtList.push({date:x.date,c,m})));
+  const dsRows=Object.entries(dst).sort((a,b)=>b[1]-a[1]).map(([c,m])=>({l:c,v:m,t:m+' min'}));
   $('pD').innerHTML=`<div class="ph"><h2>Delivery</h2><span class="tag m">scans + goal and downtime entered</span>${note}</div>
    <div class="kp"><div class="k"><span>Good</span><b>${n0(g)}</b></div><div class="k"><span>Goal</span><b>${n0(gl)}</b></div><div class="k ${attC(att)}"><span>Attainment</span><b>${pcts(att)}</b></div><div class="k"><span>Daily average</span><b>${n0(wd?g/wd:0)}</b></div></div>
    ${hist?'':`<h3>Good guns per day vs goal <span class="tiny">(dashed = goal)</span></h3>${barsSvg(cols.map(lbl),vals,goals,BLUE)}`}
    ${!hist&&cols.length>2?`<h3>Cumulative vs goal</h3><div class="leg"><span><i style="background:${BLUE}"></i>Actual</span><span><i style="background:${GOLD}"></i>Goal</span></div>${lineSvg(cols.map(lbl),[{vals:cg,color:GOLD,dash:1},{vals:ca,color:BLUE}])}`:''}
+   <h3>Downtime by station</h3>${hbars(dsRows,{color:ORANGE})}
    <h3>Downtime causes</h3>${hbars(dtRows,{color:ORANGE})}
-   ${dtList.slice(0,6).map(x=>`<div class="tiny">${esc(x.date)} · ${esc(x.c)} · ${x.m} min <button class="x" data-deldt="${esc(x.date)}|${esc(x.c)}" title="Delete">✕</button></div>`).join('')}
-   <details class="entry"><summary>Log downtime</summary><div class="row"><label class="f">Date<input type="date" id="dtD" value="${V.anchor}"></label><label class="f">Cause<input id="dtC" style="width:180px"></label><label class="f">Minutes<input type="number" id="dtM" min="0"></label><button class="b p" id="dtSave">Save</button></div></details>`;
+   ${dtList.slice(0,6).map(x=>`<div class="tiny">${esc(x.date)} · ${x.st?esc(x.st)+' · ':''}${esc(x.c)} · ${x.m} min <button class="x" data-deldt="${esc(x.date)}|${esc(x.k)}" title="Delete">✕</button></div>`).join('')}
+   <details class="entry"><summary>Log downtime</summary><div class="row"><label class="f">Date<input type="date" id="dtD" value="${V.anchor}"></label><label class="f">Station<select id="dtS"><option value="">Choose…</option>${DT_STATIONS.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label><label class="f">Cause<input id="dtC" style="width:180px"></label><label class="f">Minutes<input type="number" id="dtM" min="0"></label><button class="b p" id="dtSave">Save</button></div></details>`;
 }
+const DT_STATIONS=['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC','Plant-wide'];
+function dtKey(k){ const i=String(k).indexOf('::'); return i<0?{st:'',c:String(k)}:{st:k.slice(0,i),c:k.slice(i+2)}; }
 function renderC(M){
   const {cols,good,hours,dayMap,hist}=M, rate=+CFG.labor_rate||0;
   let g=good,h=hours,note=''; if(hist){ g=hist.good; h=hist.hours; note='<span class="tag">from Excel history</span>'; }
@@ -326,9 +330,10 @@ function renderMore(M){
   $('pF').innerHTML=`<div class="ph"><h2>Pass rate by station</h2><span class="tag a">from scans</span></div><div class="tiny">Good ÷ (good + bad) at each step. Shows where defects start.</div>${hbars(fpy,{max:100})}`;
   const tm=STATIONS.filter(s=>A.st[s]&&A.st[s].q>0&&A.st[s].sec>0), mx=Math.max(1,...tm.map(s=>A.st[s].sec/A.st[s].q/60),...STATIONS.map(s=>A.wait[s]&&A.wait[s].n?A.wait[s].sec/A.wait[s].n/60:0));
   $('pT').innerHTML=`<div class="ph"><h2>Time in step and waiting</h2><span class="tag a">from scans</span></div>
-   <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Steps open longer than 6 hours count as 6.</div>
+   <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Steps open longer than 6 hours count as 6. Waiting only counts shift time (${esc(SHIFT.start)} to ${esc(SHIFT.end)}, Mon to Fri).</div>
    <h3>Working time per gun (min)</h3>${hbars(tm.map(s=>({l:s,v:A.st[s].sec/A.st[s].q/60,t:n1(A.st[s].sec/A.st[s].q/60)+' min'})),{max:mx,color:BLUE})}
-   <h3>Average wait before the step started (min)</h3>${hbars(STATIONS.filter(s=>A.wait[s]&&A.wait[s].n>0).map(s=>({l:s,v:A.wait[s].sec/A.wait[s].n/60,t:n0(A.wait[s].sec/A.wait[s].n/60)+' min'})),{max:mx,color:ORANGE})}`;
+   <h3>Average wait before the step started (min)</h3>${hbars(STATIONS.filter(s=>A.wait[s]&&A.wait[s].n>0).map(s=>({l:s,v:A.wait[s].sec/A.wait[s].n/60,t:n0(A.wait[s].sec/A.wait[s].n/60)+' min'})),{max:mx,color:ORANGE})}
+   <div class="tiny" style="margin-top:6px">${CFG.wait_from?'Counting waits since '+esc(CFG.wait_from)+'. ':'Counting every day with data. '}<button class="xp" id="waitReset">Reset wait averages</button></div>`;
   const sk=Object.values(A.sku).filter(x=>x.bad+x.fin>0).map(x=>({...x,rate:100*x.bad/(x.bad+x.fin)})).sort((a,b)=>b.bad-a.bad).slice(0,10);
   $('pK').innerHTML=`<div class="ph"><h2>Rework by design</h2><span class="tag a">from scans</span></div><div class="tiny">Bad guns found per SKU against guns finished.</div>
    ${sk.length?`<table class="t"><tr><th>SKU</th><th>Design</th><th>Bad</th><th>Finished</th><th>Bad %</th></tr>${sk.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.design||'')}</td><td>${n0(x.bad)}</td><td>${n0(x.fin)}</td><td>${pcts(x.rate)}</td></tr>`).join('')}</table>`:'<div class="dim">No data in this range.</div>'}`;
@@ -350,6 +355,7 @@ function renderCfg(){
     <label class="f">Hourly labor rate ($)<input type="number" step="0.01" id="cfR" value="${CFG.labor_rate||''}"></label>
     <label class="f">${MN[+m.slice(5)-1]} goal<input type="number" id="cfMG" value="${mc.goal||''}" placeholder="optional"></label>
     <label class="f">${MN[+m.slice(5)-1]} working days<input type="number" id="cfMD" value="${mc.days||''}" placeholder="auto"></label>
+    <label class="f">Shift start<input type="time" id="cfSS" value="${esc(SHIFT.start)}"></label><label class="f">Shift end<input type="time" id="cfSE" value="${esc(SHIFT.end)}"></label>
     <button class="b p" id="cfSave">Save targets</button></div>
    <div class="tiny">A monthly goal replaces the daily goal for that month (spread over its working days). Leave working days blank to count weekdays.</div>
    <div class="row" style="margin-top:10px"><label class="f">Mark a day off (holiday, shutdown)<input type="date" id="offD"></label><button class="b" id="offSave">Mark off</button><button class="b" id="offClear">Clear</button></div>
@@ -383,11 +389,14 @@ document.addEventListener('click', e=>{
   else if(t.id==='acSave'){ if(!val('acR').trim()||!val('acA').trim()){ toast('Add a reason and an action'); return; } wr(()=>setDoc(doc(db,'actions',newId('A')),{reason:val('acR').trim(),action:val('acA').trim(),who:val('acW').trim(),due:val('acD'),comments:val('acC').trim(),status:'open',month:ym(V.anchor),created:new Date().toISOString(),by:ME}),'Saved'); }
   else if(d.closeact) wr(()=>setDoc(doc(db,'actions',d.closeact),{status:'closed',closed_at:new Date().toISOString()},{merge:true}),'Marked done');
   else if(d.delact){ if(confirm('Delete this action?')) wr(()=>deleteDoc(doc(db,'actions',d.delact)),'Deleted'); }
-  else if(t.id==='dtSave'){ const mins=+val('dtM'); if(!val('dtD')||!val('dtC').trim()||!(mins>0)){ toast('Add a date, cause and minutes'); return; }
-    wr(()=>setDoc(doc(db,'sqdc_days',val('dtD')),{date:val('dtD'),downtime:{[val('dtC').trim().replace(/[.~*\/\[\]]/g,' ')]:mins}},{merge:true}),'Saved'); }
-  else if(d.deldt){ const [dt,c]=d.deldt.split('|'); const row=D.days.find(x=>x.date===dt); if(!row||!confirm('Delete this downtime entry?')) return; const nd={...row.downtime}; delete nd[c]; wr(()=>setDoc(doc(db,'sqdc_days',dt),{date:dt,labor_hours:row.labor_hours??null,off:!!row.off,downtime:nd}),'Deleted'); }
+  else if(t.id==='dtSave'){ const mins=+val('dtM'); if(!val('dtD')||!val('dtS')||!val('dtC').trim()||!(mins>0)){ toast('Add a date, station, cause and minutes'); return; }
+    wr(()=>setDoc(doc(db,'sqdc_days',val('dtD')),{date:val('dtD'),downtime:{[val('dtS')+'::'+val('dtC').trim().replace(/[.~*\/\[\]|:]/g,' ')]:mins}},{merge:true}),'Saved'); }
+  else if(d.deldt){ const _i=d.deldt.indexOf('|'), dt=d.deldt.slice(0,_i), c=d.deldt.slice(_i+1); const row=D.days.find(x=>x.date===dt); if(!row||!confirm('Delete this downtime entry?')) return; const nd={...row.downtime}; delete nd[c]; wr(()=>setDoc(doc(db,'sqdc_days',dt),(({id,...r})=>({...r,date:dt,downtime:nd}))(row)),'Deleted'); }
   else if(t.id==='cfSave'){ const mm=ym(V.mode==='month'?D.s:V.anchor), months={...CFG.months}; const g=+val('cfMG'), dd=+val('cfMD'); if(g>0||dd>0) months[mm]={...(g>0?{goal:g}:{}),...(dd>0?{days:dd}:{})}; else delete months[mm];
-    const nc={daily_goal:+val('cfG')||0,labor_rate:+val('cfR')||0,months}; wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); CFG={...CFG,...nc}; },'Targets saved'); }
+    const nc={daily_goal:+val('cfG')||0,labor_rate:+val('cfR')||0,months,...(CFG.wait_from?{wait_from:CFG.wait_from}:{})}, ss=val('cfSS')||SHIFT.start, se=val('cfSE')||SHIFT.end;
+    if(se<=ss){ toast('Shift end must be after shift start'); return; }
+    wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); await setDoc(doc(db,'settings','shift'),{start:ss,end:se,days:[1,2,3,4,5]}); CFG={...CFG,...nc}; SHIFT={start:ss,end:se}; },'Targets saved'); }
+  else if(t.id==='waitReset'){ if(!confirm('Start the wait averages fresh from today? Earlier days stay saved but are left out of this average.')) return; const today=todayS(); wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),{wait_from:today},{merge:true}); CFG={...CFG,wait_from:today}; },'Wait averages reset'); }
   else if(t.id==='offSave'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:true},{merge:true}),'Marked off'); }
   else if(t.id==='offClear'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:false},{merge:true}),'Cleared'); }
   else if(t.id==='histMonth'){ const M=calc(), mm=ym(V.mode==='month'?D.s:V.anchor); if(V.mode!=='month'){ toast('Switch to Month view first'); return; } if(!M.total){ toast('No scan data to save for this month'); return; }
