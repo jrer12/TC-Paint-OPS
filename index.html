@@ -75,7 +75,7 @@
   .rw-panel{border:2px solid var(--danger);background:#2e1c1b;border-radius:10px;padding:10px 12px;margin:0 0 12px;}
   .rw-panel h3{margin:0 0 6px;font-size:.95rem;color:#f0b6b2;} .rw-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);}
   .rw-row .rw-main{flex:1;min-width:220px;} .rw-row small{display:block;color:var(--paper-dim);font-size:.72rem;}
-  .ap-sum .clickable{cursor:pointer;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
+  .ap-sum .clickable{cursor:pointer;} .ap-sum .clickable.on{border-color:var(--danger);} .ap-rwl td{vertical-align:top;} .ap-rwl .why{color:var(--safety);font-weight:700;} .ap-rwl .late{border:1px solid var(--danger);border-radius:4px;padding:0 5px;color:var(--danger);font-size:.7rem;white-space:nowrap;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
   .ap-blocked table{width:100%;border-collapse:collapse;} .ap-blocked td,.ap-blocked th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);}
   #rwOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on{display:flex;}
   #rwOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;}
@@ -565,6 +565,7 @@
       <div id="apRework"></div>
       <div class="ap-sum" id="apSummary"></div>
       <div id="apBlocked"></div>
+      <div id="apReworkList"></div>
       <div id="apList"></div>
       <div class="footnote" style="margin-top:12px;">Pictures come from Orion's Orion Exclusives page and are matched by SKU where possible. If a picture is missing or wrong, choose the right Orion item on the card, or paste an image link. Paint estimates use the same per-part allowances as the Build Plan.</div>
     </div>
@@ -2180,6 +2181,31 @@ function renderBlockedList(){
 }
 document.addEventListener('click', e=>{ const t=e.target.closest('[data-apblocked]'); if(t){ apBlockedOpen=!apBlockedOpen; renderBlockedList(); } });
 
+let apReworkOpen=false, apRwJobs=new Set();
+function whoScanned(d){        // everyone who scanned this flat (or box), by step, from the live open-job records; falls back to the defect's own maker list
+  const f=d.flat?(APP.flats||[]).find(x=>x.id===d.flat):null, b=(APP.boxes||[]).find(x=>x.job===d.job && String(x.idx)===String(d.box));
+  const by={}; const add=(stage,rec)=>{ if(!rec) return; const names=[]; (rec.history||[]).forEach(h=>names.push(h.byName||h.by)); if(rec.by||rec.byName) names.push(rec.byName||rec.by);
+    names.filter(Boolean).forEach(n=>{ const a=by[stage]||(by[stage]=[]); if(!a.includes(n)) a.push(n); }); };
+  if(f) Object.entries(f.stages||{}).forEach(([k,r])=>add(k,r));
+  if(b) Object.entries(b.stages||{}).forEach(([k,r])=>add(k,r));
+  let rows=STAGE_ORDER.filter(k=>by[k]).map(k=>[k,by[k].join(', ')]);
+  if(!rows.length) rows=(d.made_by||[]).map(m=>[m.station,m.byName||m.by]);
+  return rows;
+}
+function renderReworkList(){
+  const el=document.getElementById('apReworkList'); if(!el) return;
+  const items=(APP.defects||[]).filter(d=>d.rework==='waiting' && apRwJobs.has(d.job)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if(!apReworkOpen||!items.length){ el.innerHTML=''; return; }
+  const tot=items.reduce((n,d)=>n+(d.qty_bad||0),0), when=t=>t?escH(new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'';
+  el.innerHTML=`<div class="ap-blocked ap-rwl"><b>Waiting for rework · ${tot} gun${tot===1?'':'s'}</b><table><thead><tr><th>Job and flat</th><th>What needs rework</th><th>Found at</th><th>Scanned by</th></tr></thead><tbody>${items.map(d=>{
+    const who=whoScanned(d);
+    return `<tr><td><b>Job ${escH(d.job)}</b><br><span class="code">${d.flat?'Flat '+escH(d.flat):'Box '+escH(d.boxLabel||d.box)+' (whole gun)'}</span><br>${d.flat?escH(String(d.part||'').toUpperCase())+(d.sku?' · ':''):''}${d.sku?escH(d.sku):''}</td>
+      <td><span class="why">${escH(d.reason||'')}</span><br>${d.qty_bad||0} gun${(d.qty_bad||0)===1?'':'s'}${d.note?' · note: '+escH(d.note):''}${d.late?'<br><span class="late">reported late</span>':''}</td>
+      <td>${escH(d.stage||'')}<br>${escH(d.byName||d.by||'')}<br>${when(d.at)}</td>
+      <td>${who.length?who.map(([k,n])=>`${escH(k)}: ${escH(n)}`).join('<br>'):'not recorded'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', e=>{ const t=e.target.closest('[data-aprework]'); if(t){ apReworkOpen=!apReworkOpen; renderReworkList(); const c=document.querySelector('#apSummary [data-aprework]'); if(c){ c.classList.toggle('on',apReworkOpen); c.lastChild.textContent=c.lastChild.textContent.replace(/ [▾▴]$/,'')+(apReworkOpen?' ▴':' ▾'); } } });
+
 // ---------- rework ----------
 function rwGroups(){
   const g={};
@@ -2283,8 +2309,8 @@ function renderActiveProjects(){
   document.getElementById('apMeta').textContent = `${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
   document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${groups.reduce((n,g)=>n+Math.max(g.qty-(g.jobs||[]).reduce((m,x)=>m+Math.min(x.pr.doneGuns||0,x.job.total||0),0),0),0)} guns left`;
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
-    renderBlockedList();
-    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert':''}"><b>${rew}</b>waiting for rework</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
+    apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList();
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
   if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Make job</b> on the Build Plan) and it shows up here.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
