@@ -560,7 +560,7 @@
   <div class="tabpage" id="tab-active">
     <div class="panel">
       <h2>Production Dashboard <span class="h2sub" id="apMeta"></span></h2>
-      <div class="ap-add"><button class="btn-ghost" id="apDashBtn" title="Full-screen display for a shop-floor TV">Dashboard mode</button><span class="colornote">One card per SKU with an unfinished job. Cards show live progress from the floor scans. Finished jobs drop off.</span></div>
+      <div class="ap-add"><button class="btn-ghost" id="apSortBtn" title="Order of the cards, on this tab and in Dashboard mode">Sort: % complete</button> <button class="btn-ghost" id="apDashBtn" title="Full-screen display for a shop-floor TV">Dashboard mode</button><span class="colornote">One card per SKU with an unfinished job. Cards show live progress from the floor scans. Finished jobs drop off.</span></div>
       <div id="apDashBar"><span id="apDashTitle"></span><span><span class="colornote">Updates live &middot; press Esc to exit</span> <button class="btn-ghost" id="apDashExit">Exit dashboard</button></span></div>
       <div id="apRework"></div>
       <div class="ap-sum" id="apSummary"></div>
@@ -2138,8 +2138,10 @@ function apGroups(){                                                  // open jo
     let e=Object.values(g).find(x=>x.sku===j.sku || x.sku===j.mod_sku || x.mod===j.mod_sku);
     if(!e){ e=g[j.sku]={sku:j.sku, mod:j.mod_sku||j.sku, qty:0, rows:[], first:{design:j.design, mfr:j.mfr, model:j.model}}; }
     e.qty+=j.total||0; (e.jobs=e.jobs||[]).push({job:j, pr}); });
-  return Object.values(g).sort((a,b)=>String(a.sku).localeCompare(String(b.sku)));
+  const best=e=>Math.max(0,...(e.jobs||[]).map(x=>x.pr.pct||0)), bySku=(a,b)=>String(a.sku).localeCompare(String(b.sku));
+  return Object.values(g).sort(apSortPct ? (a,b)=>best(b)-best(a)||bySku(a,b) : bySku);     // furthest-along job on the card first; ties keep SKU order
 }
+let apSortPct=true; try{ apSortPct=localStorage.getItem('tc_ap_sort')!=='sku'; }catch(e){}
 function jobSummary(boxes, flats){            // dates and yield worked out from the step records
   let g=0,b=0,first=null,last=null;
   const rec=r=>{ if(!r) return; if(r.start_at&&(!first||r.start_at<first)) first=r.start_at; if(r.end_at&&(!last||r.end_at>last)) last=r.end_at; if(r.state==='done'){ g+=r.good||0; b+=r.bad||0; } };
@@ -2362,6 +2364,9 @@ function setDash(on){
   else if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch(e){} }
   renderActiveProjects();
 }
+const apSortSync=()=>{ document.getElementById('apSortBtn').textContent='Sort: '+(apSortPct?'% complete':'SKU'); };
+document.getElementById('apSortBtn').addEventListener('click', ()=>{ apSortPct=!apSortPct; try{ localStorage.setItem('tc_ap_sort',apSortPct?'pct':'sku'); }catch(e){} apSortSync(); renderActiveProjects(); });
+apSortSync();
 document.getElementById('apDashBtn').addEventListener('click', ()=>setDash(true));
 document.getElementById('apDashExit').addEventListener('click', ()=>setDash(false));
 document.addEventListener('fullscreenchange', ()=>{ if(!document.fullscreenElement && document.body.classList.contains('apdash')) setDash(false); });
