@@ -10,7 +10,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/fireba
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
-export const COMMON_VERSION = 1;
+export const COMMON_VERSION = 3;
 try { window.__tcCommon = COMMON_VERSION; } catch (e) {}
 
 // If a page needs a newer common.js than the one that was uploaded, say so on screen.
@@ -97,13 +97,15 @@ const NI = {
   plan: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   scan: '<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>',
   count: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg>',
-  chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>'
+  chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>',
+  flow: '<svg viewBox="0 0 24 24"><rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/><path d="M7.5 12h9M14 9.5l2.5 2.5-2.5 2.5"/></svg>'
 };
 const NAV_ITEMS = [   // page key, link, label, icon, who may see it
   ['planner', 'index.html', 'Planner', NI.plan, isLeadRole],
   ['scan', 'scan.html', 'Scan station', NI.scan, () => true],
   ['count', 'inventory_count.html', 'Count', NI.count, isLeadRole],
-  ['sqdc', 'sqdc.html', 'SQDC', NI.chart, isAdminRole]
+  ['sqdc', 'sqdc.html', 'SQDC', NI.chart, isAdminRole],
+  ['vsm', 'vsm.html', 'Flow map', NI.flow, isAdminRole]
 ];
 const NAV_CSS = '.hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper,#e8e6e1);text-decoration:none;}' +
   ' a.hnav svg{width:16px;height:16px;stroke:var(--safety,#f08a3a);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety,#f08a3a);} a.hnav svg circle{fill:var(--safety,#f08a3a);stroke:none;}';
@@ -112,3 +114,19 @@ export function navHtml(current, role) {
   if (!document.getElementById('tcNavCss')) { const s = document.createElement('style'); s.id = 'tcNavCss'; s.textContent = NAV_CSS; document.head.prepend(s); }
   return NAV_ITEMS.filter(([k, , , , ok]) => k !== current && ok(role)).map(([, href, label, icon]) => `<a class="hnav" href="${href}">${icon} ${label}</a>`).join('');
 }
+
+// ---------- browser tab icon: an orange crosshair, the same on every page ----------
+export const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#e8590c"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="16"/><path d="M32 6v12M32 46v12M6 32h12M46 32h12"/></g><circle cx="32" cy="32" r="3.5" fill="#fff"/></svg>';
+(function setTabIcon() { try {
+  if (document.querySelector('link[rel="icon"]')) return;
+  const a = document.createElement('link'); a.rel = 'icon'; a.type = 'image/svg+xml'; a.href = 'data:image/svg+xml,' + encodeURIComponent(FAVICON_SVG); document.head.appendChild(a);
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');       // a PNG copy for browsers that ignore SVG icons
+  x.fillStyle = '#e8590c'; x.beginPath(); if (x.roundRect) x.roundRect(0, 0, 64, 64, 12); else x.rect(0, 0, 64, 64); x.fill();
+  x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.arc(32, 32, 16, 0, Math.PI * 2); x.stroke();
+  [[32,6,32,18],[32,46,32,58],[6,32,18,32],[46,32,58,32]].forEach(([x1,y1,x2,y2]) => { x.beginPath(); x.moveTo(x1,y1); x.lineTo(x2,y2); x.stroke(); });
+  x.beginPath(); x.arc(32, 32, 3.5, 0, Math.PI * 2); x.fill();
+  const b = document.createElement('link'); b.rel = 'icon'; b.type = 'image/png'; b.sizes = '64x64'; b.href = c.toDataURL('image/png'); document.head.appendChild(b);
+} catch (e) {} })();
+
+// ---------- units held back (a step that cannot be finished, but is not rework) ----------
+export const HOLD_REASONS = ['Out of stencils', 'Out of paint', 'Missing part', 'Equipment down', 'Other'];

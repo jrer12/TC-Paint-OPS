@@ -92,8 +92,8 @@
 <script type="module">
 import { doc, getDoc, getDocs, collection, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon } from "./common.js?v=1";
-needCommon(1);
+import { db, auth, needCommon } from "./common.js?v=3";
+needCommon(3);
 const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
 let me = null;
 const SERIES_ORDER = ['H','C','F','FX'];

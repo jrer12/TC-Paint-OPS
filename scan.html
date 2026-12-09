@@ -106,14 +106,15 @@
 <script type="module">
 import { doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers } from "./common.js?v=1";
-needCommon(1);
+import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers, HOLD_REASONS } from "./common.js?v=3";
+needCommon(3);
 
 const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
 // Wait time and time-in-step count only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri) and skip the break windows. Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
 let SHIFT=defaultShift();   // shift hours and breaks come from common.js; an admin can change them on the SQDC page
 const workSec=(a,b)=>workSecC(a,b,SHIFT);
-const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat" belongs to the Paint station
+const stationOf = s => String(s).split(':')[0].trim();
+const vsKey = s => stationOf(s)==='Paint' && /stencil/i.test(s) ? 'Stencil' : stationOf(s);      // the flow map shows stencil work apart from the other paint steps      // "Paint: Base coat" belongs to the Paint station
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
   'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Assembled Incorrectly','Manufacturer Defect'];
@@ -424,7 +425,7 @@ async function doStart(stage, override){
     { const ends=[], add=o=>Object.values((o&&o.stages)||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); });
       add(flat); add(box); if(L[i].level==='box') sibs.forEach(add);
       const st=stationOf(stage); ru={};
-      if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400) ru.wait={[st]:{sec:inc(Math.round(workSec(last,Date.parse(r.start_at)))), n:inc(1)}}; }
+      if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400) { const ws=Math.round(workSec(last,Date.parse(r.start_at))); ru.wait={[st]:{sec:inc(ws), n:inc(1)}}; if(st==='Paint') ru.vw={[vsKey(stage)]:{sec:inc(ws), n:inc(1)}}; } }
       if(override) ru.ovr={[st]:inc(1)}; }
   });
   if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
@@ -441,15 +442,17 @@ async function doRelease(stage, why){        // hands an in-progress step back t
   });
   if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
 }
-async function doFinish(stage, good, bad, reason, note, lines){
+async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy){
+  held=+held||0;
   let ru=null;
   await runTransaction(db, async tx=>{
     ru=null;
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
     const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
     if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
-    const qty=effQty(L[i],flat,box,sibs); if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
+    const qty=effQty(L[i],flat,box,sibs); if(good<0||bad<0||held<0||good+bad+held!==qty) throw new Error('Good + bad'+(held?' + held':'')+' must equal '+qty);
     const isBox=L[i].level==='box';
+    if(held>0){ if(!HOLD_REASONS.includes(holdWhy)) throw new Error('Pick why the units are held'); if(isBox && stage!=='Assembly' && stage!=='QC') throw new Error('Units can only be held at Assembly, QC or a flat step'); }
     let defs=[];
     if(bad>0){
       defs = isBox ? (lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':l.part, reason:l.reason})) : [{qty:bad, part:flat.part, reason}];
@@ -458,7 +461,7 @@ async function doFinish(stage, good, bad, reason, note, lines){
       if(defs.some(d=>d.qty<=0) || defs.reduce((n,d)=>n+d.qty,0)!==bad) throw new Error('The defect quantities must add up to '+bad);
     }
     const reasons=[...new Set(defs.map(d=>d.reason))].join('; ');
-    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:reasons, note:bad>0?(note||''):'', finished_by:me.email};
+    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:reasons, note:bad>0?(note||''):'', finished_by:me.email, ...(held>0?{held, hold_reason:holdWhy}:{})};
     if(isBox){
       const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
       const upd={['stages.'+stage]:done, cur:null, curBy:null, status: L[L.length-1].stage===stage?'done':'in_progress'};
@@ -484,10 +487,14 @@ async function doFinish(stage, good, bad, reason, note, lines){
     if(Object.keys(ruRsn).length) ru.rsn=ruRsn;
     if(Object.keys(cz).length) ru.cz=cz;
     if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};      // prototypes and RMAs are counted on their own, not in yield, waits or delivery
+    else if(st==='Paint') ru.vs={[vsKey(stage)]:{g:inc(good), b:inc(bad), n:inc(1), sec:inc(Math.round(sec))}};
+    if(held>0 && feedsCompanyNumbers(ctx.job)) ru.held={[slug(holdWhy)]:{label:holdWhy, u:inc(held), n:inc(1)}};
+    if(held>0){ const sid='S'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);       // the units stay where they are until a lead approves a split label
+      tx.set(doc(db,'split_requests',sid),{id:sid, status:'waiting', at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:box.idx, boxLabel:flat.boxLabel||box.label, level:L[i].level, flat:isBox?'':flat.id, n:isBox?0:flat.n, of:isBox?box.nFlats:flat.of, part:isBox?'':flat.part, stage, qty:held, of_qty:qty, reason:holdWhy, start_at:r.start_at||'', design:(ctx.job||{}).design||'', sku:(ctx.job||{}).sku||'', jkind:kindOf(ctx.job)}); }
     defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
       tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
         sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
-    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
+    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${held?' held '+held+' ('+holdWhy+')':''}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
   });
   if(ru) rollup(ru);
   myDayWrite(stage, good, bad);
@@ -579,30 +586,37 @@ function openFinish(stage, level){
   $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
     <label for="fnGood">Good</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer good">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnGood" value="${qty}" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more good">+</button></div>
     <label for="fnBad">Bad</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer bad">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnBad" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more bad">+</button></div>
+    <label for="fnHeld">Held <span class="dim">(not finished, not bad)</span></label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer held">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnHeld" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more held">+</button></div>
+    <div id="fnHold" class="card" hidden style="border-color:#b8871f;background:#2d2410"><b style="color:#f5c04a" id="fnHoldT"></b><div class="dim">They stay here. A lead approves a split label.</div>
+      <label>Why are they held?<select id="fnHoldWhy"><option value="">— choose —</option>${HOLD_REASONS.map(h=>`<option>${esc(h)}</option>`).join('')}</select></label></div>
     <div id="fnDef" hidden>
       ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
         :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
       <label>Note (optional)<input type="text" id="fnNote" maxlength="140"></label></div>
     <div class="msg" id="fnMsg"></div>
     <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
-  const g=$('fnGood'), b=$('fnBad');
+  const g=$('fnGood'), b=$('fnBad'), h=$('fnHeld'), canHold=!isBox || stage==='Assembly' || stage==='QC'; if(!canHold){ h.closest('.stp').previousElementSibling.hidden=true; h.closest('.stp').hidden=true; }
   const drawLines=()=>{ if(!isBox) return; $('fnLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0">
       <label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"><button type="button" data-stp="1" aria-label="One more">+</button></div>
       <div><label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
       <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
       ${l.reason==='Manufacturer Defect'?'<div class="dim">Manufacturer defects go back to the manufacturer, not to rework.</div>':''}
       ${lines.length>1?`<button class="big alt" data-lnrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
-  const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0);
-    if(from==='bad'){ bv=Math.min(bv,qty); gv=qty-bv; } else { gv=Math.min(gv,qty); bv=qty-gv; } g.value=gv; b.value=bv; $('fnDef').hidden = bv===0;
+  const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0), hv=canHold?Math.max(0,+h.value||0):0;
+    hv=Math.min(hv,qty);
+    if(from==='bad'){ bv=Math.min(bv,qty-hv); gv=qty-hv-bv; } else if(from==='good'){ gv=Math.min(gv,qty-hv); bv=qty-hv-gv; } else { bv=Math.min(bv,qty-hv); gv=qty-hv-bv; }
+    g.value=gv; b.value=bv; h.value=hv; $('fnDef').hidden = bv===0; $('fnHold').hidden = hv===0; $('fnHoldT').textContent=hv+' held, not bad';
+    $('fnSave').innerHTML = hv>0 ? `Finish ${gv+bv} &middot; send ${hv} to a lead` : 'Save &amp; finish';
     if(isBox && lines.length===1){ lines[0].qty=bv; drawLines(); } };
-  g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad'));
+  g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad')); h.addEventListener('input',()=>sync('held'));
   if(isBox){ drawLines();
     $('fnLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') drawLines(); });
     $('fnLines').addEventListener('click',e=>{ const t=e.target.closest('[data-lnrm]'); if(t){ lines.splice(+t.dataset.lnrm,1); if(lines.length===1) lines[0].qty=+b.value||0; drawLines(); } });
     $('fnAdd').addEventListener('click',()=>{ lines.push({qty:0,part:'',reason:''}); drawLines(); }); }
   $('fnCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
   $('fnSave').addEventListener('click',()=>{
-    const gv=+g.value, bv=+b.value, reason=$('fnReason')?$('fnReason').value:'';
+    const gv=+g.value, bv=+b.value, hv=+h.value||0, holdWhy=$('fnHoldWhy').value, reason=$('fnReason')?$('fnReason').value:'';
+    if(hv>0 && !holdWhy){ $('fnMsg').textContent='Pick why the units are held.'; return; }
     if(bv>0 && !isBox && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
     if(bv>0 && isBox){
       if(lines.some(l=>!l.reason)){ $('fnMsg').textContent='Pick a reason on every line.'; return; }
@@ -610,7 +624,7 @@ function openFinish(stage, level){
       if(lines.reduce((n,l)=>n+(+l.qty||0),0)!==bv || lines.some(l=>!(+l.qty>0))){ $('fnMsg').textContent='The line quantities must add up to '+bv+'.'; return; }
     }
     $('fnSave').disabled=true;
-    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null,hv,holdWhy); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')+(hv?` — ${hv} held, sent to a lead for a split label`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
   });
 }
 </script>

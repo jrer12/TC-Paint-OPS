@@ -95,6 +95,7 @@
     <div class="panel" id="pPr"></div>
     <div class="panel" id="pRm"></div>
     <div class="panel" id="pRw"></div>
+    <div class="panel" id="pHd"></div>
   </div>
   <details class="cfgwrap" id="cfgWrap"><summary>Targets and tools</summary>
   <div class="panel entry" id="pCfg"></div></details>
@@ -106,8 +107,8 @@
 <script type="module">
 import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers } from "./common.js?v=1";
-needCommon(1);
+import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers } from "./common.js?v=3";
+needCommon(3);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -150,7 +151,7 @@ async function load(force){
   $('status').textContent='Loading…'; READS=0;
   try{
     const yStart=s.slice(0,4)+'-01-01';
-    const [daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog]=await Promise.all([
+    const [daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting]=await Promise.all([
       listQ('daily',where('date','>=',s),where('date','<=',e)),
       listQ('sqdc_days',where('date','>=',s),where('date','<=',e)),
       listQ('jobs',where('ended_at','>=',s),where('ended_at','<=',e+'T23:59:59.999Z')),
@@ -158,15 +159,16 @@ async function load(force){
       listQ('actions'),
       listQ('jobs',where('kind','==','rma')),
       listQ('jobs',where('kind','==','prototype')),
-      listQ('inv_log',where('at','>=',addD(s,-1)),where('at','<=',addD(e,1)+'T23:59:59.999Z'))]);
-    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,reads:READS}; CACHE[key]=D;
+      listQ('inv_log',where('at','>=',addD(s,-1)),where('at','<=',addD(e,1)+'T23:59:59.999Z')),
+      listQ('split_requests',where('status','==','waiting'))]);
+    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting,reads:READS}; CACHE[key]=D;
   }catch(err){ console.error(err); $('status').textContent=(err&&err.code==='permission-denied')?'Not allowed. Check that your account is an admin and the latest rules are published.':'Could not load. Try Reload.'; return; }
   $('status').textContent=''; render();
 }
 
 // ---------- metrics ----------
 function agg(daily){
-  const A={st:{},ppl:{},rsn:{},sku:{},wait:{},rel:{},ovr:{},cz:{},kinds:{},fin:0,byDay:{}};
+  const A={st:{},ppl:{},rsn:{},sku:{},wait:{},rel:{},ovr:{},cz:{},kinds:{},held:{},fin:0,byDay:{}};
   daily.forEach(d=>{
     const bd=A.byDay[d.date]={fin:+d.fin||0,qcb:0,rw:0,mfr:+((d.rsn||{}).manufacturer_defect||{}).n||0,ppl:d.ppl||{}};
     Object.entries(d.st||{}).forEach(([s,o])=>{ const t=A.st[s]=A.st[s]||{g:0,b:0,n:0,q:0,sec:0}; ['g','b','n','q','sec'].forEach(k=>t[k]+=+o[k]||0); if(s==='QC') bd.qcb+=+o.b||0; else bd.rw+=+o.b||0; });
@@ -175,6 +177,7 @@ function agg(daily){
     Object.entries(d.rsn||{}).forEach(([k,o])=>{ const t=A.rsn[k]=A.rsn[k]||{label:o.label,n:0,st:{}}; t.n+=+o.n||0; Object.entries(o.st||{}).forEach(([s,v])=>t.st[s]=(t.st[s]||0)+(+v||0)); });
     Object.entries(d.sku||{}).forEach(([k,o])=>{ const t=A.sku[k]=A.sku[k]||{label:o.label,design:o.design,bad:0,fin:0}; t.bad+=+o.bad||0; t.fin+=+o.fin||0; });
     ['wait','rel','ovr'].forEach(f=>Object.entries(d[f]||{}).forEach(([s,o])=>{ if(f==='wait'){ if(CFG.wait_from && d.date<CFG.wait_from) return; const t=A.wait[s]=A.wait[s]||{sec:0,n:0}; t.sec+=+o.sec||0; t.n+=+o.n||0; } else A[f][s]=(A[f][s]||0)+(+o||0); }));
+    Object.entries(d.held||{}).forEach(([k,o])=>{ const t=A.held[k]=A.held[k]||{label:o.label||k,u:0,n:0}; t.u+=+o.u||0; t.n+=+o.n||0; });
     Object.entries(d.kinds||{}).forEach(([k,o])=>{ const t=A.kinds[k]=A.kinds[k]||{n:0,sec:0,g:0,b:0}; ['n','sec','g','b'].forEach(f=>t[f]+=+o[f]||0); });
     Object.entries(d.cz||{}).forEach(([s,m])=>Object.entries(m).forEach(([k,o])=>{ const t=(A.cz[s]=A.cz[s]||{})[k]=(A.cz[s][k]||{name:o.name,n:0}); t.n+=+o.n||0; }));
   });
@@ -360,6 +363,9 @@ function renderMore(M){
       const rows=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).map(c=>({l:c,v:tot[c],t:n1(tot[c])+' mL'})), all=Object.values(tot).reduce((s,v)=>s+v,0);
       $('pRw').innerHTML=`<div class="ph"><h2>Rework paint</h2><span class="tag a">from the rework log</span></div><div class="tiny">Paint used to redo parts, full part amount each. Counted as paint, not as guns. Only reworks made after the log started are included.</div>
        ${L.length?`<table class="t"><tr><td>Reworks</td><td>${n0(L.length)}</td></tr><tr><td>Guns reworked</td><td>${n0(sum(L,x=>x.qty||0))}</td></tr><tr><td>Paint used</td><td>${n1(all)} mL</td></tr></table><h3>By color</h3>${hbars(rows.slice(0,10),{max:Math.max(...rows.map(r=>r.v),1),color:ORANGE})}`:'<div class="dim">No reworks logged in this range.</div>'}`; }
+  { const H=Object.values(A.held).sort((a,b)=>b.u-a.u), tu=H.reduce((s,x)=>s+x.u,0), tn=H.reduce((s,x)=>s+x.n,0), wt=(D.splitsWaiting||[]).length;
+    $('pHd').innerHTML=`<div class="ph"><h2>Units held back</h2><span class="tag a">from scans</span></div><div class="tiny">Guns left at a step because of a shortage or a missing part. Not counted as bad and not rework. Split flats are still counted when they finish later.</div>
+     ${tu||wt?`<table class="t"><tr><td>Units held</td><td>${n0(tu)}</td></tr><tr><td>Times a step was held</td><td>${n0(tn)}</td></tr><tr><td>Waiting for a lead to approve now</td><td>${n0(wt)}</td></tr></table>${H.length?`<h3>By reason</h3>${hbars(H.map(x=>({l:x.label,v:x.u,t:n0(x.u)+' units'})),{max:Math.max(...H.map(x=>x.u),1),color:GOLD})}`:''}`:'<div class="dim">Nothing held in this range.</div>'}`; }
   const cz=[]; Object.entries(A.cz).forEach(([s,m])=>Object.values(m).forEach(o=>cz.push({s,name:o.name,n:o.n}))); cz.sort((a,b)=>b.n-a.n);
   const rel=STATIONS.filter(s=>A.rel[s]||A.ovr[s]).map(s=>`${s}: ${A.rel[s]||0} released, ${A.ovr[s]||0} overrides`);
   $('pP').innerHTML=`<div class="ph"><h2>Defects traced to the maker</h2><span class="tag a">admins only</span></div><div class="tiny">When a bad part is found later (for example at Assembly), the people who did its CNC, blast, paint or laser steps are listed.</div>

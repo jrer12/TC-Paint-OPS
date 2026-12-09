@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TC Flow Map</title>
+<style>
+:root{--bg:#1a1c1f;--card:#23262b;--card2:#2c3036;--line:#3a3f46;--paper:#f2f2f2;--dim:#9aa1a9;--safety:#e8590c;--ok:#4caf6a;--warn:#f0b429;--bad:#e5484d}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+[hidden]{display:none!important}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:3px solid var(--safety)}
+header b{font-size:1.15rem}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:var(--card);color:var(--paper);border:none;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.seg button.on{background:var(--safety);font-weight:700}
+.tg{background:var(--card);color:var(--paper);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.insight{margin:12px 16px;background:#3a1e1f;border:1px solid #7a2f31;border-radius:12px;padding:12px 14px;font-size:1.02rem}
+.insight b{color:#ff9a9d} .insight.calm{background:#1f2a22;border-color:#2f4a37} .insight.calm b{color:#9fd9ad}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 16px 8px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px} .kpi .l{color:var(--dim);font-size:.8rem} .kpi .v{font-size:1.5rem;font-weight:700}
+.scroll{overflow-x:auto;padding:6px 16px 10px}
+.flow{display:flex;align-items:flex-start;width:100%;min-width:1100px}
+.col{flex:1 1 0;min-width:104px;display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.arrow{flex:0 0 30px;height:96px;display:flex;align-items:center;justify-content:center} .arrow svg{width:30px;height:24px}
+.box{width:calc(100% - 4px);max-width:210px;background:var(--card);border:2px solid #5a6068;border-radius:6px;overflow:hidden}
+.col.sel .box{border-color:var(--safety)} .col.bn .box{border-color:var(--bad)}
+.box .h{background:#33383f;text-align:center;font-weight:700;padding:7px 4px;font-size:.95rem} .box .h small{display:block;font-weight:400;font-size:.68rem;color:var(--dim);margin-top:1px}
+.box .d{padding:7px 9px;font-size:.8rem;white-space:nowrap;color:#cfd3d8} .box .d div{display:flex;justify-content:space-between;gap:6px} .box .d b{color:var(--paper)}
+.inv{position:relative;width:100%;height:var(--ih,170px);display:flex;align-items:center;justify-content:center;margin-top:8px;margin-bottom:26px}
+.inv svg{position:absolute;overflow:visible} .inv .n{position:relative;z-index:2;font-weight:800;margin-top:14px;text-shadow:0 1px 2px #000}
+.inv .sub{position:absolute;bottom:-16px;width:100%;text-align:center;font-size:.74rem;line-height:1.25;color:var(--dim)}
+.ring{position:absolute;border-radius:50%;border:3px solid;pointer-events:none;animation:pulse var(--sp,2.4s) ease-out infinite}
+@keyframes pulse{0%{transform:scale(.55);opacity:.85}100%{transform:scale(1.35);opacity:0}}
+.tag{position:absolute;top:-4px;background:var(--bad);color:#fff;font-size:.68rem;font-weight:800;border-radius:4px;padding:2px 6px;letter-spacing:.04em}
+.ladder{margin:6px 16px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.ladder h3{margin:0 0 6px;font-size:.95rem;font-weight:700} .ladder .s{color:var(--dim);font-size:.82rem}
+#lad{width:100%;height:110px;display:block} .lgd{display:flex;gap:18px;flex-wrap:wrap;margin:2px 0 6px;font-size:.88rem} .lgd i{display:inline-block;width:26px;height:5px;border-radius:3px;margin-right:7px;vertical-align:middle}
+.lrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:6px} .lrow div{background:var(--card2);border-radius:8px;padding:6px 8px;font-size:.82rem} .lrow b{display:block;font-size:.85rem;margin-bottom:2px} .lrow .w{color:var(--warn)} .lrow .k{color:#7fd69a}
+.panel{flex:1;margin:12px 16px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.panel h3{margin:0 0 4px;font-size:1.05rem} table{width:100%;border-collapse:collapse;font-size:.88rem} th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)} th{color:var(--dim);font-weight:500;font-size:.78rem}
+.red{color:#ff9a9d;font-weight:700} .amb{color:var(--warn);font-weight:700}
+.leg{display:flex;flex-wrap:wrap;gap:14px;margin:4px 16px 8px;color:var(--dim);font-size:.82rem;align-items:center}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px} .login input{width:100%;margin:6px 0;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:1rem} .login button{width:100%;min-height:48px;border:none;border-radius:10px;background:var(--safety);color:#fff;font-size:1rem;font-weight:700;margin-top:6px}
+.msg{max-width:520px;margin:60px auto;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.hnavs{display:flex;gap:8px;flex-wrap:wrap} .who{color:var(--dim);font-size:.85rem}
+.note{color:var(--dim);font-size:.8rem;margin:0 16px 4px}
+@media (prefers-reduced-motion:reduce){.ring{animation:none;opacity:.5}}
+</style></head><body>
+<div id="login" class="login" hidden><h2 style="margin:0 0 6px">TC Flow Map</h2><div class="who">Admins only. Sign in with your work email.</div>
+  <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn">Sign in</button><div id="lgMsg" class="who" style="margin-top:8px"></div></div>
+<div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
+<main id="app" hidden>
+<header><div><b>Flow map</b><div class="who" id="sub">Where the work is sitting right now</div></div>
+ <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="metric"><button data-m="guns" class="on">Guns</button><button data-m="flats">Flats</button><button data-m="wait">Waiting time</button></div>
+ <button class="tg" id="outBtn">Sign out</button></div></header>
+<div id="insight" class="insight calm"></div>
+<div class="kpis" id="kpis"></div>
+<div class="leg"><span><span class="dot" style="background:var(--ok)"></span>Flowing</span><span><span class="dot" style="background:var(--warn)"></span>Building up</span><span><span class="dot" style="background:var(--bad)"></span>Bottleneck</span><span>Bigger, faster pulse = more work sitting. Tap a station for its list.</span></div>
+<div class="scroll"><div class="flow" id="flow"></div></div>
+<div class="note" id="note"></div>
+<div class="ladder"><h3>Time ladder: one flat from start to finish</h3><div class="lgd"><span><i style="background:var(--warn)"></i>Waiting in a queue (nobody is working on it)</span><span><i style="background:var(--ok)"></i>Being worked on</span></div><svg id="lad" viewBox="0 0 1000 110"></svg><div class="lrow" id="lrow"></div><div class="s" id="ladS" style="margin-top:8px"></div></div>
+<div class="panel" id="panel"></div></main>
+<script type="module">
+import { db, auth, needCommon, navHtml, isAdminRole, workSec as workSecC, defaultShift, shiftFromDoc, kindOf } from "./common.js?v=3";
+needCommon(3);
+import { collection, query, where, onSnapshot, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ORDER = ['Disassembly','CNC','Degrease','Blast','Paint','Stencil','Laser','Assembly','QC'];
+const SUBTXT = {Paint:'base, coats, splatter', Stencil:'all stencil steps'};
+const stationOf = s => String(s).split(':')[0].trim();
+const vsKey = s => stationOf(s)==='Paint' && /stencil/i.test(s) ? 'Stencil' : stationOf(s);      // any "Paint: Stencil n" step is stencil; every other Paint step is paint
+const SKIP = new Set(['prototype','rma']);                                                        // prototypes and RMAs are not on this map
+let SHIFT = shiftFromDoc(null), JOBS=[], BOXES=[], FLATS=[], HIST={}, metric='guns', sel='Paint', picked=false, unsubs=[], started=false;
+
+// ---------- where is everything sitting ----------
+const done = r => r && r.state==='done';
+const t = s => s ? Date.parse(s) : NaN;
+function build(now){
+  now = now || Date.now();
+  const jobBy = Object.fromEntries(JOBS.map(j=>[j.num,j])), items=[];
+  const skip = o => SKIP.has(o.jkind) || SKIP.has((jobBy[o.job]||{}).kind) || o.stopped;
+  BOXES.filter(b=>!skip(b)).forEach(b=>{
+    const bs=b.boxStages||{}, S=b.stages||{}, guns=b.goodQty||b.qty||0, design=(jobBy[b.job]||{}).design||'', fl=FLATS.filter(f=>f.job===b.job && f.box===b.idx && !skip(f));
+    const add=(station,label,rec,sinceMs)=>items.push({station, job:b.job, design, label, boxKey:b.id, guns, working:!!(rec&&rec.state==='in_progress'), since:isNaN(sinceMs)?null:sinceMs, by:(rec&&(rec.byName||rec.by))||''});
+    const dis=S.Disassembly, disNeeded=bs.disassembly!==false, disOk=!disNeeded||done(dis);
+    if(disNeeded && !done(dis)){ add('Disassembly','Box '+b.label, dis, t(dis&&dis.state==='in_progress'?dis.start_at:b.created_at)); return; }
+    let lastEnd=disNeeded&&dis?t(dis.end_at):t(b.created_at), allDone=true;
+    fl.forEach(f=>{ const r=f.route||[], st=f.stages||{}; let i=r.findIndex(s=>!done(st[s]));
+      r.forEach(s=>{ if(done(st[s])&&t(st[s].end_at)>lastEnd) lastEnd=t(st[s].end_at); });
+      if(i<0) return; allDone=false; const rec=st[r[i]], prev=i?st[r[i-1]]:null;
+      add(vsKey(r[i]), `${f.part} ${f.n}/${f.of}`, rec, rec&&rec.state==='in_progress'?t(rec.start_at):prev?t(prev.end_at):(disNeeded&&dis?t(dis.end_at):t(f.created_at||b.created_at))); });
+    if(!allDone) return;
+    const asm=S.Assembly, asmNeeded=bs.assembly!==false;
+    if(asmNeeded && !done(asm)){ add('Assembly','Box '+b.label, asm, t(asm&&asm.state==='in_progress'?asm.start_at:lastEnd)); return; }
+    const qc=S.QC; if(bs.qc!==false && !done(qc)) add('QC','Box '+b.label, qc, t(qc&&qc.state==='in_progress'?qc.start_at:(asmNeeded&&asm?t(asm.end_at):lastEnd)));
+  });
+  return items;
+}
+const wmin = (since,now) => since==null ? null : Math.max(0, workSecC(since, now, SHIFT)/60);        // working time only: shift hours minus breaks
+
+// ---------- what normally happens at each station (last 14 days of daily summaries) ----------
+function histFor(){
+  const a={}; const add=(k,o)=>{ if(!o) return; const x=a[k]=a[k]||{n:0,sec:0,g:0,b:0,wn:0,wsec:0}; x.n+=o.n||0; x.sec+=o.sec||0; x.g+=o.g||0; x.b+=o.b||0; };
+  const addW=(k,o)=>{ if(!o) return; const x=a[k]=a[k]||{n:0,sec:0,g:0,b:0,wn:0,wsec:0}; x.wn+=o.n||0; x.wsec+=o.sec||0; };
+  Object.values(HIST).forEach(d=>{ const st=d.st||{}, vs=d.vs||{}, wt=d.wait||{}, vw=d.vw||{};
+    Object.keys(st).forEach(k=>{ if(k==='Paint') return; add(k,st[k]); });
+    Object.keys(wt).forEach(k=>{ if(k==='Paint') return; addW(k,wt[k]); });
+    ['Paint','Stencil'].forEach(k=>{ if(vs[k]) add(k,vs[k]); else if(k==='Paint' && st.Paint && !Object.keys(vs).length){ add('Paint~',st.Paint); } if(vw[k]) addW(k,vw[k]); else if(k==='Paint' && wt.Paint && !Object.keys(vw).length) addW('Paint~',wt.Paint); }); });
+  if(!a.Paint && a['Paint~']){ a.Paint={...a['Paint~'], mixed:true}; }                      // before the split started, paint numbers still include stencil
+  return a;
+}
+
+function stats(now){
+  const items=build(now), H=histFor();
+  const used=new Set(['Disassembly','Degrease','Blast','Paint','Stencil','Laser','Assembly','QC']); items.forEach(i=>used.add(i.station)); Object.keys(H).forEach(k=>{ if(ORDER.includes(k)) used.add(k); });
+  if(!items.some(i=>i.station==='CNC') && !H.CNC) used.delete('CNC');
+  return ORDER.filter(k=>used.has(k)).map(k=>{
+    const a=items.filter(i=>i.station===k), boxes=new Map(); a.forEach(i=>boxes.set(i.boxKey,i.guns));
+    const ws=a.map(i=>wmin(i.since,now)).filter(v=>v!=null), h=H[k];
+    return {n:k, sub:SUBTXT[k], items:a, flats:a.length, guns:[...boxes.values()].reduce((s,v)=>s+v,0), wait:ws.length?ws.reduce((s,v)=>s+v,0)/ws.length/60:0, working:new Set(a.filter(i=>i.working).map(i=>i.by)).size,
+      ct:h&&h.n?h.sec/h.n/60:null, y:h&&(h.g+h.b)>0?100*h.g/(h.g+h.b):null, hw:h&&h.wn?h.wsec/h.wn/3600:null, mixed:!!(h&&h.mixed)};
+  }).map(s=>({...s, score:s.guns*Math.max(s.wait,.2)}));
+}
+
+// ---------- drawing ----------
+const fmtMin = m => m==null?'—':m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h';
+const mval = s => metric==='guns'?s.guns:metric==='flats'?s.flats:s.wait;
+const mfmt = s => metric==='wait'?s.wait.toFixed(1)+' h':String(Math.round(mval(s)));
+function render(){
+  if(!started) return; const now=Date.now(), S=stats(now); if(!S.some(s=>s.n===sel)) sel=S[0].n;
+  const mx=Math.max(...S.map(mval),.1), tot=S.reduce((s,x)=>s+x.guns,0), flats=S.reduce((s,x)=>s+x.flats,0);
+  const bnS=[...S].sort((a,b)=>b.score-a.score)[0], bn=bnS&&bnS.guns>0?bnS.n:'', share=tot?Math.round(bnS.guns/tot*100):0, calm=!bn||share<30||S.filter(s=>s.guns>0).length<2;
+  const colW=Math.max(104,($('flow').clientWidth-(S.length-1)*30)/S.length), maxI=Math.max(80,Math.min(190,colW*.82,innerHeight*.22));
+  if(!picked && bn) sel=bn;                                                         // until someone taps a station, show the bottleneck's list
+  $('insight').className='insight'+(calm?' calm':'');
+  $('insight').innerHTML = !tot ? `<b>Nothing is waiting.</b> No open work on the floor right now.` : calm ? `<b>Work is flowing.</b> No station is holding more than a third of the guns on the floor.` : `<b>${esc(bnS.n)} is the bottleneck.</b> It is holding ${bnS.guns} guns (${share}% of everything on the floor), and flats there have waited ${bnS.wait.toFixed(1)} working hours on average. Stations before it are filling its queue.`;
+  const lead=S.reduce((s,x)=>s+(x.hw!=null?x.hw:x.wait),0)+S.reduce((s,x)=>s+(x.ct||0),0)/60, va=S.reduce((s,x)=>s+(x.ct||0),0)/60;
+  $('kpis').innerHTML=[['Guns on the floor',tot],['Flats and boxes waiting or in process',flats],['Typical time, one flat',lead?lead.toFixed(1)+' h':'—'],['Time actually working',lead&&va?Math.round(va/lead*100)+'%':'—']].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  const arrow=`<div class="arrow"><svg viewBox="0 0 46 30"><path d="M2 8h30V2l12 13-12 13v-6H2z" fill="none" stroke="#7b838c" stroke-width="2" stroke-dasharray="4 3"/></svg></div>`;
+  document.documentElement.style.setProperty('--ih',Math.round(maxI+34)+'px');
+  $('flow').innerHTML=S.map((s,ix)=>{
+    const v=mval(s), size=Math.round(maxI*.32+Math.sqrt(v/mx)*maxI*.68), r=v/mx, c=s.n===bn&&!calm?'var(--bad)':r>.45&&v>0?'var(--warn)':'var(--ok)', sp=(3.4-Math.min(1,r)*2.2).toFixed(2), isBn=s.n===bn&&!calm;
+    const ring=d=>`<span class="ring" style="width:${size*1.15}px;height:${size*1.15}px;border-color:${c};--sp:${sp}s;animation-delay:${d}s"></span>`;
+    return `<div class="col ${sel===s.n?'sel':''} ${isBn?'bn':''}" data-s="${esc(s.n)}"><div class="box"><div class="h">${esc(s.n)}<small>${s.sub?esc(s.sub):'&nbsp;'}</small></div><div class="d"><div>Work<b>${s.ct!=null?fmtMin(s.ct):'—'}</b></div><div>Yield<b>${s.y!=null?s.y.toFixed(1)+'%':'—'}</b></div><div>Working now<b>${s.working}</b></div></div></div>
+      <div class="inv">${v>0?ring(0)+ring((sp/2).toFixed(2)):''}<svg width="${size}" height="${size}" viewBox="0 0 100 100"><path d="M50 8 94 90H6z" fill="${v>0?c:'#4a4f57'}" fill-opacity=".92" stroke="#000" stroke-opacity=".35" stroke-width="3" stroke-linejoin="round"/></svg>${isBn?'<span class="tag">BOTTLENECK</span>':''}<span class="n" style="font-size:${Math.round(12+size/7)}px">${mfmt(s)}</span><span class="sub">${s.guns} guns · ${s.flats} ${s.flats===1?'flat':'flats'} · ${s.wait.toFixed(1)} h wait</span></div></div>${ix<S.length-1?arrow:''}`; }).join('');
+  const hasHist=S.some(s=>s.ct!=null), mixed=S.some(s=>s.mixed), noSt=S.find(s=>s.n==='Stencil'&&s.ct==null);
+  $('note').textContent = (hasHist?'Work time and yield are averages of the last 14 days. ':'No history yet, so work time and yield are blank. ')+(mixed?'Paint work time still includes stencil until new numbers build up. ':'')+(noSt&&hasHist&&!mixed?'Stencil work time builds up from now on. ':'')+'Waits count shift time only.';
+  // ladder
+  const ld=$('lad'), W=Math.max(300,ld.clientWidth||1000); ld.setAttribute('viewBox',`0 0 ${W} 110`);
+  const lo=92, hi=30, ws=S.map(s=>s.hw!=null?s.hw:s.wait), tot2=Math.max(ws.reduce((a,b)=>a+b,0)+va, .1), sc=(W-12)/tot2; let x=6, out='';
+  S.forEach((s,i)=>{ const wv=Math.max(ws[i]*sc,2), pv=Math.max(((s.ct||0)/60)*sc,s.ct?5:0);
+    out+=`<line x1="${x}" y1="${lo}" x2="${x+wv}" y2="${lo}" stroke="#f0b429" stroke-width="6" stroke-linecap="round"/>`; if(wv>60) out+=`<text x="${x+wv/2}" y="${lo-9}" fill="#f0b429" font-size="13" text-anchor="middle">waits ${ws[i].toFixed(1)} h</text>`;
+    if(pv){ out+=`<line x1="${x+wv}" y1="${lo}" x2="${x+wv}" y2="${hi}" stroke="#6b737b" stroke-width="1.5" stroke-dasharray="3 3"/>`; x+=wv; out+=`<line x1="${x}" y1="${hi}" x2="${x+pv}" y2="${hi}" stroke="#4caf6a" stroke-width="6" stroke-linecap="round"/><line x1="${x+pv}" y1="${hi}" x2="${x+pv}" y2="${lo}" stroke="#6b737b" stroke-width="1.5" stroke-dasharray="3 3"/>`; x+=pv; } else x+=wv; });
+  ld.innerHTML=out;
+  $('lrow').innerHTML=S.map((s,i)=>`<div><b>${esc(s.n)}</b><span class="w">Waits ${ws[i].toFixed(1)} h</span><br><span class="k">Works ${s.ct!=null?fmtMin(s.ct):'—'}</span></div>`).join('');
+  const wsum=ws.reduce((a,b)=>a+b,0);
+  $('ladS').innerHTML=hasHist||tot?`Typical wait is <b style="color:#f0b429">${wsum.toFixed(1)} h</b>${va?` against <b style="color:#7fd69a">${Math.round(va*60)} min</b> of work (${Math.round(va/(wsum+va)*100)}% of the time)`:''}. The bars are drawn to scale, so the green steps are small because the work is a small part of the time. Waits use the 14-day average, or the current queue where there is no history.`:'No data yet.';
+  // list
+  const s=S.find(x=>x.n===sel), a=[...s.items].sort((p,q)=>(wmin(q.since,now)||0)-(wmin(p.since,now)||0));
+  $('panel').innerHTML=`<h3>${esc(s.n)}: ${s.flats} ${s.flats===1?'item':'items'} waiting or in process, ${s.guns} guns</h3><div class="who" style="margin-bottom:6px">Longest waiting first. Red is more than a full shift of working time, amber more than half a shift.</div>
+   <table><thead><tr><th>Job</th><th>Design</th><th>Flat or box</th><th>Guns</th><th>Status</th><th>Waiting</th><th>Last scanned by</th></tr></thead><tbody>${a.slice(0,40).map(i=>{ const m=wmin(i.since,now); return `<tr><td>${esc(i.job)}</td><td>${esc(i.design)}</td><td>${esc(i.label)}</td><td>${i.guns}</td><td>${i.working?'In process':'Waiting'}</td><td class="${m>450?'red':m>240?'amb':''}">${fmtMin(m)}</td><td>${esc(i.by)}</td></tr>`; }).join('')||'<tr><td colspan="7" class="who">Nothing here right now.</td></tr>'}</tbody></table>${a.length>40?`<div class="who" style="margin-top:6px">Showing the 40 longest of ${a.length}.</div>`:''}`;
+}
+let rt=null; const later=()=>{ clearTimeout(rt); rt=setTimeout(render,300); };
+$('flow').addEventListener('click',e=>{ const c=e.target.closest('.col'); if(c){ sel=c.dataset.s; picked=true; render(); } });
+$('metric').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; metric=b.dataset.m; document.querySelectorAll('#metric button').forEach(x=>x.classList.toggle('on',x===b)); render(); });
+addEventListener('resize',later);
+setInterval(()=>{ if(started) render(); },60000);                                  // waits grow with time even when nothing is scanned
+
+// ---------- loading: three live lists, one settings document, and 14 daily summaries ----------
+const fd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function listen(col,set){ return onSnapshot(query(collection(db,col), where('open','==',true)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); set(a); later(); }, e=>console.error(col,e)); }
+async function startAll(){
+  if(started) return;
+  try{ const sd=await getDoc(doc(db,'settings','shift')); if(sd.exists()) SHIFT=shiftFromDoc(sd.data(), defaultShift()); }catch(e){ console.warn('shift settings not loaded', e&&e.code); }
+  const from=new Date(); from.setDate(from.getDate()-14);
+  try{ (await getDocs(query(collection(db,'daily'), where('date','>=',fd(from))))).forEach(d=>{ HIST[d.id]=d.data(); }); }catch(e){ console.warn('history not loaded', e&&e.code); }
+  started=true;
+  unsubs=[listen('jobs',a=>{JOBS=a;}), listen('boxes',a=>{BOXES=a;}), listen('flats',a=>{FLATS=a;})];
+  render();
+}
+function stopAll(){ unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; started=false; }
+
+// ---------- sign in (admins only) ----------
+$('lgBtn').addEventListener('click', async()=>{ $('lgMsg').textContent=''; try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }catch(e){ $('lgMsg').textContent='That email or password did not work.'; } });
+const out=()=>signOut(auth); $('outBtn').addEventListener('click',out); $('naOut').addEventListener('click',out);
+onAuthStateChanged(auth, async u=>{
+  $('login').hidden=!!u; if(!u){ $('app').hidden=true; $('blocked').hidden=true; stopAll(); return; }
+  const em=String(u.email||'').toLowerCase(); let role='';
+  try{ const sd=await getDoc(doc(db,'staff',em)); role=sd.exists()?(sd.data().role||'operator'):''; }catch(e){}
+  if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; stopAll(); return; }
+  $('navBtns').innerHTML=navHtml('vsm',role); $('blocked').hidden=true; $('app').hidden=false; await startAll();
+});
+window.__vsm={build,stats,histFor,vsKey,get state(){return {JOBS,BOXES,FLATS,HIST,SHIFT};},render};
+</script>
+</body></html>
