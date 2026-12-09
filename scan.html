@@ -11,8 +11,6 @@
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
   body{padding:env(safe-area-inset-top) 0 40px;}
   .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
-  .hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper);text-decoration:none;}
-  a.hnav svg{width:16px;height:16px;stroke:var(--safety);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety);} a.hnav svg circle{fill:var(--safety);stroke:none;}
   #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:nowrap;} #navRow a.hnav{flex:1;padding:9px 6px;}
 
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
@@ -71,7 +69,7 @@
 <div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
 <div id="app" hidden>
   <div class="top"><b>TC Floor</b><span class="who"><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
-  <div id="navRow" hidden><div class="hnavs"><a class="hnav" href="index.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> Planner</a><a class="hnav" href="inventory_count.html"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg> Count</a><a class="hnav" id="navSqdc" href="sqdc.html" hidden><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg> SQDC</a></div></div>
+  <div id="navRow" hidden><div class="hnavs" id="navBtns"></div></div>
   <div class="wrap">
     <div class="card"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
       <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div>
@@ -82,31 +80,17 @@
 <div id="toast"></div>
 <div id="sheetHost"></div>
 
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
-  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
-};
-const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
+import { doc, getDoc, setDoc, collection, onSnapshot, runTransaction, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers } from "./common.js?v=1";
+needCommon(1);
 
 const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
 // Wait time and time-in-step count only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri) and skip the break windows. Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
-let SHIFT={start:510,end:1050,days:[1,2,3,4,5],breaks:[[630,645],[750,780],[870,885]]};   // breaks = minutes since midnight [start,end]: 10:30-10:45, lunch 12:30-1:00, 2:30-2:45
-const hm=s=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(s||'')); return m?(+m[1])*60+(+m[2]):null; };
-function workSec(a,b){      // seconds between two times (ms) that fall inside the shift on a working day, minus the break windows
-  if(!(b>a)) return 0; let tot=0; const d=new Date(a); d.setHours(0,0,0,0);
-  const bk=(SHIFT.breaks||[]).filter(x=>x[1]>x[0]&&x[0]>=SHIFT.start&&x[1]<=SHIFT.end).sort((p,q)=>p[0]-q[0]);
-  const parts=[]; let cur=SHIFT.start; bk.forEach(x=>{ if(x[0]>cur) parts.push([cur,x[0]]); cur=Math.max(cur,x[1]); }); if(SHIFT.end>cur) parts.push([cur,SHIFT.end]);
-  for(let n=0; n<10 && d.getTime()<b; n++){
-    if(SHIFT.days.includes(d.getDay())) parts.forEach(([m1,m2])=>{ const s=new Date(d), e=new Date(d); s.setHours(Math.floor(m1/60),m1%60,0,0); e.setHours(Math.floor(m2/60),m2%60,0,0);
-      const lo=Math.max(a,s.getTime()), hi=Math.min(b,e.getTime()); if(hi>lo) tot+=(hi-lo)/1000; });
-    d.setDate(d.getDate()+1); }
-  return tot;
-}
+let SHIFT=defaultShift();   // shift hours and breaks come from common.js; an admin can change them on the SQDC page
+const workSec=(a,b)=>workSecC(a,b,SHIFT);
 const stationOf = s => String(s).split(':')[0].trim();      // "Paint: Base coat" belongs to the Paint station
 const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
   'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
@@ -132,9 +116,10 @@ let me = null, unsubs = [], station = '', defects = DEFECTS_SEED, ctx = {flat:nu
 try{ station = localStorage.getItem('tc_station') || ''; }catch(e){}
 
 // ---------- helpers ----------
+const jobWord = j => j.kind==='rework'?'REWORK ':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'JOB ';
 const rec = (o,s) => (o && o.stages && o.stages[s]) || null;
-const isLead = () => me && (me.role==='lead' || me.role==='admin');
-const isAdmin = () => me && me.role==='admin';
+const isLead = () => me && isLeadRole(me.role);
+const isAdmin = () => me && isAdminRole(me.role);
 const fmtT = iso => { try{ return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
 function ladder(flat, box){
   const L=[]; const bs=box.boxStages||{};
@@ -190,10 +175,10 @@ onAuthStateChanged(auth, async user=>{
     if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
     sdata=sd.data(); cset('staff_'+email, sdata); }
   me={email, name:sdata.name||email, role:sdata.role||'operator'};
-  { const apply=d=>{ const st=hm(d.start), en=hm(d.end); if(st!=null&&en!=null&&en>st){ let bk=SHIFT.breaks; if(Array.isArray(d.breaks)) bk=d.breaks.map(x=>[hm(x&&x.start),hm(x&&x.end)]).filter(x=>x[0]!=null&&x[1]!=null&&x[1]>x[0]); SHIFT={start:st,end:en,days:Array.isArray(d.days)&&d.days.length?d.days:SHIFT.days,breaks:bk}; } };
+  { const apply=d=>{ SHIFT=shiftFromDoc(d,SHIFT); };
     const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
     else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
-  $('navRow').hidden=!isLead(); $('navSqdc').hidden=!isAdmin(); $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
+  { const nh=navHtml('scan',me.role); $('navBtns').innerHTML=nh; $('navRow').hidden=!nh; } $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
   show('app'); $('scanBar').hidden=false; renderStations(); start();
 });
 
@@ -274,7 +259,7 @@ function render(){
   const {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
   if(box.stopped){ const jb0=ctx.job||{};
     $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
-      <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jb0.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
+      <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jobWord(jb0)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
   { const sb=$('scanBtn'); if(sb) sb.classList.toggle('alt', !!finished); }
   const myIdxs = station ? L.map((x,i)=>stationOf(x.stage)===station?i:-1).filter(i=>i>=0) : [];
@@ -299,8 +284,10 @@ function render(){
   $('view').innerHTML = `
     ${banner}
     ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
+    ${jb.kind==='prototype'?`<div class="banner" style="background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;font-weight:700">PROTOTYPE · not a production job<div class="why">${esc(jb.proto_name||'')}${jb.colors?' · colors: '+esc(jb.colors):''}</div></div>`:''}
+    ${jb.kind==='rma'?`<div class="banner" style="background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;font-weight:700">RMA ${esc(jb.rma_no||'')} · SN ${esc(jb.serial||'')} · ${esc(jb.reason||'')}<div class="why">${jb.work==='repair'?'REPAIR: '+esc(jb.repair||'see a lead for the repair needed'):'REPAINT · match '+esc(jb.color||'the unit')}${jb.notes?' · '+esc(jb.notes):''}</div></div>`:''}
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
-      <div class="meta"><span>${jb.kind==='rework'?'REWORK ':'JOB '}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
     ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}</div>`:''}
     <h2>Steps</h2>
     ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
@@ -370,7 +357,7 @@ async function doStart(stage, override){
       if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400) ru.wait={[st]:{sec:inc(Math.round(workSec(last,Date.parse(r.start_at)))), n:inc(1)}}; }
       if(override) ru.ovr={[st]:inc(1)}; }
   });
-  if(ru && Object.keys(ru).length) rollup(ru);
+  if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
 }
 async function doRelease(stage, why){        // hands an in-progress step back to "ready"; the earlier start stays in the history
   await runTransaction(db, async tx=>{
@@ -382,7 +369,7 @@ async function doRelease(stage, why){        // hands an in-progress step back t
     else tx.update(fr,{['stages.'+stage]:rel, cur:null, curBy:null});
     evSet(tx,'release',flat,stage,(why||'')+(r.by!==me.email?' (released by lead, started by '+(r.byName||r.by)+')':''));
   });
-  rollup({rel:{[stationOf(stage)]:inc(1)}});
+  if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
 }
 async function doFinish(stage, good, bad, reason, note, lines){
   let ru=null;
@@ -426,6 +413,7 @@ async function doFinish(stage, good, bad, reason, note, lines){
     if(finalStep) ru.fin=inc(good);
     if(Object.keys(ruRsn).length) ru.rsn=ruRsn;
     if(Object.keys(cz).length) ru.cz=cz;
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};      // prototypes and RMAs are counted on their own, not in yield, waits or delivery
     defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
       tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
         sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
@@ -477,6 +465,7 @@ async function doReport(stage, lines, note){
     defs.forEach(d=>{ makers(d).forEach(m=>{ const k=pkey(m.by); cz[m.station]=cz[m.station]||{}; cz[m.station][k]={name:m.byName, n:inc(d.qty)}; }); });
     ru={st:{[st]:{g:inc(-total),b:inc(total)}}, sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(total), fin:inc(finalStep?-total:0)}}, rsn:ruRsn};
     if(finalStep) ru.fin=inc(-total);
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{g:inc(-total), b:inc(total)}}};
     if(Object.keys(cz).length) ru.cz=cz;
     defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
       tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,

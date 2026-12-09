@@ -88,15 +88,12 @@
 <div class="full" id="review"></div>
 <div class="toast" id="toast"></div>
 
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, getDocs, collection, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-const firebaseConfig = {
-  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
-  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
-};
-const fapp = initializeApp(firebaseConfig), db = getFirestore(fapp), auth = getAuth(fapp);
+import { doc, getDoc, getDocs, collection, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { db, auth, needCommon } from "./common.js?v=1";
+needCommon(1);
 const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
 let me = null;
 const SERIES_ORDER = ['H','C','F','FX'];
