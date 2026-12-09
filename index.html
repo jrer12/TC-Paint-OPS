@@ -64,7 +64,7 @@
 
   .ap-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
   .ap-sum div{background:var(--steel-800);border:1px solid var(--steel-700);border-radius:8px;padding:6px 12px;font-size:.78rem;color:var(--paper-dim);}
-  .ap-sum b{display:block;font-size:1.25rem;color:var(--paper);} .ap-sum .alert b{color:var(--danger);}
+  .ap-sum b{display:block;font-size:1.25rem;color:var(--paper);} .ap-sum .alert b{color:var(--danger);} .invlog table{width:100%;border-collapse:collapse;margin-top:8px;} .invlog td,.invlog th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);} .ap-sum .warn b{color:var(--safety);} .ap-sum .warn.on{border-color:var(--safety);} .ap-sum .alert.on{border-color:var(--danger);} .ap-stk .amber{color:var(--safety);font-weight:700;} .ap-stk .red{color:var(--danger);font-weight:700;}
   .ap-job{margin:10px 0;padding:8px 10px;background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;}
   .ap-jobhead{display:flex;gap:10px;align-items:baseline;font-size:.82rem;} .ap-jobhead .pct{margin-left:auto;font-weight:700;color:var(--safety);}
   .ap-bar{height:8px;background:var(--steel-700);border-radius:5px;overflow:hidden;margin:6px 0;} .ap-bar i{display:block;height:100%;background:var(--safety);}
@@ -75,6 +75,10 @@
   .rw-panel{border:2px solid var(--danger);background:#2e1c1b;border-radius:10px;padding:10px 12px;margin:0 0 12px;}
   .rw-panel h3{margin:0 0 6px;font-size:.95rem;color:#f0b6b2;} .rw-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);}
   .rw-row .rw-main{flex:1;min-width:220px;} .rw-row small{display:block;color:var(--paper-dim);font-size:.72rem;}
+  .jb-types{display:flex;gap:6px;margin:4px 0 12px;max-width:420px;} .jb-types button{flex:1;background:var(--steel-700);border:1px solid var(--steel-600);color:var(--paper);border-radius:6px;padding:8px 6px;font-weight:600;cursor:pointer;} .jb-types button.on{border-color:var(--safety);color:var(--safety);}
+  .jb-kind{margin:0 0 10px;padding:10px;border:1px solid var(--steel-600);border-radius:8px;} .jb-kind textarea{width:100%;min-height:54px;}
+  .tg{display:inline-block;border-radius:4px;padding:1px 7px;font-size:.68rem;font-weight:700;margin-left:8px;vertical-align:middle;letter-spacing:.04em;} .tg.prototype{background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;} .tg.rma{background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;}
+  .ap-card.k-prototype{border-color:#7f77dd;} .ap-card.k-rma{border-color:#1d9e75;} .ap-kinfo{font-size:.78rem;color:var(--paper-dim);margin:4px 0;} .ap-kinfo b{color:var(--paper);}
   .ap-sum .clickable{cursor:pointer;} .ap-sum .clickable.on{border-color:var(--danger);} .ap-rwl td{vertical-align:top;} .ap-rwl .why{color:var(--safety);font-weight:700;} .ap-rwl .late{border:1px solid var(--danger);border-radius:4px;padding:0 5px;color:var(--danger);font-size:.7rem;white-space:nowrap;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
   .ap-blocked table{width:100%;border-collapse:collapse;} .ap-blocked td,.ap-blocked th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);}
   #rwOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on{display:flex;}
@@ -275,6 +279,7 @@
   .label{width:4in;height:1in;box-sizing:border-box;padding:.05in .08in;display:flex;align-items:center;justify-content:space-between;gap:.06in;background:#fff;color:#000;overflow:hidden;font-family:Arial,Helvetica,sans-serif;}
   .label .lt{flex:1;min-width:0;text-align:center;font-weight:700;line-height:1.28;white-space:nowrap;}
   .label svg{width:.88in;height:.88in;flex:none;}
+  .label .lt .inv{background:#000;color:#fff;border-radius:2px;padding:0 4px;display:inline-block;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .jb-preview .label{border:1px solid #888;border-radius:4px;}
   @media print{
     body.labelprint > *:not(#labelSheet){display:none !important;}
@@ -495,6 +500,12 @@
       </div>
     </div>
 
+    <div class="panel" id="invLogSec" style="display:none">
+      <h2>Rework paint log <span class="h2sub">paint used to redo parts, counted as paint but not as guns</span></h2>
+      <div class="actions-row"><label>From</label><input type="date" id="invLogFrom"> <label>To</label><input type="date" id="invLogTo"> <button class="btn" id="invLogLoad">Load</button></div>
+      <div id="invLogOut" class="invlog colornote">Pick a range and press Load. Only reworks created after this feature was added are logged.</div>
+    </div>
+
     <div class="panel footnote">
       <strong>"Runs out at"</strong> walks the Build Plan's included, matched, paint-type rows in schedule order (month, then priority where given) and subtracts each row's paint demand from current stock — the row where a color first goes negative is shown as where you'd run out, assuming the plan is worked in that order.
       <br><br>
@@ -509,8 +520,24 @@
   <div class="tabpage" id="tab-jobs">
     <div class="panel no-print" id="jobsPanel">
       <h2>Create a job <span class="h2sub">one job = one run of a SKU, in boxes, with flats</span></h2>
+      <div class="jb-types" id="jbTypes"><button class="on" data-jbkind="production">Production</button><button data-jbkind="prototype">Prototype</button><button data-jbkind="rma">RMA</button></div>
+      <div class="jb-kind" id="jbProtoBox" style="display:none">
+        <div class="jb-grid"><label>Prototype name<input type="text" id="jbPName" placeholder="e.g. Leopard v2 test"></label>
+          <label class="jb-wide">Colors (type any, a BOM card is not needed)<input type="text" id="jbPColors" placeholder="e.g. H-146 Graphite Black, F-190 Burnt Bronze"></label></div>
+        <div class="colornote">Stays out of the production numbers and gets its own tile on the SQDC page. No schedule row needed.</div></div>
+      <div class="jb-kind" id="jbRmaBox" style="display:none">
+        <div class="jb-grid"><label>RMA number<input type="text" id="jbRNo" placeholder="e.g. 2217"></label>
+          <label>Serial number<input type="text" id="jbRSerial"></label>
+          <label>Received<input type="date" id="jbRRecv"></label>
+          <label>Work needed<select id="jbRWork"><option value="repaint">Repaint</option><option value="repair">Repair only (no paint)</option></select></label>
+          <label>Reason<select id="jbRReason"><option>Finish chipped</option><option>Wrong color</option><option>Assembled wrong</option><option>Mechanical failure</option><option>Other</option></select></label>
+          <label>Design, if it has no BOM card<input type="text" id="jbRDesign"></label>
+          <label class="jb-wide" id="jbRColorWrap">Color to match<input type="text" id="jbRColor" placeholder="e.g. H-146 Graphite Black"></label>
+          <label class="jb-wide" id="jbRRepairWrap">Repair needed<input type="text" id="jbRRepair" placeholder="e.g. replace extractor, check headspace"></label>
+          <label class="jb-wide">Notes<input type="text" id="jbRNotes"></label></div>
+        <div class="colornote">One unit goes through the steps below like any job. Turnaround runs from the received date to QC pass. Write down the work done from the Jobs list when it is finished.</div></div>
       <div class="jb-grid">
-        <label class="jb-wide">What are we running?
+        <label class="jb-wide"><span id="jbSrcLbl">What are we running?</span>
           <select id="jbSource"></select></label>
         <div class="jb-wide colornote" id="jbInfo">Pick a schedule row (or any BOM card) to begin.</div>
         <label>Total guns<input type="number" id="jbTotal" min="1" placeholder="e.g. 47"></label>
@@ -521,7 +548,7 @@
         <div id="jbBins" class="jb-boxlist"></div>
         <button class="btn-ghost" id="jbAddBin">+ Add box</button>
         <span class="colornote">Tick "combine with previous" when a short box is paired into an A / B box that shares flats.</span></div>
-      <div class="jb-sec"><b>Flats in every box</b> <span class="colornote">one flat per part ticked</span>
+      <div class="jb-sec" id="jbFlatsSec"><b>Flats in every box</b> <span class="colornote">one flat per part ticked</span>
         <div id="jbParts" class="jb-parts"></div>
         <span class="jb-addpart"><input type="text" id="jbCustomPart" placeholder="other part…" style="width:140px;"> <button class="btn-ghost" id="jbAddPart">Add</button></span></div>
       <div class="jb-sec"><b>Steps</b> <span class="colornote" id="jbRouteNote"></span>
@@ -565,6 +592,7 @@
       <div id="apRework"></div>
       <div class="ap-sum" id="apSummary"></div>
       <div id="apBlocked"></div>
+      <div id="apStuck"></div>
       <div id="apReworkList"></div>
       <div id="apList"></div>
       <div class="footnote" style="margin-top:12px;">Pictures come from Orion's Orion Exclusives page and are matched by SKU where possible. If a picture is missing or wrong, choose the right Orion item on the card, or paste an image link. Paint estimates use the same per-part allowances as the Build Plan.</div>
@@ -731,28 +759,18 @@ const QRX=(function(){
 })();
 
 </script>
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
 // =====================================================================
 // FIREBASE SETUP — paste your project's config below, then save.
 // Get this from: Firebase console → Project settings → General →
 // "Your apps" → the web app (</>) → SDK setup and configuration.
 // =====================================================================
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { doc, getDoc, setDoc, collection, onSnapshot, writeBatch, runTransaction, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { firebaseConfig, db, auth, needCommon, navHtml, isLeadRole, kindOf, feedsCompanyNumbers, workSec as workSecC, defaultShift, shiftFromDoc } from "./common.js?v=1";
+needCommon(1);
 
-const firebaseConfig = {
-  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI",
-  authDomain: "tc-paint-ops.firebaseapp.com",
-  projectId: "tc-paint-ops",
-  storageBucket: "tc-paint-ops.firebasestorage.app",
-  messagingSenderId: "1047860171597",
-  appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
-};
-
-const firebaseApp = initializeApp(firebaseConfig);
-const db = getFirestore(firebaseApp);
-const auth = getAuth(firebaseApp);
 const userEmail = () => (auth.currentUser && auth.currentUser.email) || 'unknown';
 const FS_COLLECTION = 'paint_ops';
 // =====================================================================
@@ -1756,7 +1774,7 @@ function jobBoxSplit(j, boxes, flats){            // done = good guns in boxes w
 }
 function jobDoneGuns(j, boxes, flats){ return jobBoxSplit(j,boxes,flats).done; }
 function rowForJob(j){                              // which plan row a job counts against
-  if(!j || j.kind==='rework') return null;
+  if(!j || j.kind==='rework' || !feedsCompanyNumbers(j)) return null;
   if(j.schedule_key){ const r=APP.schedule.find(x=>rsKey(x)===j.schedule_key); if(r) return r; }
   const order={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>order[m]=i);
   const c=APP.schedule.filter(r=>r.ordered!=null && (effSku(r)===j.sku || r.mod_sku===j.mod_sku || effSku(r)===j.mod_sku)).sort((a,b)=>(order[a.month]-order[b.month]));
@@ -1791,6 +1809,22 @@ function activeDemandRows(){
   return rows;
 }
 
+
+// ---------- rework paint: full amount for the part being redone, counted as paint but never as guns ----------
+function reworkPartKeys(job){
+  const bom=APP.bomBySku[job.sku], raw=String((job.parts||[])[0]||'').trim(), low=raw.toLowerCase();
+  if(/whole/.test(low)) return new Set(((bom&&bom.colors)||[]).map(c=>c.part).filter(Boolean));
+  const key=PART_ML[raw]!=null?raw : PART_ML[low.replace(/\s+/g,'_')]!=null?low.replace(/\s+/g,'_') : Object.keys(PART_LABELS).find(k=>String(PART_LABELS[k]).toLowerCase()===low);
+  return new Set(key?[key]:[]);
+}
+function reworkPaint(job){                         // {code: mL} for the whole rework job
+  const out={}; if(!job||!APP.bomBySku[job.sku]) return out;
+  const keys=reworkPartKeys(job); if(!keys.size) return out;
+  const {alloc}=colorAllocationForSku(job.sku, keys), q=job.total||0;
+  Object.entries(alloc).forEach(([c,ml])=>{ out[c]=Math.round(ml*q*10)/10; }); return out;
+}
+function openReworkJobs(){ return (APP.jobs||[]).filter(j=>j.kind==='rework' && j.open!==false); }
+
 function aggregateColors(){
   const agg={};
   activeDemandRows().forEach(rs=>{
@@ -1804,6 +1838,10 @@ function aggregateColors(){
       if(!agg[code].name && meta.name) agg[code].name = meta.name;
     });
   });
+  openReworkJobs().forEach(j=>{ const pm=reworkPaint(j), rec=APP.bomBySku[j.sku]||{};
+    Object.entries(pm).forEach(([code,ml])=>{ const meta=(rec.colors||[]).find(c=>c.code===code)||{};
+      if(!agg[code]) agg[code]={name:meta.name, units:0, gal:0, mlTotal:0, splatter:false, mixed:false};
+      agg[code].gal+=ml/ML_PER_GAL; agg[code].mlTotal+=ml; agg[code].rework=(agg[code].rework||0)+ml; }); });
   return agg;
 }
 
@@ -1901,6 +1939,8 @@ function depletionMap(){
       if(running[code] < 0) result[code] = `${rs.row.mod_sku} (${rs.row.month.replace(' 2026','')})`;
     });
   });
+  openReworkJobs().forEach(j=>Object.entries(reworkPaint(j)).forEach(([code,ml])=>{
+    if(!(code in running)) return; running[code]-=ml; if(running[code]<0 && !result[code]) result[code]=`rework ${j.num}`; }));
   return result;
 }
 
@@ -1914,7 +1954,27 @@ function removeInventoryCode(code){
 }
 window.removeInventoryCode = removeInventoryCode;
 
+// ---------- rework paint log (leads and admins) ----------
+async function loadInvLog(){
+  const out=document.getElementById('invLogOut'), f=document.getElementById('invLogFrom').value, to=document.getElementById('invLogTo').value;
+  if(!f||!to){ out.textContent='Pick both dates.'; return; }
+  out.textContent='Loading…';
+  try{ const a=[]; (await getDocs(query(collection(db,'inv_log'), where('at','>=',new Date(f+'T00:00:00').toISOString())))).forEach(d=>{ const x=d.data(); if(x.type==='rework' && x.at<=new Date(to+'T23:59:59').toISOString()) a.push(x); });
+    a.sort((p,q)=>String(q.at).localeCompare(String(p.at)));
+    if(!a.length){ out.textContent='No reworks logged in this range.'; return; }
+    const tot={}; a.forEach(x=>Object.entries(x.ml||{}).forEach(([c,m])=>{ tot[c]=(tot[c]||0)+m; }));
+    const nm=c=>((APP.invRaw.find(i=>i.code===c)||{}).name)||APP.bomCodeNames[c]||'';
+    out.innerHTML=`<b>${a.length} rework${a.length===1?'':'s'} · ${a.reduce((n,x)=>n+(x.qty||0),0)} guns · ${Math.round(Object.values(tot).reduce((s,v)=>s+v,0)*10)/10} mL</b>
+      <table><thead><tr><th>Color</th><th>Name</th><th>Total mL</th></tr></thead><tbody>${Object.keys(tot).sort((x,y)=>tot[y]-tot[x]).map(c=>`<tr><td class="code">${escH(c)}</td><td>${escH(nm(c))}</td><td>${Math.round(tot[c]*10)/10}</td></tr>`).join('')}</tbody></table>
+      <table><thead><tr><th>When</th><th>Rework</th><th>Of job</th><th>Part</th><th>Qty</th><th>Paint used</th><th>By</th></tr></thead><tbody>${a.map(x=>`<tr><td>${escH(new Date(x.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td class="code">${escH(x.job)}</td><td>${escH((x.origJobs||[]).join(', '))}</td><td>${escH(x.part||'')}</td><td>${escH(x.qty)}</td><td>${Object.entries(x.ml||{}).map(([c,m])=>escH(c)+' '+m+' mL').join(', ')}</td><td>${escH(x.by||'')}</td></tr>`).join('')}</tbody></table>`;
+  }catch(e){ console.error(e); out.textContent = e&&e.code==='permission-denied' ? 'Only leads and admins can see this log.' : 'Could not load the log.'; }
+}
+document.addEventListener('click', e=>{ if(e.target.id==='invLogLoad') loadInvLog(); });
+function showInvLog(){ const el=document.getElementById('invLogSec'); if(!el) return; const on=isLeadRole(APP.role); el.style.display=on?'':'none';
+  if(on&&!document.getElementById('invLogFrom').value){ const d=new Date(), p=new Date(d.getTime()-30*86400000), f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); document.getElementById('invLogFrom').value=f(p); document.getElementById('invLogTo').value=f(d); } }
+
 function renderInventory(){
+  showInvLog();
   const agg = aggregateColors();
   const deplete = depletionMap();
   const body = document.getElementById('invBody');
@@ -2013,10 +2073,9 @@ function updateMetaLabels(){
   const lastCnt=Object.values(APP.invOverrides).reduce((m,o)=>o&&o.counted_at&&o.counted_at>m?o.counted_at:m,''); const invUpd=(lastCnt&&lastCnt>(APP.meta.inventory_updated||''))?lastCnt:APP.meta.inventory_updated;
   document.getElementById('inventoryMeta').textContent = `${APP.invRaw.length} colors · updated ${fmtDate(invUpd)}${lastCnt&&invUpd===lastCnt?' (counted)':''}`;
   { const total=APP.schedule.length, linked=APP.schedule.filter(r=>r.matched_sku||APP.rowStateMap[rsKey(r)]?.matchedSku).length;
-    const lead=(APP.role==='admin'||APP.role==='lead'), ic={scan:'<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>',
-      flask:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg>', chart:'<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>'};
+    const lead=isLeadRole(APP.role);
     document.getElementById('headerChips').innerHTML = `
-    <div class="hnavs"><a class="hnav" href="scan.html">${ic.scan}Scan station</a>${lead?`<a class="hnav" href="inventory_count.html">${ic.flask}Count</a>`:''}${APP.role==='admin'?`<a class="hnav" href="sqdc.html">${ic.chart}SQDC</a>`:''}</div>
+    <div class="hnavs">${navHtml('planner',APP.role)}</div>
     <div class="hsep"></div>
     <div class="hchips"><span class="stat-chip ok">● Live</span><span class="stat-chip">${total} schedule rows</span>
       ${total&&linked<total?`<button class="stat-chip warn" id="linkChip" title="Show the rows that need attention">${linked} of ${total} linked to a BOM card</button>`:`<span class="stat-chip ${total?'ok':''}">${total?`${linked} of ${total}`:'0'} linked to a BOM card</span>`}</div>
@@ -2135,9 +2194,12 @@ function jobProgress(job, allBoxes, allFlats){
 function apGroups(){                                                  // open jobs -> one entry per SKU
   const g={};
   APP.jobs.forEach(j=>{ const pr=jobProgress(j); if(!pr || pr.complete) return;
-    let e=Object.values(g).find(x=>x.sku===j.sku || x.sku===j.mod_sku || x.mod===j.mod_sku);
-    if(!e){ e=g[j.sku]={sku:j.sku, mod:j.mod_sku||j.sku, qty:0, rows:[], first:{design:j.design, mfr:j.mfr, model:j.model}}; }
-    e.qty+=j.total||0; (e.jobs=e.jobs||[]).push({job:j, pr}); });
+    const own=!feedsCompanyNumbers(j);          // prototypes and RMAs get a card of their own
+    let e=own?null:Object.values(g).find(x=>!x.own && (x.sku===j.sku || x.sku===j.mod_sku || x.mod===j.mod_sku));
+    if(!e){ e=g[own?kindOf(j)+':'+j.num:j.sku]={sku:j.sku, mod:j.mod_sku||j.sku, own, kind:own?kindOf(j):'', qty:0, rows:[], first:{design:j.design, mfr:j.mfr, model:j.model}}; }
+    if(j.kind==='rework') e.rwQty=(e.rwQty||0)+(j.total||0); else e.qty+=j.total||0;      // a rework is a gun already counted
+    (e.jobs=e.jobs||[]).push({job:j, pr}); });
+  Object.values(g).forEach(e=>{ if(!e.qty && e.rwQty){ e.qty=e.rwQty; e.rwOnly=true; } });     // original job already closed: show the rework guns themselves
   const best=e=>Math.max(0,...(e.jobs||[]).map(x=>x.pr.pct||0)), bySku=(a,b)=>String(a.sku).localeCompare(String(b.sku));
   return Object.values(g).sort(apSortPct ? (a,b)=>best(b)-best(a)||bySku(a,b) : bySku);     // furthest-along job on the card first; ties keep SKU order
 }
@@ -2182,6 +2244,41 @@ function renderBlockedList(){
   el.innerHTML=`<div class="ap-blocked"><b>Blocked scans, last 24 hours</b><table><thead><tr><th>When</th><th>Who</th><th>Flat</th><th>Tried</th><th>Why it was blocked</th></tr></thead><tbody>${ev.map(e=>`<tr><td>${escH(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td>${escH(e.byName||e.by)}</td><td class="code">${escH(e.flat)}</td><td>${escH(e.stage)}</td><td>${escH(e.detail||'')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 document.addEventListener('click', e=>{ const t=e.target.closest('[data-apblocked]'); if(t){ apBlockedOpen=!apBlockedOpen; renderBlockedList(); } });
+
+
+// ---------- stuck steps (worked out from the boxes and flats already loaded; no extra reads) ----------
+const STUCK={amber:4*3600, red:7.5*3600, startAmber:2*3600, startRed:4*3600};   // working time only: shift hours minus breaks
+let apStuckOpen=false;
+function stuckSteps(now){
+  now=now||Date.now(); const SH=defaultShift(), out=[], open=new Set((APP.jobs||[]).map(j=>j.num));
+  const wait=new Set((APP.defects||[]).filter(d=>d.rework==='waiting').map(d=>d.flat).filter(Boolean));
+  const T=s=>s?Date.parse(s):NaN;
+  const lvl=(sec,a,r)=>sec>=r?'red':sec>=a?'amber':'';
+  const add=(job,where,stage,rec,prev)=>{
+    if(rec&&rec.state==='in_progress'){ const t=T(rec.start_at); if(isNaN(t)) return; const sec=workSecC(t,now,SH), l=lvl(sec,STUCK.startAmber,STUCK.startRed);
+      if(l) out.push({job,where,stage,status:'Started, not finished',sec,level:l,by:rec.byName||rec.by||''}); }
+    else if(!rec&&prev&&prev.state==='done'){ const t=T(prev.end_at); if(isNaN(t)) return; const sec=workSecC(t,now,SH), l=lvl(sec,STUCK.amber,STUCK.red);
+      if(l) out.push({job,where,stage,status:'Ready, not started',sec,level:l,by:prev.byName||prev.by||''}); } };
+  (APP.flats||[]).forEach(f=>{ if(!open.has(f.job)||wait.has(f.id)) return;
+    const r=f.route||[], S=f.stages||{};
+    for(let i=0;i<r.length;i++){ const rec=S[r[i]]; if(rec&&rec.state==='done') continue;
+      add(f.job,`${String(f.part||'').toUpperCase()} · flat ${f.id}`,r[i],rec,i?S[r[i-1]]:null); break; } });
+  (APP.boxes||[]).forEach(b=>{ if(!open.has(b.job)) return; const bs=b.boxStages||{}, S=b.stages||{}, fl=(APP.flats||[]).filter(f=>f.job===b.job&&String(f.boxLabel)===String(b.label));
+    const flatsDone=fl.every(f=>(f.route||[]).every(s=>((f.stages||{})[s]||{}).state==='done'));
+    if(bs.assembly!==false && !(S.Assembly&&S.Assembly.state==='done')){
+      const dis=S.Disassembly, disOk=bs.disassembly===false||(dis&&dis.state==='done');
+      if(S.Assembly&&S.Assembly.state==='in_progress') add(b.job,'Box '+b.label,'Assembly',S.Assembly,null);
+      else if(!S.Assembly&&disOk&&flatsDone){ let last=dis&&dis.end_at?T(dis.end_at):0; fl.forEach(f=>(f.route||[]).forEach(s=>{ const e=T(((f.stages||{})[s]||{}).end_at); if(e>last) last=e; }));
+        if(last) add(b.job,'Box '+b.label,'Assembly',null,{state:'done',end_at:new Date(last).toISOString(),by:(dis&&(dis.byName||dis.by))||''}); } } });
+  return out.sort((a,b)=>b.sec-a.sec);
+}
+function fmtWork(sec){ const m=Math.round(sec/60); return m<60?m+' min':(Math.round(m/6)/10)+' h'; }
+function renderStuckList(){
+  const el=document.getElementById('apStuck'); if(!el) return;
+  const items=stuckSteps(); if(!apStuckOpen||!items.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="ap-blocked ap-stk"><b>Stuck steps · ${items.length} (working time only, breaks and nights not counted)</b><table><thead><tr><th>Station</th><th>Job and flat</th><th>Status</th><th>Stuck for</th><th>Last scanned by</th></tr></thead><tbody>${items.map(x=>`<tr><td>${escH(stationOf(x.stage))}<br><span class="code">${escH(x.stage)}</span></td><td><b>Job ${escH(x.job)}</b><br><span class="code">${escH(x.where)}</span></td><td>${escH(x.status)}</td><td class="${x.level}">${escH(fmtWork(x.sec))}</td><td>${escH(x.by)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', e=>{ const t=e.target.closest('[data-apstuck]'); if(t){ apStuckOpen=!apStuckOpen; renderStuckList(); renderActiveProjects(); } });
 
 let apReworkOpen=false, apRwJobs=new Set();
 function whoScanned(d){        // everyone who scanned this flat (or box), by step, from the live open-job records; falls back to the defect's own maker list
@@ -2268,6 +2365,11 @@ document.addEventListener('change', e=>{
   else if(t.id==='rwDisasm'){ rwState.disasm=t.checked; }
   else if(t.id==='rwAssem'){ rwState.assem=t.checked; }
 });
+async function logReworkPaint(job, orig, by, at){     // one history line per rework; a denied write never blocks the rework itself
+  try{ const ml=reworkPaint(job), total=Math.round(Object.values(ml).reduce((s,v)=>s+v,0)*10)/10;
+    await setDoc(doc(db,'inv_log','rw-'+job.num),{id:'rw-'+job.num, type:'rework', at, by, job:job.num, origJobs:orig, sku:job.sku, part:job.parts[0], qty:job.total, ml, total_ml:total});
+  }catch(e){ console.error('rework paint log', e&&e.code); toast('Rework '+job.num+' created, but its paint could not be logged ('+((e&&e.code)||'error')+')'); }
+}
 async function makeRework(){
   const st=rwState, msg=document.getElementById('rwMsg');
   const sel=st.g.items.filter(d=>st.sel.has(d.id)), route=st.order.filter(s=>st.on.has(s)), qty=sel.reduce((n,d)=>n+(d.qty_bad||0),0);
@@ -2290,6 +2392,7 @@ async function makeRework(){
     });
     document.getElementById('rwOv').classList.remove('on'); rwState=null;
     toast('Rework '+num+' created');
+    logReworkPaint({num, sku:g0.sku, parts:[partName], total:qty}, orig, by, at);
     document.querySelector('.tabbtn[data-tab="jobs"]').click();
     showLabels({num, kind:'rework', sku:g0.sku, design:g0.design||oj.design||'', parts:[partName], origJobs:orig, groups:[{idx:1,label:'RW',qty,cases:[]}]});
   }catch(err){ console.error(err); btn.disabled=false; msg.textContent = err.message==='claimed' ? 'Someone already made a rework flat for one of these. Close this and look again.' : (err.code==='permission-denied' ? 'Only leads and admins can create rework flats.' : 'Could not create it. Check your connection and try again.'); }
@@ -2297,7 +2400,7 @@ async function makeRework(){
 
 function apProgressHtml(gr){
   if(!(gr.jobs&&gr.jobs.length)) return '<div class="colornote" style="margin:8px 0;">No job created for this yet. Make one in Jobs &amp; Labels to track it here.</div>';
-  return gr.jobs.map(({job,pr})=>`<div class="ap-job"><div class="ap-jobhead"><b>${job.kind==='rework'?'REWORK '+escH(job.num)+'</b><span>of JOB '+escH((job.origJobs||[]).join(', '))+'</span><b>':'JOB '+escH(job.num)}</b><span>${job.total||''} guns</span><span class="pct">${pr.pct}%</span></div>
+  return gr.jobs.map(({job,pr})=>`<div class="ap-job"><div class="ap-jobhead"><b>${job.kind==='rework'?'REWORK '+escH(job.num)+'</b><span>of JOB '+escH((job.origJobs||[]).join(', '))+'</span><b>':(job.kind==='prototype'?'PROTOTYPE '+escH(job.num):job.kind==='rma'?'RMA '+escH(job.rma_no||job.num)+(job.work==='repair'?' · repair':' · repaint'):'JOB '+escH(job.num))}</b><span>${job.total||''} guns</span><span class="pct">${pr.pct}%</span></div>
     <div class="ap-bar"><i style="width:${pr.pct}%"></i></div>
     <div class="ap-chips">${pr.chips.map(c=>`<span class="${c.done===c.total?'done':(c.active||c.done)?'act':''}">${escH(c.stage)} ${c.done}/${c.total}</span>`).join('')}</div>
     ${pr.now.length?`<div class="ap-now"><div class="ap-nowh">Now</div>${pr.now.slice(0,8).map(t=>`<div class="ap-nowi">${escH(t)}</div>`).join('')}${pr.now.length>8?`<div class="ap-nowi colornote">+ ${pr.now.length-8} more</div>`:''}</div>`:''}
@@ -2309,33 +2412,40 @@ function renderActiveProjects(){
   renderRework();
   const groups=apGroups(), total=groups.reduce((s,g)=>s+g.qty,0);
   document.getElementById('apMeta').textContent = `${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
-  document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${groups.reduce((n,g)=>n+Math.max(g.qty-(g.jobs||[]).reduce((m,x)=>m+Math.min(x.pr.doneGuns||0,x.job.total||0),0),0),0)} guns left`;
+  document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${groups.reduce((n,g)=>n+Math.max(g.qty-(g.jobs||[]).reduce((m,x)=>m+(x.job.kind==='rework'&&!g.rwOnly?0:Math.min(x.pr.doneGuns||0,x.job.total||0)),0),0),0)} guns left`;
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
-    apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList();
-    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`; }
+    apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList(); const stk=stuckSteps(), stkRed=stk.some(x=>x.level==='red'); if(!stk.length) apStuckOpen=false; renderStuckList();
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:''); }
   if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Make job</b> on the Build Plan) and it shows up here.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
     const set=APP.activeProjects.find(x=>x.sku===gr.sku)||{}, p={...set, sku:gr.sku, mod:gr.mod};
     const b=APP.bomBySku[gr.sku], qty=gr.qty, img=apImage(p), r0=gr.first||{};
-    const doneG=(gr.jobs||[]).reduce((n,x)=>n+Math.min(x.pr.doneGuns||0,x.job.total||0),0), left=Math.max(qty-doneG,0);
+    const doneG=(gr.jobs||[]).reduce((n,x)=>n+(x.job.kind==='rework'&&!gr.rwOnly?0:Math.min(x.pr.doneGuns||0,x.job.total||0)),0), left=Math.max(qty-doneG,0);
     const months=gr.rows.map(x=>`${escH(String(x.month).replace(/ \d{4}$/,''))} ${x.qty}`).join(' + ');
     const colors=(b&&b.colors||[]).map(c=>{
-      const per=PART_ML[c.part], ml=per?Math.round(per*qty*partShareFraction(b.colors,c)*10)/10:null;
+      const per=PART_ML[c.part], ml=per?Math.round(per*(gr.rwOnly?0:qty)*partShareFraction(b.colors,c)*10)/10:null;
       return `<tr><td class="code">${escH(c.code)}</td><td>${escH(c.name||'')}${c.splatter?' <span class="flag mixed">splatter</span>':''}${c.mixed?' <span class="flag mixed">mixed</span>':''}</td><td>${c.part?escH(PART_LABEL[c.part]||c.part):'<span class="colornote">part not set</span>'}</td><td>${ml!=null?ml+' mL':'—'}</td></tr>`;
     }).join('');
+    const rwP={}; (gr.jobs||[]).filter(x=>x.job.kind==='rework').forEach(x=>Object.entries(reworkPaint(x.job)).forEach(([c,m])=>{ rwP[c]=(rwP[c]||0)+m; }));
+    const rwRows=Object.keys(rwP).map(c=>{ const m=((b&&b.colors)||[]).find(x=>x.code===c)||{}; return `<tr class="ap-rwrow"><td class="code">${escH(c)}</td><td>${escH(m.name||'')}</td><td><span class="flag mixed">+ rework</span></td><td>${Math.round(rwP[c]*10)/10} mL</td></tr>`; }).join('');
     const pic = img ? `<div class="imgbox"><img src="${escH(img.src)}" alt="" data-apimg="1"><div class="noimg" style="display:none">Picture would not load</div></div><div class="orionname">${escH(img.name)}${img.guessed?'<br><span class="colornote">auto-matched</span>':''}</div>`
                     : `<div class="imgbox"><div class="noimg">No Orion picture matched.<br>Choose one below.</div></div>`;
-    const title=b?b.design:(r0.design||gr.sku);
-    return `<div class="ap-card" data-sku="${escH(gr.sku)}">
+    const j0=((gr.jobs||[])[0]||{}).job||{}, own=!!gr.own;
+    const title=own?(j0.proto_name||j0.design||gr.sku):b?b.design:(r0.design||gr.sku);
+    const kinfo=!own?'':gr.kind==='prototype'
+      ? `<div class="ap-kinfo">Colors: <b>${escH(j0.colors||'not set')}</b>${j0.sku&&!/^PROTO-/.test(j0.sku)?' · based on '+escH(j0.sku):''}</div>`
+      : `<div class="ap-kinfo">SN <b>${escH(j0.serial||'')}</b>${j0.received?' · received '+escH(j0.received):''} · ${escH(j0.reason||'')}<br>${j0.work==='repair'?'Repair: <b>'+escH(j0.repair||'not described')+'</b>':'Match: <b>'+escH(j0.color||'not set')+'</b> · '+escH((j0.parts||[]).join(', '))}${j0.notes?'<br>Notes: '+escH(j0.notes):''}${j0.work_done?'<br>Work done: <b>'+escH(j0.work_done)+'</b>':''}</div>`;
+    return `<div class="ap-card${own?' k-'+gr.kind:''}" data-sku="${escH(gr.sku)}">
       <div class="ap-pic">${pic}</div>
       <div class="ap-body">
-        <div class="ap-title">${escH(title)}</div>
-        <div class="ap-sub"><span class="code">${escH(gr.sku)}</span> · ${escH(b?((b.mfr||'')+' '+(b.model||'')+' '+(b.caliber||'')).trim():((r0.mfr||'')+' '+(r0.model||'')+' — no BOM card matched').trim())}</div>
+        <div class="ap-title">${escH(title)}${own?`<span class="tg ${gr.kind}">${gr.kind==='rma'?'RMA':'PROTOTYPE'}</span>`:''}</div>
+        <div class="ap-sub">${own&&/^(PROTO|RMA)-/.test(gr.sku)?'':`<span class="code">${escH(gr.sku)}</span> · `} ${escH(b?((b.mfr||'')+' '+(b.model||'')+' '+(b.caliber||'')).trim():((r0.mfr||'')+' '+(r0.model||'')+(own?'':' — no BOM card matched')).trim())}</div>
         <div class="ap-qty"><label class="colornote">Left</label><span class="apqty-n">${left}</span><span class="colornote">${doneG} finished · of ${qty}</span></div>
         ${apProgressHtml(gr)}
         ${b&&b.description?`<div class="ap-desc">${escH(b.description)}</div>`:''}
-        ${colors?`<table class="ap-colors"><thead><tr><th>Code</th><th>Color</th><th>Part</th><th>For ${qty}</th></tr></thead><tbody>${colors}</tbody></table>`:'<div class="colornote">No paint colors on this BOM card.</div>'}
+        ${own?kinfo:''}
+        ${own?'':(colors||rwRows)?`<table class="ap-colors"><thead><tr><th>Code</th><th>Color</th><th>Part</th><th>For ${gr.rwOnly?0:qty}</th></tr></thead><tbody>${colors}${rwRows}</tbody></table>`:'<div class="colornote">No paint colors on this BOM card.</div>'}
         <div class="ap-tools">
           <select data-aporion="1" title="Which Orion item's picture to show">${orionOpts.replace(`value="${escH(set.orion||'')}"`,`value="${escH(set.orion||'')}" selected`)}</select>
           <input type="text" data-apimgurl="1" placeholder="or paste image link" value="${escH(set.img||'')}">
@@ -2383,8 +2493,22 @@ document.getElementById('apList').addEventListener('click', e=>{
 const FLAT_STAGES = ['CNC','Degrease','Blast','Paint','Laser'];
 const PART_CHOICES = ['Frame','Slide','Barrel','Small parts','Mag baseplates'];
 applyParts(DEFAULT_CUSTOM_PARTS);
-const jb = { source:'', info:null, boxes:[], parts:[], routes:{}, disasm:true, assem:true, qc:true, customParts:[] };
+const jb = { kind:'production', source:'', info:null, boxes:[], parts:[], routes:{}, disasm:true, assem:true, qc:true, customParts:[] };
 const padJob = n => String(n).padStart(5,'0');
+const $v = id => (document.getElementById(id)||{}).value||'';
+const isRepairRma = () => jb.kind==='rma' && $v('jbRWork')==='repair';
+function kindInfo(){                                                // prototype / RMA: the base design is optional
+  const base=sourceInfo(jb.source), name=jb.kind==='prototype' ? $v('jbPName').trim() : (base?base.design:$v('jbRDesign').trim());
+  return {sku: base?base.sku:'', mod_sku: base?base.mod_sku:'', design: jb.kind==='prototype'?(name||''):name, mfr: base?base.mfr:'', model: base?base.model:'', type:'', qty:0, schedule_key:''};
+}
+function setJobKind(k){
+  jb.kind=k; document.querySelectorAll('#jbTypes button').forEach(b=>b.classList.toggle('on',b.dataset.jbkind===k));
+  document.getElementById('jbProtoBox').style.display=k==='prototype'?'':'none'; document.getElementById('jbRmaBox').style.display=k==='rma'?'':'none';
+  document.getElementById('jbSrcLbl').textContent = k==='production'?'What are we running?':k==='prototype'?'Base it on a design (optional, copies its parts and steps)':'Which design is the unit? (optional, copies its parts and steps)';
+  jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; document.getElementById('jbRouteNote').textContent='';
+  if(k==='rma'){ document.getElementById('jbTotal').value=1; if(!$v('jbRRecv')) document.getElementById('jbRRecv').value=new Date().toLocaleDateString('en-CA'); splitBoxes(); } else document.getElementById('jbTotal').value='';
+  renderJobForm();
+}
 function attachJobListeners(){
   loadRecipes(); loadParts();
   const note = err=>console.error('Jobs listener failed', err);
@@ -2445,9 +2569,9 @@ function buildGroups(boxes){                                          // combine
     return {idx, label:cases.map(c=>c.label).join('/'), cases, qty:cases.reduce((s,c)=>s+c.qty,0)}; });
 }
 function renderJobForm(){
-  const info=sourceInfo(jb.source); jb.info=info;
+  const info=jb.kind==='production' ? sourceInfo(jb.source) : kindInfo(); jb.info=info;
   document.getElementById('jbSource').value=jb.source;
-  document.getElementById('jbInfo').innerHTML = info
+  document.getElementById('jbInfo').innerHTML = (jb.kind!=='production') ? (sourceInfo(jb.source)?`<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}`:'No base design: parts and steps are picked by hand below.') : info
     ? `<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}${info.type?` · Type: ${escH(info.type)}`:''}${APP.bomBySku[info.sku]?'':' · <span class="no-match">no BOM card for this SKU</span>'}`
     : 'Pick a schedule row (or any BOM card) to begin.';
   const groups=buildGroups(jb.boxes);
@@ -2472,6 +2596,8 @@ function renderJobForm(){
       <select data-jbrecipe="${pi}" title="Replace the Paint steps with a saved recipe"><option value="">Paint recipe…</option>${rcs.map((rc,ri)=>`<option value="${ri}">${escH(rc.name)}</option>`).join('')}</select>
       <input type="text" data-jbpname="${pi}" placeholder="paint step, e.g. Base coat" style="width:150px;"><button class="btn-ghost" data-jbpadd="${pi}">+ paint step</button></div>`;
   }).join('') || '<span class="colornote">Tick at least one part above.</span>';
+  { const rep=isRepairRma(); ['jbFlatsSec','jbRoutes','rcDetails'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display=rep?'none':''; });
+    const cw=document.getElementById('jbRColorWrap'), rw=document.getElementById('jbRRepairWrap'); if(cw) cw.style.display=rep?'none':''; if(rw) rw.style.display=rep?'':'none'; }
   renderRecipes();
 }
 function pickSource(val){
@@ -2488,7 +2614,7 @@ function pickSource(val){
     }
   }else{ jb.parts=[]; jb.routes={}; document.getElementById('jbRouteNote').textContent=''; }
   jb.parts.forEach(p=>{ if(jb.routes[p]) jb.routes[p]=fixRoute(jb.routes[p]); });
-  document.getElementById('jbTotal').value = info && info.qty ? info.qty : '';
+  document.getElementById('jbTotal').value = (jb.kind==='production' && info && info.qty) ? info.qty : (jb.kind==='rma'?1:'');
   splitBoxes(); renderJobForm();
 }
 function splitBoxes(){
@@ -2496,6 +2622,12 @@ function splitBoxes(){
   const boxes=[]; let left=total; while(left>0){ const q=Math.min(size,left); boxes.push({qty:q, withPrev:false}); left-=q; } jb.boxes=boxes;
 }
 document.getElementById('jbSource').addEventListener('change', e=>pickSource(e.target.value));
+document.getElementById('jbTypes').addEventListener('click', e=>{ const k=e.target.dataset.jbkind; if(k && k!==jb.kind) setJobKind(k); });
+['jbRWork','jbRNo','jbRSerial','jbRDesign','jbPName'].forEach(id=>document.getElementById(id).addEventListener('input', ()=>renderJobForm()));
+document.addEventListener('click', async e=>{ const num=e.target.dataset&&e.target.dataset.jbwdsave; if(!num) return;
+  const inp=document.querySelector(`input[data-jbwd="${num}"]`); if(!inp) return; const v=inp.value.trim();
+  try{ await setDoc(doc(db,'jobs',num),{work_done:v, work_done_by:userEmail(), work_done_at:new Date().toISOString()},{merge:true});
+    const j=findJob(num); if(j){ j.work_done=v; } toast('Work done saved'); }catch(err){ console.error(err); toast('Could not save'); } });
 document.getElementById('jbSplit').addEventListener('click', ()=>{ splitBoxes(); renderJobForm(); });
 document.getElementById('jbAddBin').addEventListener('click', ()=>{ jb.boxes.push({qty:+document.getElementById('jbBinSize').value||10, withPrev:false}); renderJobForm(); });
 document.getElementById('jbBins').addEventListener('change', e=>{
@@ -2571,7 +2703,7 @@ document.getElementById('partsBody').addEventListener('click', async e=>{
     else if(t.dataset.ptdel!==undefined){ const p=CUSTOM_PARTS[+t.dataset.ptdel]; if(p.key){ if(!confirm('Delete "'+p.label+'" from the parts list? BOM cards that already use it keep their paint colors, but will show the short code instead of the name.')) return; await saveParts(CUSTOM_PARTS.filter((_,j)=>j!==+t.dataset.ptdel)); } else { CUSTOM_PARTS=CUSTOM_PARTS.filter((_,j)=>j!==+t.dataset.ptdel); renderParts(); } }
   }catch(err){ console.error(err); toast('Could not save the part'); }
 });
-window.__parts={colorAllocationForSku, partShareFraction, APP, findPartsInText, defaultParts, PART_LABELS, PART_ML, PART_CHOICES};
+window.__parts={aggregateColors, reworkPaint, depletionMap, colorAllocationForSku, partShareFraction, APP, findPartsInText, defaultParts, PART_LABELS, PART_ML, PART_CHOICES};
 async function loadRecipes(){ try{ const sn=await getDoc(doc(db,'settings','paint_recipes')); APP.paintRecipes=sn.exists()&&Array.isArray(sn.data().list)?sn.data().list:[]; renderJobForm(); }catch(e){ console.error('recipes not loaded', e); } }
 function recipeSteps(text){ const seen=new Set(), out=[]; String(text||'').split('\n').forEach(l=>{ let n=cleanStepName(l).replace(/^paint\s*:\s*/i,''); if(!n) return; let k='Paint: '+n, i=2; while(seen.has(k)) k='Paint: '+n+' '+(i++); seen.add(k); out.push(k); }); return out; }
 function renderRecipes(){
@@ -2592,47 +2724,62 @@ document.getElementById('rcBody').addEventListener('click', async e=>{
 });
 
 async function createJob(){
-  const info=jb.info, msg=document.getElementById('jbMsg');
-  if(!info){ msg.textContent='Choose what you are running first.'; return; }
+  const info=jb.info, msg=document.getElementById('jbMsg'), kind=jb.kind, repair=isRepairRma();
+  if(kind==='production' && !info){ msg.textContent='Choose what you are running first.'; return; }
+  if(kind==='prototype' && !$v('jbPName').trim()){ msg.textContent='Give the prototype a name.'; return; }
+  if(kind==='rma' && (!$v('jbRNo').trim() || !$v('jbRSerial').trim())){ msg.textContent='An RMA needs the RMA number and the serial number.'; return; }
+  if(kind==='rma' && !info.design){ msg.textContent='Pick the design, or type it in.'; return; }
   if(!jb.boxes.length || jb.boxes.some(b=>!(+b.qty>0))){ msg.textContent='Every box needs a quantity above zero.'; return; }
-  if(!jb.parts.length){ msg.textContent='Tick at least one part for the flats.'; return; }
+  if(repair){ jb.parts=[]; jb.routes={}; if(!jb.disasm && !jb.assem){ msg.textContent='Tick at least one box step (Disassembly or Assembly) for a repair.'; return; } }
+  else if(!jb.parts.length){ msg.textContent='Tick at least one part for the flats.'; return; }
   if(jb.parts.some(p=>!(jb.routes[p]||[]).length)){ msg.textContent='Every flat needs at least one step (CNC, Blast, Paint or Laser).'; return; }
   msg.textContent='Creating…';
   const groups=buildGroups(jb.boxes), parts=jb.parts.slice(), partRoutes={}; parts.forEach(p=>{ partRoutes[p]=fixRoute(jb.routes[p]); });
+  const kx = kind==='prototype' ? {kind, proto_name:$v('jbPName').trim(), colors:$v('jbPColors').trim()}
+           : kind==='rma' ? {kind, rma_no:$v('jbRNo').trim(), serial:$v('jbRSerial').trim(), received:$v('jbRRecv'), work:repair?'repair':'repaint', reason:$v('jbRReason'), color:repair?'':$v('jbRColor').trim(), repair:repair?$v('jbRRepair').trim():'', notes:$v('jbRNotes').trim(), work_done:''} : {};
   const boxStages={disassembly:jb.disasm, assembly:jb.assem, qc:!!(jb.qc&&jb.assem)}, by=userEmail(), at=new Date().toISOString(), total=groups.reduce((s,g)=>s+g.qty,0);
+  let jobDoc=null;
   try{
     const num = await runTransaction(db, async tx=>{
       const cref=doc(db,'counters','job'), cs=await tx.get(cref);
       const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n);
       tx.set(cref,{n});
-      tx.set(doc(db,'jobs',num),{num, sku:info.sku, mod_sku:info.mod_sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at});
+      const sku = info.sku || (kind==='prototype'?'PROTO-'+num:'RMA-'+num);
+      jobDoc={num, sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...kx};
+      tx.set(doc(db,'jobs',num),jobDoc);
       groups.forEach(g=>{
-        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at});
-        parts.forEach((p,i)=>tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at}));
+        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{})});
+        parts.forEach((p,i)=>tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{})}));
       });
-      tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, updated_by:by, updated_at:at});
+      if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
       return num;
     });
     msg.textContent=''; toast('Job '+num+' created');
-    APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages};
-    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; document.getElementById('jbTotal').value='';
-    renderJobForm(); showLabels({num, sku:info.sku, design:info.design, parts, groups});
+    if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages};
+    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; document.getElementById('jbTotal').value=kind==='rma'?1:'';
+    ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
+    if(kind==='rma'){ splitBoxes(); }
+    renderJobForm(); showLabels(jobDoc);
   }catch(e){ console.error(e); msg.textContent='Could not create the job: '+(e && e.code==='permission-denied'?'not allowed':'check your connection and try again'); }
 }
 document.getElementById('jbCreate').addEventListener('click', createJob);
 
 // ----- labels (4 in x 1 in) -----
-function labelShell(lines, qrText){
+function labelShell(lines, qrText, invFirst){
   const longest=Math.max(...lines.map(l=>l.length)), fs=Math.max(7,Math.min(13,(qrText?340:520)/longest));
-  return `<div class="label${qrText?'':' nobar'}"><div class="lt" style="font-size:${fs.toFixed(1)}pt">${lines.map(l=>`<div>${escH(l)}</div>`).join('')}</div>${qrText?QRX.svg(qrText,{level:'M',quiet:3}):''}</div>`;
+  return `<div class="label${qrText?'':' nobar'}"><div class="lt" style="font-size:${fs.toFixed(1)}pt">${lines.map((l,i)=>`<div${invFirst&&i===0?' class="inv"':''}>${escH(l)}</div>`).join('')}</div>${qrText?QRX.svg(qrText,{level:'M',quiet:3}):''}</div>`;
 }
 const baseSku = j => String(j.sku).split('-')[0];
 function boxLabelHtml(j, g, caseLabel, qty){          // finds the case and matches serials; the QR opens the box screen (Disassembly / Assembly)
   const url=new URL('scan.html', location.href).href+'?b='+j.num+'-'+g.idx;
+  if(j.kind==='prototype') return labelShell([`PROTOTYPE ${j.num}`, `${j.design||''} BOX:${caseLabel}`, `${j.sku} Qty: ${qty}`], url, true);
+  if(j.kind==='rma') return labelShell([`RMA ${j.rma_no}  SN ${j.serial}`, `${j.design||''} BOX:${caseLabel}`, j.work==='repair'?`REPAIR Qty: ${qty}`:`${j.sku} Qty: ${qty}`], url, true);
   return labelShell([`${baseSku(j)} JOB- ${j.num}`, `${j.design||''} BOX:${caseLabel}`, `${j.sku} Qty: ${qty}`], url);
 }
 function flatLabelHtml(j, g, n, of, part, qty){      // carries the QR code that opens the scan page
   const url=new URL('scan.html', location.href).href+'?f='+j.num+'-'+g.idx+'-'+n;
+  if(j.kind==='prototype') return labelShell([`PROTOTYPE ${j.num}`, `${j.design||''} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url, true);
+  if(j.kind==='rma') return labelShell([`RMA ${j.rma_no}  SN ${j.serial}`, `${j.design||''} FLAT ${n}/${of}${j.color?'  MATCH '+j.color:''}`, `${String(part).toUpperCase()} REPAINT QTY ${qty}`], url, true);
   if(j.kind==='rework') return labelShell([`REWORK of JOB ${(j.origJobs||[]).join(', ')}`, `${j.design||''} FLAT ${n}/${of} ${j.num}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
   return labelShell([`${baseSku(j)} JOB ${j.num}`, `${j.design||''} BOX: ${g.label} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
 }
@@ -2648,7 +2795,7 @@ function labelsForJob(j){
 function showLabels(j){
   lastLabels=labelsForJob(j);
   document.getElementById('jbPreview').innerHTML = (lastLabels.box.length?'<div class="jb-subhead">Box labels (QR opens the box screen)</div>'+lastLabels.box.join(''):'') + (lastLabels.flat.length?'<div class="jb-subhead">Flat labels (QR)</div>'+lastLabels.flat.join(''):'');
-  document.getElementById('jbPreviewTitle').textContent=`${j.kind==='rework'?'':'JOB-'}${j.num} · ${lastLabels.box.length} box label${lastLabels.box.length===1?'':'s'} · ${lastLabels.flat.length} flat label${lastLabels.flat.length===1?'':'s'}`;
+  document.getElementById('jbPreviewTitle').textContent=`${j.kind==='rework'?'':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'JOB-'}${j.num} · ${lastLabels.box.length} box label${lastLabels.box.length===1?'':'s'} · ${lastLabels.flat.length} flat label${lastLabels.flat.length===1?'':'s'}`;
   const p=document.getElementById('jbPreviewPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.getElementById('jbPreviewClose').addEventListener('click', ()=>{ document.getElementById('jbPreviewPanel').style.display='none'; });
@@ -2684,7 +2831,10 @@ function renderJobsList(){
     const legacy=!j.groups, fl=jobFlats(j), lb=APP.bins.filter(b=>b.job===j.num), lead=APP.role==='lead'||APP.role==='admin', adm=APP.role==='admin';
     const untouched = legacy ? lb.every(b=>b.status==='new') : (fl.length>0 && fl.every(f=>f.status==='new'));
     const desc = legacy ? '<span class="colornote">earlier test format</span>'
-      : (j.kind==='rework'?`<span class="flag mixed">REWORK of JOB ${escH((j.origJobs||[]).join(', '))}</span><br>`:'')+(j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
+      : (j.kind==='rework'?`<span class="flag mixed">REWORK of JOB ${escH((j.origJobs||[]).join(', '))}</span><br>`:'')
+        +(j.kind==='prototype'?`<span class="tg prototype" style="margin:0">PROTOTYPE</span> ${escH(j.proto_name||'')}<br>`:'')
+        +(j.kind==='rma'?`<span class="tg rma" style="margin:0">RMA ${escH(j.rma_no||'')}</span> SN ${escH(j.serial||'')} · ${escH(j.reason||'')} · ${j.work==='repair'?'repair only':'repaint'}${j.received?' · received '+escH(j.received):''}<br>${j.work==='repair'&&j.repair?'Repair: '+escH(j.repair)+'<br>':''}<span class="colornote">Work done:</span> <input type="text" data-jbwd="${escH(j.num)}" value="${escH(j.work_done||'')}" placeholder="what was done" style="width:200px"> <button class="btn-ghost" data-jbwdsave="${escH(j.num)}">Save</button><br>`:'')
+        +(j.parts||[]).map(p=>`<b>${escH(p)}</b>: ${(j.partRoutes&&j.partRoutes[p]||[]).map(escH).join(' → ')}`).join('<br>');
     return `<tr data-job="${escH(j.num)}"><td><span class="code">${j.kind==='rework'?'':'JOB-'}${escH(j.num)}</span>${j.status==='stopped'?'<div class="colornote" style="color:var(--danger)">stopped'+(j.stop_reason?': '+escH(j.stop_reason):'')+'</div>':j.open===false?'<div class="colornote">finished</div>':''}</td>
       <td>${escH(j.sku)}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(j.design||'')}</div></td>
       <td style="font-size:.74rem;">${desc}</td>

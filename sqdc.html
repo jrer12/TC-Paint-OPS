@@ -10,8 +10,6 @@
          --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --blue:#4a90e2; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
 
-  .hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper);text-decoration:none;}
-  a.hnav svg{width:16px;height:16px;stroke:var(--safety);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety);} a.hnav svg circle{fill:var(--safety);stroke:none;}
   .top .hnavs{margin-right:auto;margin-left:18px;}
   .wrap{max-width:1840px;margin:0 auto;padding:0 14px 40px;}
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:1840px;margin:0 auto;flex-wrap:wrap;}
@@ -70,7 +68,7 @@
 
 <div id="app" hidden>
 <div class="top"><b>SQDC <span class="dim">· admins only</span></b>
-  <div class="hnavs"><a class="hnav" href="index.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> Planner</a><a class="hnav" href="scan.html"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg> Scan station</a><a class="hnav" href="inventory_count.html"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg> Count</a></div>
+  <div class="hnavs" id="navBtns"></div>
   <div class="nav"><span class="dim" id="who"></span><button id="so">Sign out</button></div></div>
 <div class="wrap">
   <div class="bar">
@@ -94,6 +92,9 @@
     <div class="panel" id="pK"></div>
     <div class="panel" id="pP"></div>
     <div class="panel" id="pJ"></div>
+    <div class="panel" id="pPr"></div>
+    <div class="panel" id="pRm"></div>
+    <div class="panel" id="pRw"></div>
   </div>
   <details class="cfgwrap" id="cfgWrap"><summary>Targets and tools</summary>
   <div class="panel entry" id="pCfg"></div></details>
@@ -101,16 +102,12 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyCaes5VNDPDNt6ouy87OCfqHlxX2P-clSI", authDomain: "tc-paint-ops.firebaseapp.com", projectId: "tc-paint-ops",
-  storageBucket: "tc-paint-ops.firebasestorage.app", messagingSenderId: "1047860171597", appId: "1:1047860171597:web:c17ce5e3cd278ad9a65d04"
-};
-const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers } from "./common.js?v=1";
+needCommon(1);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -124,10 +121,11 @@ const addD=(s,n)=>{ const d=pd(s); d.setDate(d.getDate()+n); return fd(d); };
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const isWE=s=>[0,6].includes(pd(s).getDay()), ym=s=>s.slice(0,7);
 const todayS=()=>fd(new Date());
+const nextWorkDay=()=>{ const d=new Date(); d.setHours(12,0,0,0); for(let i=0;i<8;i++){ d.setDate(d.getDate()+1); if((SHIFT.days||[1,2,3,4,5]).includes(d.getDay())) break; } return fd(d); };
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const sum=(a,f)=>a.reduce((n,x)=>n+(+f(x)||0),0);
 
-let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}}, SHIFT={start:'08:30',end:'17:30',breaks:[{start:'10:30',end:'10:45'},{start:'12:30',end:'13:00'},{start:'14:30',end:'14:45'}]};
+let CFG={daily_goal:200, labor_rate:0, months:{}}, HIST={months:{}, reasons:{}}, SHIFT={start:DEFAULT_SHIFT_DOC.start,end:DEFAULT_SHIFT_DOC.end,breaks:DEFAULT_SHIFT_DOC.breaks.map(b=>({...b}))};   // the default lives in common.js
 let V={mode:'week', anchor:todayS()}, D=null, CACHE={}, READS=0, ME=null;
 
 // ---------- range ----------
@@ -152,20 +150,23 @@ async function load(force){
   $('status').textContent='Loading…'; READS=0;
   try{
     const yStart=s.slice(0,4)+'-01-01';
-    const [daily,days,jobs,safety,actions]=await Promise.all([
+    const [daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog]=await Promise.all([
       listQ('daily',where('date','>=',s),where('date','<=',e)),
       listQ('sqdc_days',where('date','>=',s),where('date','<=',e)),
       listQ('jobs',where('ended_at','>=',s),where('ended_at','<=',e+'T23:59:59.999Z')),
       listQ('safety_log',where('date','>=',addD(yStart,-366))),
-      listQ('actions')]);
-    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,reads:READS}; CACHE[key]=D;
+      listQ('actions'),
+      listQ('jobs',where('kind','==','rma')),
+      listQ('jobs',where('kind','==','prototype')),
+      listQ('inv_log',where('at','>=',addD(s,-1)),where('at','<=',addD(e,1)+'T23:59:59.999Z'))]);
+    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,reads:READS}; CACHE[key]=D;
   }catch(err){ console.error(err); $('status').textContent=(err&&err.code==='permission-denied')?'Not allowed. Check that your account is an admin and the latest rules are published.':'Could not load. Try Reload.'; return; }
   $('status').textContent=''; render();
 }
 
 // ---------- metrics ----------
 function agg(daily){
-  const A={st:{},ppl:{},rsn:{},sku:{},wait:{},rel:{},ovr:{},cz:{},fin:0,byDay:{}};
+  const A={st:{},ppl:{},rsn:{},sku:{},wait:{},rel:{},ovr:{},cz:{},kinds:{},fin:0,byDay:{}};
   daily.forEach(d=>{
     const bd=A.byDay[d.date]={fin:+d.fin||0,qcb:0,rw:0,mfr:+((d.rsn||{}).manufacturer_defect||{}).n||0,ppl:d.ppl||{}};
     Object.entries(d.st||{}).forEach(([s,o])=>{ const t=A.st[s]=A.st[s]||{g:0,b:0,n:0,q:0,sec:0}; ['g','b','n','q','sec'].forEach(k=>t[k]+=+o[k]||0); if(s==='QC') bd.qcb+=+o.b||0; else bd.rw+=+o.b||0; });
@@ -174,6 +175,7 @@ function agg(daily){
     Object.entries(d.rsn||{}).forEach(([k,o])=>{ const t=A.rsn[k]=A.rsn[k]||{label:o.label,n:0,st:{}}; t.n+=+o.n||0; Object.entries(o.st||{}).forEach(([s,v])=>t.st[s]=(t.st[s]||0)+(+v||0)); });
     Object.entries(d.sku||{}).forEach(([k,o])=>{ const t=A.sku[k]=A.sku[k]||{label:o.label,design:o.design,bad:0,fin:0}; t.bad+=+o.bad||0; t.fin+=+o.fin||0; });
     ['wait','rel','ovr'].forEach(f=>Object.entries(d[f]||{}).forEach(([s,o])=>{ if(f==='wait'){ if(CFG.wait_from && d.date<CFG.wait_from) return; const t=A.wait[s]=A.wait[s]||{sec:0,n:0}; t.sec+=+o.sec||0; t.n+=+o.n||0; } else A[f][s]=(A[f][s]||0)+(+o||0); }));
+    Object.entries(d.kinds||{}).forEach(([k,o])=>{ const t=A.kinds[k]=A.kinds[k]||{n:0,sec:0,g:0,b:0}; ['n','sec','g','b'].forEach(f=>t[f]+=+o[f]||0); });
     Object.entries(d.cz||{}).forEach(([s,m])=>Object.entries(m).forEach(([k,o])=>{ const t=(A.cz[s]=A.cz[s]||{})[k]=(A.cz[s][k]||{name:o.name,n:0}); t.n+=+o.n||0; }));
   });
   return A;
@@ -338,16 +340,32 @@ function renderMore(M){
    <div class="tiny">Minutes per gun while a step is open, and average minutes a step waited after the one before it finished. Both numbers count only shift time (${esc(SHIFT.start)} to ${esc(SHIFT.end)}, Mon to Fri), minus ${(SHIFT.breaks||[]).length?'the breaks':'no breaks'}${(SHIFT.breaks||[]).length?' ('+SHIFT.breaks.map(b=>esc(b.start)+'-'+esc(b.end)).join(', ')+')':''}. A step counts at most 6 hours.</div>
    <h3>Working time per gun (min)</h3>${hbars(tm.map(s=>({l:s,v:A.st[s].sec/A.st[s].q/60,t:n1(A.st[s].sec/A.st[s].q/60)+' min'})),{max:mx,color:BLUE})}
    <h3>Average wait before the step started (min)</h3>${hbars(STATIONS.filter(s=>A.wait[s]&&A.wait[s].n>0).map(s=>({l:s,v:A.wait[s].sec/A.wait[s].n/60,t:n0(A.wait[s].sec/A.wait[s].n/60)+' min'})),{max:mx,color:ORANGE})}
-   <div class="tiny" style="margin-top:6px">${CFG.wait_from?'Counting waits since '+esc(CFG.wait_from)+'. ':'Counting every day with data. '}<button class="xp" id="waitReset">Reset wait averages</button></div>`;
+   <div class="tiny" style="margin-top:6px">${CFG.wait_from?(CFG.wait_from>todayS()?'Wait averages restart on '+esc(CFG.wait_from)+' (nothing counted until then). ':'Counting waits since '+esc(CFG.wait_from)+'. '):'Counting every day with data. '}<button class="xp" id="waitReset">Reset wait averages</button></div>`;
   const sk=Object.values(A.sku).filter(x=>x.bad+x.fin>0).map(x=>({...x,rate:100*x.bad/(x.bad+x.fin)})).sort((a,b)=>b.bad-a.bad).slice(0,10);
   $('pK').innerHTML=`<div class="ph"><h2>Rework by design</h2><span class="tag a">from scans</span></div><div class="tiny">Bad guns found per SKU against guns finished.</div>
    ${sk.length?`<table class="t"><tr><th>SKU</th><th>Design</th><th>Bad</th><th>Finished</th><th>Bad %</th></tr>${sk.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.design||'')}</td><td>${n0(x.bad)}</td><td>${n0(x.fin)}</td><td>${pcts(x.rate)}</td></tr>`).join('')}</table>`:'<div class="dim">No data in this range.</div>'}`;
+  { const inR=d=>{ const x=String(d||'').slice(0,10); return x>=D.s && x<=D.e; };
+    const pj=(D.protoJobs||[]).filter(j=>inR(j.created_at)), K=A.kinds.prototype||{n:0,sec:0,g:0,b:0}, q=K.g+K.b;
+    $('pPr').innerHTML=`<div class="ph"><h2>Prototypes</h2><span class="tag a">from scans</span></div><div class="tiny">Tracked on their own. Not counted in yield, waits or delivery.</div>
+     ${pj.length||K.n?`<table class="t"><tr><td>Prototypes started</td><td>${n0(pj.length)}</td></tr><tr><td>Guns</td><td>${n0(sum(pj,j=>j.total))}</td></tr><tr><td>Steps scanned</td><td>${n0(K.n)}</td></tr><tr><td>Working time</td><td>${n1(K.sec/3600)} h</td></tr><tr><td>Working time per gun, per step</td><td>${q>0?n1(K.sec/q/60)+' min':'—'}</td></tr><tr><td>Bad guns found</td><td>${n0(K.b)}</td></tr></table>
+     <div class="tiny" style="margin-top:6px">${pj.slice(0,5).map(j=>esc(j.proto_name||j.num)+' ('+n0(j.total)+')').join(' · ')}</div>`:'<div class="dim">No prototypes in this range.</div>'}`;
+    const rcv=j=>String(j.received||j.created_at||'').slice(0,10), rj=(D.rmaJobs||[]).filter(j=>{ const x=rcv(j); return x>=D.s && x<=D.e; });
+    const closed=(D.rmaJobs||[]).filter(j=>j.ended_at && inR(j.ended_at)), days=j=>Math.max(0,(Date.parse(j.ended_at)-Date.parse(rcv(j)+'T00:00:00'))/86400000);
+    const rs={}; rj.forEach(j=>{ const r=j.reason||'Other'; rs[r]=(rs[r]||0)+1; }); const top=Object.entries(rs).sort((a,b)=>b[1]-a[1]);
+    const KR=A.kinds.rma||{n:0,sec:0,g:0,b:0};
+    $('pRm').innerHTML=`<div class="ph"><h2>RMA</h2><span class="tag a">from jobs</span></div><div class="tiny">Customer returns. Turnaround runs from the received date to QC pass. Not counted in yield, waits or delivery.</div>
+     ${rj.length||closed.length?`<table class="t"><tr><td>Units received</td><td>${n0(rj.length)}</td></tr><tr><td>Of those, repaint / repair only</td><td>${n0(rj.filter(j=>j.work!=='repair').length)} / ${n0(rj.filter(j=>j.work==='repair').length)}</td></tr><tr><td>Still open</td><td>${n0(rj.filter(j=>!j.ended_at).length)}</td></tr><tr><td>Closed in this range</td><td>${n0(closed.length)}</td></tr><tr><td>Average turnaround</td><td>${closed.length?n1(sum(closed,days)/closed.length)+' days':'—'}</td></tr><tr><td>Working time</td><td>${n1(KR.sec/3600)} h over ${n0(KR.n)} steps</td></tr></table>
+     <h3>Reasons</h3><div class="tiny">${top.length?top.map(([r,n])=>esc(r)+' ('+n+')').join(' · '):'None'}</div>`:'<div class="dim">No RMAs in this range.</div>'}`; }
+    { const L=(D.rwLog||[]).filter(x=>x.type==='rework'&&fd(new Date(x.at))>=D.s&&fd(new Date(x.at))<=D.e), tot={}; L.forEach(x=>Object.entries(x.ml||{}).forEach(([c,m])=>{ tot[c]=(tot[c]||0)+m; }));
+      const rows=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).map(c=>({l:c,v:tot[c],t:n1(tot[c])+' mL'})), all=Object.values(tot).reduce((s,v)=>s+v,0);
+      $('pRw').innerHTML=`<div class="ph"><h2>Rework paint</h2><span class="tag a">from the rework log</span></div><div class="tiny">Paint used to redo parts, full part amount each. Counted as paint, not as guns. Only reworks made after the log started are included.</div>
+       ${L.length?`<table class="t"><tr><td>Reworks</td><td>${n0(L.length)}</td></tr><tr><td>Guns reworked</td><td>${n0(sum(L,x=>x.qty||0))}</td></tr><tr><td>Paint used</td><td>${n1(all)} mL</td></tr></table><h3>By color</h3>${hbars(rows.slice(0,10),{max:Math.max(...rows.map(r=>r.v),1),color:ORANGE})}`:'<div class="dim">No reworks logged in this range.</div>'}`; }
   const cz=[]; Object.entries(A.cz).forEach(([s,m])=>Object.values(m).forEach(o=>cz.push({s,name:o.name,n:o.n}))); cz.sort((a,b)=>b.n-a.n);
   const rel=STATIONS.filter(s=>A.rel[s]||A.ovr[s]).map(s=>`${s}: ${A.rel[s]||0} released, ${A.ovr[s]||0} overrides`);
   $('pP').innerHTML=`<div class="ph"><h2>Defects traced to the maker</h2><span class="tag a">admins only</span></div><div class="tiny">When a bad part is found later (for example at Assembly), the people who did its CNC, blast, paint or laser steps are listed.</div>
    ${cz.length?`<table class="t"><tr><th>Station</th><th>Person</th><th>Bad parts</th></tr>${cz.slice(0,12).map(x=>`<tr><td>${esc(x.s)}</td><td>${esc(x.name)}</td><td>${n0(x.n)}</td></tr>`).join('')}</table>`:'<div class="dim">No traced defects in this range.</div>'}
    <h3>Handoffs and overrides</h3><div class="tiny">${rel.length?esc(rel.join(' · ')):'None in this range.'}</div>`;
-  const jobs=D.jobs.filter(j=>j.total>0).sort((a,b)=>(b.ended_at||'').localeCompare(a.ended_at||''));
+  const jobs=D.jobs.filter(j=>j.total>0 && feedsCompanyNumbers(j)).sort((a,b)=>(b.ended_at||'').localeCompare(a.ended_at||''));
   const lt=j=>j.first_scan_at&&j.ended_at?Math.max(0,(Date.parse(j.ended_at)-Date.parse(j.first_scan_at))/86400000):null;
   $('pJ').innerHTML=`<div class="ph"><h2>Jobs finished in this range: plan vs actual</h2><span class="tag a">from jobs</span></div>
    ${jobs.length?`<div class="scroll"><table class="t"><tr><th>Job</th><th>SKU</th><th>Design</th><th>Planned</th><th>Finished</th><th>%</th><th>Bad</th><th>Lead time (days)</th></tr>${jobs.map(j=>{ const f=+j.credited_qty||0; return `<tr><td>${esc(j.num||j.id)}</td><td>${esc(j.sku||'')}</td><td>${esc(j.design||'')}</td><td>${n0(j.total)}</td><td>${n0(f)}</td><td>${pcts(pct(f,j.total))}</td><td>${n0(j.bad)}</td><td>${lt(j)==null?'—':n1(lt(j))}</td></tr>`; }).join('')}</table></div>
@@ -403,7 +421,7 @@ document.addEventListener('click', e=>{
     if(se<=ss){ toast('Shift end must be after shift start'); return; }
     const brk=[1,2,3].map(i=>({start:val('cfB'+i+'s'),end:val('cfB'+i+'e')})).filter(x=>x.start||x.end); if(brk.some(x=>!x.start||!x.end||x.end<=x.start||x.start<ss||x.end>se)){ toast('Each break needs a start and an end inside the shift'); return; }
     wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),nc); await setDoc(doc(db,'settings','shift'),{start:ss,end:se,days:[1,2,3,4,5],breaks:brk}); CFG={...CFG,...nc}; SHIFT={start:ss,end:se,breaks:brk}; },'Targets saved'); }
-  else if(t.id==='waitReset'){ if(!confirm('Start the wait averages fresh from today? Earlier days stay saved but are left out of this average.')) return; const today=todayS(); wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),{wait_from:today},{merge:true}); CFG={...CFG,wait_from:today}; },'Wait averages reset'); }
+  else if(t.id==='waitReset'){ const nd=nextWorkDay(); if(!confirm('Start the wait averages fresh from the next working day ('+nd+')? Everything up to then, including today, stays saved but is left out of this average, and the wait chart stays empty until '+nd+'.')) return; wr(async()=>{ await setDoc(doc(db,'sqdc_cfg','config'),{wait_from:nd},{merge:true}); CFG={...CFG,wait_from:nd}; },'Wait averages restart on '+nd); }
   else if(t.id==='offSave'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:true},{merge:true}),'Marked off'); }
   else if(t.id==='offClear'){ if(!val('offD')) return; wr(()=>setDoc(doc(db,'sqdc_days',val('offD')),{date:val('offD'),off:false},{merge:true}),'Cleared'); }
   else if(t.id==='histMonth'){ const M=calc(), mm=ym(V.mode==='month'?D.s:V.anchor); if(V.mode!=='month'){ toast('Switch to Month view first'); return; } if(!M.total){ toast('No scan data to save for this month'); return; }
@@ -460,7 +478,7 @@ onAuthStateChanged(auth, async u=>{
   ME=String(u.email||'').toLowerCase(); let role='';
   try{ const sd=await getDoc(doc(db,'staff',ME)); role=sd.exists()?(sd.data().role||'operator'):''; $('who').textContent=(sd.exists()&&sd.data().name)||ME; }catch(e){}
   if(role!=='admin'){ $('app').hidden=true; $('blocked').hidden=false; return; }
-  $('blocked').hidden=true; $('app').hidden=false; if(started) return; started=true;
+  $('navBtns').innerHTML=navHtml('sqdc',role); $('blocked').hidden=true; $('app').hidden=false; if(started) return; started=true;
   await loadCfg(); await load(false);
 });
 window.__sqdc={calc:()=>calc(),V,get D(){return D;},load};
