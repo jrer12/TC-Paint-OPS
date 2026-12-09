@@ -3,54 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1c1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TC Floor">
+<link rel="apple-touch-icon" id="appIcon" href="">
 <title>TC Floor Scan</title>
 <style>
   :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
          --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
   [hidden]{display:none !important;}
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
-  body{padding:env(safe-area-inset-top) 0 40px;}
+  body{padding:env(safe-area-inset-top) 0 40px;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;} button,a{touch-action:manipulation;}
   .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
   #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:nowrap;} #navRow a.hnav{flex:1;padding:9px 6px;}
 
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
-  .top b{font-size:1.05rem;} .top .who{font-size:.78rem;color:var(--dim);text-align:right;}
-  .top button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:4px 8px;font-size:.74rem;margin-left:6px;}
-  h2{font-size:1.05rem;margin:14px 0 6px;} .dim{color:var(--dim);font-size:.82rem;}
+  .top a#homeLink{color:var(--paper);text-decoration:none;font-size:1.15rem;font-weight:700;padding:6px 0;} .top .right{display:flex;align-items:center;gap:10px;}
+  .pill{background:var(--safety);border:none;color:#fff;border-radius:20px;padding:9px 14px;font-size:1rem;font-weight:700;min-height:44px;}
+  .avatar{width:44px;height:44px;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--paper);font-size:1rem;font-weight:700;}
+  #menu{position:absolute;right:14px;top:62px;z-index:60;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:220px;}
+  #menu .nm{font-weight:700;} #menu button{width:100%;min-height:48px;margin-top:8px;background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:10px;font-size:1rem;}
+  #app{position:relative;}
+  .stbox.inline .stin{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
+  .stbox.sheetmode{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center;z-index:55;} .stbox.sheetmode.open{display:flex;}
+  .stbox.sheetmode .stin{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));}
+  h2{font-size:1.1rem;margin:14px 0 6px;} .dim{color:var(--dim);font-size:.9rem;}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
   .code{font-family:var(--mono);color:var(--safety);}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
-  .chip{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:18px;padding:8px 12px;font-size:.84rem;}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:24px;padding:11px 16px;min-height:46px;font-size:1rem;}
   .chip.on{background:var(--safety);border-color:var(--safety);color:#fff;font-weight:700;}
-  .title{font-size:1.35rem;font-weight:800;line-height:1.15;} .sub{color:var(--dim);font-size:.85rem;margin-top:3px;}
-  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;} .meta span{background:var(--card2);border-radius:6px;padding:3px 8px;font-size:.78rem;}
+  .title{font-size:1.5rem;font-weight:800;line-height:1.15;} .sub{color:var(--dim);font-size:.92rem;margin-top:3px;}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;} .meta span{background:var(--card2);border-radius:8px;padding:6px 10px;font-size:.92rem;}
   .step{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:8px;border:1px solid var(--line);margin:6px 0;background:var(--card2);}
   .step .dot{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:800;background:var(--line);color:var(--dim);}
   .step.done .dot{background:var(--ok);color:#fff;} .step.active{border-color:var(--safety);} .step.active .dot{background:var(--safety);color:#fff;}
   .step.ready{border-color:var(--warn);} .step.ready .dot{background:var(--warn);color:#000;} .step.locked{opacity:.55;}
-  .step .nm{font-weight:700;} .step .lv{font-size:.68rem;color:var(--dim);margin-left:6px;font-weight:400;} .step .st{font-size:.8rem;color:var(--dim);margin-top:2px;}
-  button.big{width:100%;min-height:54px;border:none;border-radius:10px;font-size:1.05rem;font-weight:800;background:var(--safety);color:#fff;margin-top:8px;}
+  .step .nm{font-weight:700;font-size:1.05rem;} .step .lv{font-size:.75rem;color:var(--dim);margin-left:6px;font-weight:400;} .step .st{font-size:.9rem;color:var(--dim);margin-top:2px;}
+  .step.done{padding:7px 10px;align-items:center;} .step.done .dot{width:22px;height:22px;font-size:.7rem;} .step.done .nm{font-size:.95rem;} .step.done .lv{display:none;} .step.done .st{font-size:.82rem;margin-top:0;}
+  button.big,a.big{display:block;text-align:center;text-decoration:none;width:100%;min-height:60px;border:none;border-radius:12px;font-size:1.1rem;font-weight:800;background:var(--safety);color:#fff;margin-top:8px;}
+  button.big:not(.alt),a.big{line-height:1.2;} a.big{padding:19px 12px;background:var(--safety);color:#fff;} a.big.fin{background:#2d6a3e;}
   button.big.alt{background:var(--card2);border:1px solid var(--line);color:var(--paper);font-weight:600;}
   button.big.alt.rel{background:rgba(232,176,48,.14);border:1.5px solid #e0b030;color:#f5cf6a;} button.big.alt.rep{background:rgba(224,96,88,.14);border:1.5px solid #e06058;color:#ff9a92;}
   button.big.danger{background:var(--bad);} button.big:disabled{opacity:.45;}
-  .banner{border-radius:10px;padding:12px;margin:10px 0;font-weight:700;}
+  .banner{border-radius:12px;padding:14px;margin:10px 0;font-weight:700;font-size:1.1rem;}
   .banner.bad{background:#4a2321;border:2px solid var(--bad);} .banner.bad .why{font-weight:400;margin-top:4px;font-size:.9rem;}
   .banner.warn{background:#3d3217;border:1px solid var(--warn);} .banner.ok{background:#1f3322;border:1px solid var(--ok);}
-  input,select{width:100%;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:1rem;margin-top:4px;}
-  label{display:block;font-size:.8rem;color:var(--dim);margin-top:10px;}
+  input,select{width:100%;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 12px;font-size:1.1rem;margin-top:4px;}
+  label{display:block;font-size:.9rem;color:var(--dim);margin-top:10px;}
+  .stp{display:flex;gap:8px;align-items:stretch;margin-top:4px;} .stp input{margin-top:0;text-align:center;font-size:1.4rem;font-weight:700;min-width:0;}
+  .stp button{flex:none;width:60px;min-height:60px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--paper);font-size:1.8rem;font-weight:700;}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;}
   .sheet .in{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;}
   table{width:100%;border-collapse:collapse;font-size:.8rem;} td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;}
   .desc{white-space:pre-wrap;font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding-left:8px;margin:8px 0;max-height:150px;overflow:auto;}
-  body{padding-bottom:96px;}
-  #scanBar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);z-index:40;}
-  #scanBar button{max-width:612px;display:block;margin:0 auto;}
+  body{padding-bottom:128px;}
+  #scanBar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:40;}
+  #scanBar .dock{max-width:612px;margin:0 auto;display:flex;gap:10px;} #scanBar .dock button{margin-top:0;min-height:68px;} #dockAct{flex:1;display:none;} #dockAct button{font-size:1.15rem;}
+  #scanBar.withact #dockAct{display:block;} #scanBar #scanBtn{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;font-size:1.15rem;} #scanBar #scanBtn svg{width:30px;height:30px;flex:none;}
+  #scanBar.withact #scanBtn{flex:none;width:68px;padding:0;} #scanBar.withact #scanTxt{display:none;}
+  .fday{background:#1f2a22;border:1px solid #2f4a37;border-radius:12px;padding:12px;margin:14px 0;} .fday .big1{font-size:1.15rem;font-weight:700;color:#9fd9ad;} .fday .g{display:grid;grid-template-columns:1fr auto auto;gap:6px 18px;margin-top:10px;font-size:1rem;} .fday .g .h{color:var(--dim);font-size:.8rem;} .fday .g span:nth-child(3n+2),.fday .g span:nth-child(3n){text-align:right;}
+  .wip{display:block;color:inherit;text-decoration:none;} .wip .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;} .wip .tm{color:#f4a261;font-weight:700;white-space:nowrap;} .wip a.big{margin-top:10px;}
   #scanOv{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column;}
   #scanOv video{flex:1;width:100%;object-fit:cover;min-height:0;}
   #scanOv .bar{padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--card);}
   #scanOv .aim{position:absolute;left:50%;top:38%;width:62vmin;height:62vmin;transform:translate(-50%,-50%);border:3px solid var(--safety);border-radius:14px;pointer-events:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);}
-  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90%;}
+  #toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90%;}
   #toast.show{opacity:1;}
   .center{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:var(--dim);}
   .login{max-width:360px;width:100%;text-align:left;} .login h1{margin:0 0 12px;font-size:1.3rem;}
@@ -68,15 +89,16 @@
 </form></div>
 <div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
 <div id="app" hidden>
-  <div class="top"><b>TC Floor</b><span class="who"><span id="whoName"></span> <span id="whoRole"></span><button id="outBtn">Sign out</button></span></div>
+  <div class="top"><a id="homeLink" href="?">TC Floor</a><span class="right"><button class="pill" id="stPill" hidden></button><button class="avatar" id="menuBtn" aria-label="Menu"></button></span></div>
+  <div id="menu" hidden><div class="nm" id="whoName"></div><div class="dim" id="whoRole"></div><button id="soundBtn">Sound: on</button><button id="outBtn">Sign out</button></div>
   <div id="navRow" hidden><div class="hnavs" id="navBtns"></div></div>
   <div class="wrap">
-    <div class="card"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
-      <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div>
+    <div class="stbox inline" id="stBox"><div class="stin"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
+      <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div></div>
     <div id="view"></div>
   </div>
 </div>
-<div id="scanBar" hidden><button class="big" id="scanBtn">Scan next flat</button></div>
+<div id="scanBar" hidden><div class="dock"><span id="dockAct"></span><button class="big" id="scanBtn" aria-label="Scan next flat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h1.5l1.5-2h6l1.5 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="scanTxt">Scan next flat</span></button></div></div>
 <div id="toast"></div>
 <div id="sheetHost"></div>
 
@@ -111,10 +133,42 @@ const cget=(k,ttl)=>{ try{ const o=JSON.parse(localStorage.getItem('tcc_'+k)||'n
 const cset=(k,v)=>{ try{ localStorage.setItem('tcc_'+k,JSON.stringify({t:Date.now(),v})); }catch(e){} };
 const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
 const params = new URLSearchParams(location.search);
-const flatId = params.get('f'), boxId = params.get('b');
+const flatId = params.get('f'), boxId = params.get('b'); let finParam = params.get('fin')==='1';
+// ---------- phone feedback: vibration and a short beep (can be muted from the menu) ----------
+let soundOn=true; try{ soundOn=localStorage.getItem('tc_sound')!=='off'; }catch(e){}
+let audioCtx=null;
+function buzz(kind){ if(!soundOn) return;
+  try{ if(navigator.vibrate) navigator.vibrate(kind==='bad'?[180,90,180]:60); }catch(e){}
+  try{ const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; audioCtx=audioCtx||new AC(); const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=kind==='bad'?220:kind==='ok'?880:660; g.gain.value=.08; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+(kind==='bad'?.28:.12)); }catch(e){} }
+// ---------- keep the screen on while the page is open ----------
+let wakeLock=null;
+async function keepAwake(){ try{ if(navigator.wakeLock && document.visibilityState==='visible' && !wakeLock){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{ wakeLock=null; }); } }catch(e){ wakeLock=null; } }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && me) keepAwake(); });
+// ---------- home-screen install: name, icon and full-screen mode ----------
+(function(){ try{
+  const c=document.createElement('canvas'); c.width=c.height=180; const x=c.getContext('2d'); x.fillStyle='#e8590c'; x.fillRect(0,0,180,180); x.fillStyle='#fff'; x.font='bold 84px Arial,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('TC',90,96);
+  const u180=c.toDataURL('image/png'); $('appIcon').href=u180;
+  const c2=document.createElement('canvas'); c2.width=c2.height=512; const y=c2.getContext('2d'); y.fillStyle='#e8590c'; y.fillRect(0,0,512,512); y.fillStyle='#fff'; y.font='bold 240px Arial,sans-serif'; y.textAlign='center'; y.textBaseline='middle'; y.fillText('TC',256,272);
+  const u512=c2.toDataURL('image/png');
+  const man={name:'TC Floor Scan', short_name:'TC Floor', start_url:location.pathname, scope:location.pathname.replace(/[^/]*$/,''), display:'standalone', orientation:'portrait', background_color:'#1a1c1f', theme_color:'#1a1c1f',
+    icons:[{src:u180,sizes:'180x180',type:'image/png'},{src:u512,sizes:'512x512',type:'image/png',purpose:'any'}]};
+  const l=document.createElement('link'); l.rel='manifest'; l.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:'application/manifest+json'})); document.head.appendChild(l);
+}catch(e){ console.warn('install icon skipped', e); } })();
 let me = null, unsubs = [], station = '', defects = DEFECTS_SEED, ctx = {flat:null, box:null, sibs:[], bom:null, job:null}, blockedLogged = new Set();
 try{ station = localStorage.getItem('tc_station') || ''; }catch(e){}
 
+// ---------- my day: a private per-person summary (my_day/{my email}/days/{date}); only that person and admins can read it ----------
+const myDayRef = () => doc(db,'my_day',me.email,'days',dayKey());
+function myDayWrite(stage, good, bad){ try{ const st=stationOf(stage), p=setDoc(myDayRef(), {date:dayKey(), by:me.email, byName:me.name, n:inc(1), g:inc(good), b:inc(bad), st:{[st]:{n:inc(1), g:inc(good), b:inc(bad)}}}, {merge:true});
+    if(p && p.catch) p.catch(e=>console.warn('my day skipped', e && e.code)); }catch(e){ console.warn('my day skipped', e && e.code); }
+  try{ const k='myday_'+me.email+'_'+dayKey(), c=cget(k,12*3600e3); if(c){ c.n=(c.n||0)+1; c.g=(c.g||0)+good; c.b=(c.b||0)+bad; const s=stationOf(stage); c.st=c.st||{}; const o=c.st[s]=c.st[s]||{n:0,g:0,b:0}; o.n++; o.g+=good; o.b+=bad; cset(k,c); } }catch(e){} }     // keeps the home screen right without another read
+let myDay=null;
+async function loadMyDay(){ if(!me) return; const k='myday_'+me.email+'_'+dayKey(), c=cget(k,2*60*1000); if(c!==undefined){ myDay=c||{}; render(); return; }
+  try{ const s=await getDoc(myDayRef()); myDay=s.exists()?s.data():{}; cset(k,myDay); }catch(e){ console.warn('my day not loaded', e && e.code); myDay=myDay||{}; } render(); }
+const dayHtml = () => { const d=myDay; if(!d || !d.n) return '';
+  const rows=STATIONS.filter(s=>d.st&&d.st[s]&&d.st[s].n).map(s=>`<span>${esc(s)}</span><span>${d.st[s].n}</span><span>${d.st[s].g}</span>`).join('');
+  return `<div class="fday"><div class="dim">Finished today</div><div class="big1">${d.n} step${d.n===1?'':'s'} · ${d.g} gun${d.g===1?'':'s'}${d.b?` · ${d.b} bad`:''}</div><div class="g"><span class="h">Station</span><span class="h">Steps</span><span class="h">Guns</span>${rows}</div></div>`; };
 // ---------- helpers ----------
 const jobWord = j => j.kind==='rework'?'REWORK ':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'JOB ';
 const rec = (o,s) => (o && o.stages && o.stages[s]) || null;
@@ -163,6 +217,9 @@ $('lgReset').addEventListener('click', async ()=>{
 });
 const doOut = ()=>signOut(auth);
 $('outBtn').addEventListener('click', doOut); $('naOut').addEventListener('click', doOut);
+$('menuBtn').addEventListener('click', e=>{ e.stopPropagation(); $('menu').hidden=!$('menu').hidden; });
+document.addEventListener('click', e=>{ if(!$('menu').hidden && !e.target.closest('#menu')) $('menu').hidden=true; });
+$('soundBtn').addEventListener('click', e=>{ e.stopPropagation(); soundOn=!soundOn; try{ localStorage.setItem('tc_sound',soundOn?'on':'off'); }catch(err){} $('soundBtn').textContent='Sound: '+(soundOn?'on':'off'); if(soundOn) buzz('ok'); });
 const show = which => { ['loading','login','noaccess','app'].forEach(k=>{ $(k).hidden = k!==which; }); };
 
 onAuthStateChanged(auth, async user=>{
@@ -178,15 +235,15 @@ onAuthStateChanged(auth, async user=>{
   { const apply=d=>{ SHIFT=shiftFromDoc(d,SHIFT); };
     const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
     else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
-  { const nh=navHtml('scan',me.role); $('navBtns').innerHTML=nh; $('navRow').hidden=!nh; } $('whoName').textContent=me.name; $('whoRole').textContent='· '+me.role;
-  show('app'); $('scanBar').hidden=false; renderStations(); start();
+  { const nh=navHtml('scan',me.role); $('navBtns').innerHTML=nh; $('navRow').hidden=!nh; } $('whoName').textContent=me.name; $('whoRole').textContent=me.role; $('menuBtn').textContent=(me.name||'?').trim().charAt(0).toUpperCase(); $('soundBtn').textContent='Sound: '+(soundOn?'on':'off');
+  show('app'); $('scanBar').hidden=false; renderStations(); keepAwake(); start();
 });
 
 // ---------- in-page scanner ----------
 let scanStream=null, scanTimer=null;
 const idFromText = t => { const s0=String(t||''); let m=/(R?\d{5}-\d+-\d+)/i.exec(s0); if(m) return {k:'f', id:m[1].toUpperCase()};
   m=/(R?\d{5}-\d+)(?!\d|-\d)/i.exec(s0); return m?{k:'b', id:m[1].toUpperCase()}:null; };
-function goFlat(x){ closeScan(); location.href = location.pathname + '?' + x.k + '=' + encodeURIComponent(x.id); }
+function goFlat(x, cam){ buzz('ok'); const go=()=>{ closeScan(); location.href = location.pathname + '?' + x.k + '=' + encodeURIComponent(x.id); }; if(cam){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } setTimeout(go,160); } else go(); }
 function closeScan(){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } const o=$('scanOv'); if(o) o.remove(); }
 async function openScan(){
   closeScan();
@@ -206,7 +263,7 @@ async function openScan(){
     const v=$('scanVid'); if(!v){ closeScan(); return; } v.srcObject=scanStream; try{ await v.play(); }catch(e){}
     let busy=false;
     scanTimer=setInterval(async()=>{ if(busy||!$('scanVid')) return; busy=true;
-      try{ const r=await det.detect(v); for(const c of r){ const id=idFromText(c.rawValue); if(id){ goFlat(id); return; } } }catch(e){} busy=false; },250);
+      try{ const r=await det.detect(v); for(const c of r){ const id=idFromText(c.rawValue); if(id){ goFlat(id,true); return; } } }catch(e){} busy=false; },250);
   }catch(e){ console.error(e); const m=$('scanMsg'); if(m) m.textContent = (e && e.name==='NotAllowedError') ? 'Camera permission is off. Allow the camera for this site, or type the code below.' : 'Could not start the camera. Type the code below instead.'; }
 }
 $('scanBtn').addEventListener('click', openScan);
@@ -214,10 +271,14 @@ $('scanBtn').addEventListener('click', openScan);
 // ---------- stations ----------
 function renderStations(){
   $('stationChips').innerHTML = STATIONS.map(s=>`<button class="chip ${s===station?'on':''}" data-st="${esc(s)}">${esc(s)}</button>`).join('') + (station?`<button class="chip" data-st="">Clear</button>`:'');
+  const pill=$('stPill'), box=$('stBox'); pill.hidden=!station; pill.textContent=station?station+' ▾':'';       // once a station is set it shrinks to a pill in the header
+  box.classList.toggle('inline',!station); box.classList.toggle('sheetmode',!!station); if(!station) box.classList.remove('open');
 }
+$('stPill').addEventListener('click',()=>{ $('stBox').classList.add('open'); });
+$('stBox').addEventListener('click', e=>{ if(e.target===$('stBox')) $('stBox').classList.remove('open'); });
 $('stationChips').addEventListener('click', e=>{
   const b=e.target.closest('[data-st]'); if(!b) return; station=b.dataset.st; try{ localStorage.setItem('tc_station',station); }catch(err){}
-  renderStations(); render();
+  $('stBox').classList.remove('open'); renderStations(); render();
 });
 
 // ---------- data ----------
@@ -238,30 +299,37 @@ function start(){
   { const cj=cget('job_'+job, 30*60*1000); if(cj) gotJob(cj); else getDoc(doc(db,'jobs',job)).then(d=>{ const jd=d.exists()?d.data():{}; if(d.exists()) cset('job_'+job, jd); gotJob(jd); }).catch(()=>{ ctx.job={}; }); }
 }
 let myWork={flats:[],boxes:[]};
+setInterval(()=>{ if(me && !flatId && !boxId && !$('sheetHost').firstChild) render(); }, 30000);      // keeps the running timers fresh
 let finished=null;      // set after Finish: a green confirmation shows above the step list, so the next step on this flat can be started without re-scanning
 function homeStart(){
-  $('view').innerHTML='';
+  $('view').innerHTML=''; loadMyDay();
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
   unsubs.push(onSnapshot(query(collection(db,'boxes'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.boxes=a; render(); }, e=>console.error(e)));
   render();
 }
 
 // ---------- rendering ----------
+function setDock(act){ const bar=$('scanBar'); $('dockAct').innerHTML=act||''; bar.classList.toggle('withact',!!act); $('scanBtn').classList.toggle('alt', !!act || !!finished); }     // the one next action sits at the bottom, in thumb reach
 function render(){
   if(!me) return;
   if(!flatId && !boxId){
-    const items=[...myWork.flats.map(f=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · ${esc(f.cur)} <div class="dim">JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}</div></a>`),
-      ...myWork.boxes.map(b=>`<a class="card" style="display:block;color:inherit;text-decoration:none" href="?b=${esc(b.id)}"><b>Whole box ${esc(b.label)}</b> · ${esc(b.cur)} <div class="dim">JOB ${esc(b.job)}</div></a>`)];
-    $('view').innerHTML = `<h2>Scan a flat label</h2><div class="dim">Point your phone camera at the QR code on a flat label. It opens here.</div>
-      <h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet.</div>'}`;
+    setDock(null);
+    const run=(o)=>{ const r=o&&o.stages&&o.cur?o.stages[o.cur]:null; return r&&r.start_at?r:null; };
+    const tm=r=>{ if(!r) return ''; const m=Math.round(workSec(Date.parse(r.start_at),Date.now())/60); return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' working'; };
+    const items=[...myWork.flats.map(f=>`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(String(f.part).toUpperCase())}</b><span class="tm">${tm(run(f))}</span></div><div class="dim">${esc(f.cur)}</div><div class="dim">JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}</div></a><a class="big fin" href="?f=${esc(f.id)}&fin=1">Finish ${esc(f.cur)}</a></div>`),
+      ...myWork.boxes.map(b=>`<div class="card wip"><a href="?b=${esc(b.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">Whole box ${esc(b.label)}</b><span class="tm">${tm(run(b))}</span></div><div class="dim">${esc(b.cur)}</div><div class="dim">JOB ${esc(b.job)}</div></a><a class="big fin" href="?b=${esc(b.id)}&fin=1">Finish ${esc(b.cur)}</a></div>`)];
+    $('view').innerHTML = `<h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet. Press Scan next flat and point the camera at the QR code on a flat label.</div>'}${dayHtml()}`;
     return;
   }
   const {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
-  if(box.stopped){ const jb0=ctx.job||{};
+  if(box.stopped){ setDock(null); const jb0=ctx.job||{};
     $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
       <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jobWord(jb0)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
-  { const sb=$('scanBtn'); if(sb) sb.classList.toggle('alt', !!finished); }
+  { let act=null; for(let i=0;i<L.length && !act;i++){ const r=recOf(L[i],flat,box);
+      if(st[i]==='active' && (r.by===me.email || isLead())) act=`<button class="big" data-finish="${esc(L[i].stage)}" data-level="${L[i].level}">Finish ${esc(L[i].stage)}</button>`;
+      else if(st[i]==='ready' && (isLead() || stationOf(L[i].stage)===station)) act=`<button class="big" data-start="${esc(L[i].stage)}" data-level="${L[i].level}">Start ${esc(L[i].stage)}</button>`; }
+    setDock(act); }
   const myIdxs = station ? L.map((x,i)=>stationOf(x.stage)===station?i:-1).filter(i=>i>=0) : [];
   const myIdx = station ? (myIdxs.length ? (myIdxs.find(i=>st[i]!=='done') ?? myIdxs[myIdxs.length-1]) : -1) : -2;
   let banner='';
@@ -271,7 +339,7 @@ function render(){
     else if(st[myIdx]==='done') why=`${station} is already done on this flat.`;
     else if(st[myIdx]==='locked') why=whyLocked(myIdx,L,flat,box,sibs);
     if(why){
-      const key=flat.id+'|'+station; if(((myIdx<0 && !boxId) || (myIdx>=0 && st[myIdx]==='locked')) && !blockedLogged.has(key)){ blockedLogged.add(key); logEvent('blocked', station, why); }
+      const key=flat.id+'|'+station; if(((myIdx<0 && !boxId) || (myIdx>=0 && st[myIdx]==='locked')) && !blockedLogged.has(key)){ blockedLogged.add(key); buzz('bad'); logEvent('blocked', station, why); }
       banner=`<div class="banner bad">FLAGGED — cannot start ${esc(station)}<div class="why">${esc(why)}</div>
         ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(L[myIdx].stage)}">Admin override: start ${esc(L[myIdx].stage)} anyway</button>`:''}</div>`;
     }else if(st[myIdx]==='ready' || st[myIdx]==='active'){ banner=`<div class="banner ok">Ready for ${esc(station)}.</div>`; }
@@ -293,6 +361,8 @@ function render(){
     ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
     ${boxId?flatsTable(sibs, box):''}
     ${bomHtml}`;
+  if(finParam && ctx.sibs.length){ finParam=false;      // arrived from the Finish button on the home screen
+    const i=L.findIndex((x,k)=>st[k]==='active' && (recOf(x,flat,box).by===me.email || isLead())); if(i>=0) setTimeout(()=>openFinish(L[i].stage, L[i].level),0); }
 }
 function flatsTable(sibs, box){
   const dis=(box.boxStages||{}).disassembly!==false && (rec(box,'Disassembly')||{}).state!=='done';
@@ -306,10 +376,10 @@ function stepHtml(it,i,s,L,flat,box,sibs){
   if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}${(r.late||[]).length?` · <b style="color:var(--bad)">${r.late.reduce((n,x)=>n+x.qty,0)} reported later</b>`:''}`;
     if(isLead() && (+r.good||0)>0) btn=`<button class="big alt rep" data-late="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Report bad guns found after this step</button>`; }
   else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
-    if(r.by===me.email || isLead()) btn=`<button class="big" data-finish="${esc(it.stage)}" data-level="${it.level}">Finish ${esc(it.stage)}</button><button class="big alt rel" data-release="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Release — hand back so someone else can start</button>`; }
+    if(r.by===me.email || isLead()) btn=`<button class="big alt rel" data-release="${esc(it.stage)}" style="min-height:48px;font-size:.95rem">Release — hand back so someone else can start</button>`; }
   else if(s==='ready'){
     if(!isLead() && stationOf(it.stage)!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(stationOf(it.stage))}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
-    else { line='Ready to start'; btn=`<button class="big" data-start="${esc(it.stage)}" data-level="${it.level}">Start ${esc(it.stage)}</button>`; } }
+    else { line='Ready to start — use the button at the bottom'; } }
   else line=esc(whyLocked(i,L,flat,box,sibs));
   return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
 }
@@ -420,14 +490,17 @@ async function doFinish(stage, good, bad, reason, note, lines){
     evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
   });
   if(ru) rollup(ru);
+  myDayWrite(stage, good, bad);
 }
 window.__scan = {doStart, doFinish, doRelease, doReport, workSec, setShift:s=>{SHIFT=s;}};
 
-const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
+const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); buzz('bad'); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
 document.addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return;
-  if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); toast(t.dataset.start+' started'); });
+  if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); buzz('ok'); toast(t.dataset.start+' started'); });
   else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
+  else if(t.dataset.stp){ const inp=t.closest('.stp').querySelector('input'), mn=inp.min!==''?+inp.min:0, mx=inp.max!==''?+inp.max:Infinity;
+    inp.value=Math.min(mx,Math.max(mn,(+inp.value||0)+(+t.dataset.stp))); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true})); }
   else if(t.dataset.late) openLate(t.dataset.late);
   else if(t.dataset.release){ const why=prompt('Release '+t.dataset.release+' so someone else can start it? Add a short reason (optional).'); if(why!==null) guard(async()=>{ await doRelease(t.dataset.release, why.trim()); toast(t.dataset.release+' released'); render(); }); }
   else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
@@ -482,8 +555,8 @@ function openLate(stage){
     <div id="ltLines"></div><button class="big alt" id="ltAdd" style="min-height:40px;font-size:.9rem">+ Add another reason${isBox?' or part':''}</button>
     <label>Note (optional)<input type="text" id="ltNote" maxlength="140"></label><div class="msg" id="ltMsg"></div>
     <button class="big" id="ltSave">Report</button><button class="big alt" id="ltCancel">Cancel</button></div></div>`;
-  const draw=()=>{ $('ltLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0"><div class="row2"><label>How many<input type="number" inputmode="numeric" data-ln="${i}" data-f="qty" value="${l.qty}" min="1" max="${good}"></label>
-      ${isBox?`<label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:`<div class="dim" style="padding-top:26px">${esc(flat.part)}</div>`}</div>
+  const draw=()=>{ $('ltLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0"><label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1" max="${good}"><button type="button" data-stp="1" aria-label="One more">+</button></div><div>
+      ${isBox?`<label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:`<div class="dim">${esc(flat.part)}</div>`}</div>
       <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
       ${lines.length>1?`<button class="big alt" data-ltrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
   draw();
@@ -504,8 +577,8 @@ function openFinish(stage, level){
   const parts=(ctx.job&&ctx.job.parts)||[];
   let lines=[{qty:0,part:'',reason:''}];
   $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
-    <div class="row2"><label>Good<input type="number" inputmode="numeric" id="fnGood" value="${qty}" min="0" max="${qty}"></label>
-    <label>Bad<input type="number" inputmode="numeric" id="fnBad" value="0" min="0" max="${qty}"></label></div>
+    <label for="fnGood">Good</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer good">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnGood" value="${qty}" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more good">+</button></div>
+    <label for="fnBad">Bad</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer bad">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnBad" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more bad">+</button></div>
     <div id="fnDef" hidden>
       ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
         :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
@@ -514,8 +587,8 @@ function openFinish(stage, level){
     <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
   const g=$('fnGood'), b=$('fnBad');
   const drawLines=()=>{ if(!isBox) return; $('fnLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0">
-      <div class="row2"><label>How many<input type="number" inputmode="numeric" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"></label>
-      <label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
+      <label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"><button type="button" data-stp="1" aria-label="One more">+</button></div>
+      <div><label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
       <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
       ${l.reason==='Manufacturer Defect'?'<div class="dim">Manufacturer defects go back to the manufacturer, not to rework.</div>':''}
       ${lines.length>1?`<button class="big alt" data-lnrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
@@ -537,7 +610,7 @@ function openFinish(stage, level){
       if(lines.reduce((n,l)=>n+(+l.qty||0),0)!==bv || lines.some(l=>!(+l.qty>0))){ $('fnMsg').textContent='The line quantities must add up to '+bv+'.'; return; }
     }
     $('fnSave').disabled=true;
-    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; toast(stage+' finished'+(bv?` — ${bv} bad`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
   });
 }
 </script>
