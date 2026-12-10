@@ -54,7 +54,7 @@ header b{font-size:1.15rem}
 <div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
 <main id="app" hidden>
 <header><div><b>Flow map</b><div class="who" id="sub">Where the work is sitting right now</div></div>
- <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="metric"><button data-m="guns" class="on">Guns</button><button data-m="flats">Flats</button><button data-m="wait">Waiting time</button></div>
+ <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="metric"><button data-m="qty" class="on">Quantity</button><button data-m="flats">Flats</button><button data-m="wait">Waiting time</button></div>
  <button class="tg" id="outBtn">Sign out</button></div></header>
 <div id="insight" class="insight calm"></div>
 <div class="kpis" id="kpis"></div>
@@ -76,7 +76,7 @@ const SUBTXT = {Paint:'base, coats, splatter', Stencil:'all stencil steps'};
 const stationOf = s => String(s).split(':')[0].trim();
 const vsKey = s => stationOf(s)==='Paint' && /stencil/i.test(s) ? 'Stencil' : stationOf(s);      // any "Paint: Stencil n" step is stencil; every other Paint step is paint
 const SKIP = new Set(['prototype','rma']);                                                        // prototypes and RMAs are not on this map
-let SHIFT = shiftFromDoc(null), JOBS=[], BOXES=[], FLATS=[], HIST={}, metric='guns', sel='Paint', picked=false, unsubs=[], started=false;
+let SHIFT = shiftFromDoc(null), JOBS=[], BOXES=[], FLATS=[], HIST={}, metric='qty', sel='Paint', picked=false, unsubs=[], started=false;
 
 // ---------- where is everything sitting ----------
 const done = r => r && r.state==='done';
@@ -87,14 +87,14 @@ function build(now){
   const skip = o => SKIP.has(o.jkind) || SKIP.has((jobBy[o.job]||{}).kind) || o.stopped;
   BOXES.filter(b=>!skip(b)).forEach(b=>{
     const bs=b.boxStages||{}, S=b.stages||{}, guns=b.goodQty||b.qty||0, design=(jobBy[b.job]||{}).design||'', fl=FLATS.filter(f=>f.job===b.job && f.box===b.idx && !skip(f));
-    const add=(station,label,rec,sinceMs)=>items.push({station, job:b.job, design, label, boxKey:b.id, guns, working:!!(rec&&rec.state==='in_progress'), since:isNaN(sinceMs)?null:sinceMs, by:(rec&&(rec.byName||rec.by))||''});
+    const add=(station,label,rec,sinceMs,q)=>items.push({station, job:b.job, design, label, boxKey:b.id, guns, qty:q==null?guns:q, unit:q==null?'guns':'parts', working:!!(rec&&rec.state==='in_progress'), since:isNaN(sinceMs)?null:sinceMs, by:(rec&&(rec.byName||rec.by))||''});
     const dis=S.Disassembly, disNeeded=bs.disassembly!==false, disOk=!disNeeded||done(dis);
     if(disNeeded && !done(dis)){ add('Disassembly','Box '+b.label, dis, t(dis&&dis.state==='in_progress'?dis.start_at:b.created_at)); return; }
     let lastEnd=disNeeded&&dis?t(dis.end_at):t(b.created_at), allDone=true;
     fl.forEach(f=>{ const r=f.route||[], st=f.stages||{}; let i=r.findIndex(s=>!done(st[s]));
       r.forEach(s=>{ if(done(st[s])&&t(st[s].end_at)>lastEnd) lastEnd=t(st[s].end_at); });
       if(i<0) return; allDone=false; const rec=st[r[i]], prev=i?st[r[i-1]]:null;
-      add(vsKey(r[i]), `${f.part} ${f.n}/${f.of}`, rec, rec&&rec.state==='in_progress'?t(rec.start_at):prev?t(prev.end_at):(disNeeded&&dis?t(dis.end_at):t(f.created_at||b.created_at))); });
+      add(vsKey(r[i]), `${f.part} ${f.n}/${f.of}`, rec, rec&&rec.state==='in_progress'?t(rec.start_at):prev?t(prev.end_at):(disNeeded&&dis?t(dis.end_at):t(f.created_at||b.created_at)), f.goodQty!=null?f.goodQty:(f.qty||0)); });          // a flat holds parts, so its quantity is parts
     if(!allDone) return;
     const asm=S.Assembly, asmNeeded=bs.assembly!==false;
     if(asmNeeded && !done(asm)){ add('Assembly','Box '+b.label, asm, t(asm&&asm.state==='in_progress'?asm.start_at:lastEnd)); return; }
@@ -120,35 +120,37 @@ function stats(now){
   const items=build(now), H=histFor();
   const used=new Set(['Disassembly','Degrease','Blast','Paint','Stencil','Laser','Assembly','QC']); items.forEach(i=>used.add(i.station)); Object.keys(H).forEach(k=>{ if(ORDER.includes(k)) used.add(k); });
   if(!items.some(i=>i.station==='CNC') && !H.CNC) used.delete('CNC');
-  return ORDER.filter(k=>used.has(k)).map(k=>{
+  const R=ORDER.filter(k=>used.has(k)).map(k=>{
     const a=items.filter(i=>i.station===k), boxes=new Map(); a.forEach(i=>boxes.set(i.boxKey,i.guns));
     const ws=a.map(i=>wmin(i.since,now)).filter(v=>v!=null), h=H[k];
     return {n:k, sub:SUBTXT[k], items:a, flats:a.length, guns:[...boxes.values()].reduce((s,v)=>s+v,0), wait:ws.length?ws.reduce((s,v)=>s+v,0)/ws.length/60:0, working:new Set(a.filter(i=>i.working).map(i=>i.by)).size,
       ct:h&&h.n?h.sec/h.n/60:null, y:h&&(h.g+h.b)>0?100*h.g/(h.g+h.b):null, hw:h&&h.wn?h.wsec/h.wn/3600:null, mixed:!!(h&&h.mixed)};
-  }).map(s=>({...s, score:s.guns*Math.max(s.wait,.2)}));
+  }).map(s=>({...s, qty:s.items.reduce((n,i)=>n+i.qty,0), unit:s.items.length&&s.items.every(i=>i.unit==='guns')?'guns':'parts', score:s.guns*Math.max(s.wait,.2)}));
+  R.totalGuns=[...new Map(items.map(i=>[i.boxKey,i.guns])).values()].reduce((n,v)=>n+v,0);          // every open box counted once
+  return R;
 }
 
 // ---------- drawing ----------
 const fmtMin = m => m==null?'—':m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h';
-const mval = s => metric==='guns'?s.guns:metric==='flats'?s.flats:s.wait;
-const mfmt = s => metric==='wait'?s.wait.toFixed(1)+' h':String(Math.round(mval(s)));
+const mval = s => metric==='wait'?s.wait:metric==='flats'?s.flats:s.guns;          // triangle size and pulse use a gun-equivalent count so parts and guns can be compared
+const mfmt = s => metric==='wait'?s.wait.toFixed(1)+' h':metric==='flats'?String(s.flats):String(Math.round(s.qty));
 function render(){
   if(!started) return; const now=Date.now(), S=stats(now); if(!S.some(s=>s.n===sel)) sel=S[0].n;
-  const mx=Math.max(...S.map(mval),.1), tot=S.reduce((s,x)=>s+x.guns,0), flats=S.reduce((s,x)=>s+x.flats,0);
+  const mx=Math.max(...S.map(mval),.1), tot=S.totalGuns||0, flats=S.reduce((s,x)=>s+x.flats,0);
   const bnS=[...S].sort((a,b)=>b.score-a.score)[0], bn=bnS&&bnS.guns>0?bnS.n:'', share=tot?Math.round(bnS.guns/tot*100):0, calm=!bn||share<30||S.filter(s=>s.guns>0).length<2;
   const colW=Math.max(104,($('flow').clientWidth-(S.length-1)*30)/S.length), maxI=Math.max(80,Math.min(190,colW*.82,innerHeight*.22));
   if(!picked && bn) sel=bn;                                                         // until someone taps a station, show the bottleneck's list
   $('insight').className='insight'+(calm?' calm':'');
-  $('insight').innerHTML = !tot ? `<b>Nothing is waiting.</b> No open work on the floor right now.` : calm ? `<b>Work is flowing.</b> No station is holding more than a third of the guns on the floor.` : `<b>${esc(bnS.n)} is the bottleneck.</b> It is holding ${bnS.guns} guns (${share}% of everything on the floor), and flats there have waited ${bnS.wait.toFixed(1)} working hours on average. Stations before it are filling its queue.`;
+  $('insight').innerHTML = !tot ? `<b>Nothing is waiting.</b> No open work on the floor right now.` : calm ? `<b>Work is flowing.</b> No station is holding more than a third of the guns in process.` : `<b>${esc(bnS.n)} is the bottleneck.</b> It is holding ${bnS.qty} ${bnS.unit} (${share}% of the guns in process), and flats there have waited ${bnS.wait.toFixed(1)} working hours on average. Stations before it are filling its queue.`;
   const lead=S.reduce((s,x)=>s+(x.hw!=null?x.hw:x.wait),0)+S.reduce((s,x)=>s+(x.ct||0),0)/60, va=S.reduce((s,x)=>s+(x.ct||0),0)/60;
-  $('kpis').innerHTML=[['Guns on the floor',tot],['Flats and boxes waiting or in process',flats],['Typical time, one flat',lead?lead.toFixed(1)+' h':'—'],['Time actually working',lead&&va?Math.round(va/lead*100)+'%':'—']].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  $('kpis').innerHTML=[['Guns in process',tot],['Flats and boxes waiting or in process',flats],['Typical time, one flat',lead?lead.toFixed(1)+' h':'—'],['Time actually working',lead&&va?Math.round(va/lead*100)+'%':'—']].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
   const arrow=`<div class="arrow"><svg viewBox="0 0 46 30"><path d="M2 8h30V2l12 13-12 13v-6H2z" fill="none" stroke="#7b838c" stroke-width="2" stroke-dasharray="4 3"/></svg></div>`;
   document.documentElement.style.setProperty('--ih',Math.round(maxI+34)+'px');
   $('flow').innerHTML=S.map((s,ix)=>{
     const v=mval(s), size=Math.round(maxI*.32+Math.sqrt(v/mx)*maxI*.68), r=v/mx, c=s.n===bn&&!calm?'var(--bad)':r>.45&&v>0?'var(--warn)':'var(--ok)', sp=(3.4-Math.min(1,r)*2.2).toFixed(2), isBn=s.n===bn&&!calm;
     const ring=d=>`<span class="ring" style="width:${size*1.15}px;height:${size*1.15}px;border-color:${c};--sp:${sp}s;animation-delay:${d}s"></span>`;
     return `<div class="col ${sel===s.n?'sel':''} ${isBn?'bn':''}" data-s="${esc(s.n)}"><div class="box"><div class="h">${esc(s.n)}<small>${s.sub?esc(s.sub):'&nbsp;'}</small></div><div class="d"><div>Work<b>${s.ct!=null?fmtMin(s.ct):'—'}</b></div><div>Yield<b>${s.y!=null?s.y.toFixed(1)+'%':'—'}</b></div><div>Working now<b>${s.working}</b></div></div></div>
-      <div class="inv">${v>0?ring(0)+ring((sp/2).toFixed(2)):''}<svg width="${size}" height="${size}" viewBox="0 0 100 100"><path d="M50 8 94 90H6z" fill="${v>0?c:'#4a4f57'}" fill-opacity=".92" stroke="#000" stroke-opacity=".35" stroke-width="3" stroke-linejoin="round"/></svg>${isBn?'<span class="tag">BOTTLENECK</span>':''}<span class="n" style="font-size:${Math.round(12+size/7)}px">${mfmt(s)}</span><span class="sub">${s.guns} guns · ${s.flats} ${s.flats===1?'flat':'flats'} · ${s.wait.toFixed(1)} h wait</span></div></div>${ix<S.length-1?arrow:''}`; }).join('');
+      <div class="inv">${v>0?ring(0)+ring((sp/2).toFixed(2)):''}<svg width="${size}" height="${size}" viewBox="0 0 100 100"><path d="M50 8 94 90H6z" fill="${v>0?c:'#4a4f57'}" fill-opacity=".92" stroke="#000" stroke-opacity=".35" stroke-width="3" stroke-linejoin="round"/></svg>${isBn?'<span class="tag">BOTTLENECK</span>':''}<span class="n" style="font-size:${Math.round(12+size/7)}px">${mfmt(s)}</span><span class="sub">${s.qty} ${s.unit} · ${s.flats} ${s.flats===1?'flat':'flats'} · ${s.wait.toFixed(1)} h wait</span></div></div>${ix<S.length-1?arrow:''}`; }).join('');
   const hasHist=S.some(s=>s.ct!=null), mixed=S.some(s=>s.mixed), noSt=S.find(s=>s.n==='Stencil'&&s.ct==null);
   $('note').textContent = (hasHist?'Work time and yield are averages of the last 14 days. ':'No history yet, so work time and yield are blank. ')+(mixed?'Paint work time still includes stencil until new numbers build up. ':'')+(noSt&&hasHist&&!mixed?'Stencil work time builds up from now on. ':'')+'Waits count shift time only.';
   // ladder
@@ -163,8 +165,8 @@ function render(){
   $('ladS').innerHTML=hasHist||tot?`Typical wait is <b style="color:#f0b429">${wsum.toFixed(1)} h</b>${va?` against <b style="color:#7fd69a">${Math.round(va*60)} min</b> of work (${Math.round(va/(wsum+va)*100)}% of the time)`:''}. The bars are drawn to scale, so the green steps are small because the work is a small part of the time. Waits use the 14-day average, or the current queue where there is no history.`:'No data yet.';
   // list
   const s=S.find(x=>x.n===sel), a=[...s.items].sort((p,q)=>(wmin(q.since,now)||0)-(wmin(p.since,now)||0));
-  $('panel').innerHTML=`<h3>${esc(s.n)}: ${s.flats} ${s.flats===1?'item':'items'} waiting or in process, ${s.guns} guns</h3><div class="who" style="margin-bottom:6px">Longest waiting first. Red is more than a full shift of working time, amber more than half a shift.</div>
-   <table><thead><tr><th>Job</th><th>Design</th><th>Flat or box</th><th>Guns</th><th>Status</th><th>Waiting</th><th>Last scanned by</th></tr></thead><tbody>${a.slice(0,40).map(i=>{ const m=wmin(i.since,now); return `<tr><td>${esc(i.job)}</td><td>${esc(i.design)}</td><td>${esc(i.label)}</td><td>${i.guns}</td><td>${i.working?'In process':'Waiting'}</td><td class="${m>450?'red':m>240?'amb':''}">${fmtMin(m)}</td><td>${esc(i.by)}</td></tr>`; }).join('')||'<tr><td colspan="7" class="who">Nothing here right now.</td></tr>'}</tbody></table>${a.length>40?`<div class="who" style="margin-top:6px">Showing the 40 longest of ${a.length}.</div>`:''}`;
+  $('panel').innerHTML=`<h3>${esc(s.n)}: ${s.flats} ${s.flats===1?'item':'items'} waiting or in process, ${s.qty} ${s.unit}</h3><div class="who" style="margin-bottom:6px">Longest waiting first. Red is more than a full shift of working time, amber more than half a shift.</div>
+   <table><thead><tr><th>Job</th><th>Design</th><th>Flat or box</th><th>Quantity</th><th>Status</th><th>Waiting</th><th>Last scanned by</th></tr></thead><tbody>${a.slice(0,40).map(i=>{ const m=wmin(i.since,now); return `<tr><td>${esc(i.job)}</td><td>${esc(i.design)}</td><td>${esc(i.label)}</td><td>${i.qty} ${i.unit}</td><td>${i.working?'In process':'Waiting'}</td><td class="${m>450?'red':m>240?'amb':''}">${fmtMin(m)}</td><td>${esc(i.by)}</td></tr>`; }).join('')||'<tr><td colspan="7" class="who">Nothing here right now.</td></tr>'}</tbody></table>${a.length>40?`<div class="who" style="margin-top:6px">Showing the 40 longest of ${a.length}.</div>`:''}`;
 }
 let rt=null; const later=()=>{ clearTimeout(rt); rt=setTimeout(render,300); };
 $('flow').addEventListener('click',e=>{ const c=e.target.closest('.col'); if(c){ sel=c.dataset.s; picked=true; render(); } });

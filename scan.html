@@ -169,7 +169,7 @@ async function loadMyDay(){ if(!me) return; const k='myday_'+me.email+'_'+dayKey
   try{ const s=await getDoc(myDayRef()); myDay=s.exists()?s.data():{}; cset(k,myDay); }catch(e){ console.warn('my day not loaded', e && e.code); myDay=myDay||{}; } render(); }
 const dayHtml = () => { const d=myDay; if(!d || !d.n) return '';
   const rows=STATIONS.filter(s=>d.st&&d.st[s]&&d.st[s].n).map(s=>`<span>${esc(s)}</span><span>${d.st[s].n}</span><span>${d.st[s].g}</span>`).join('');
-  return `<div class="fday"><div class="dim">Finished today</div><div class="big1">${d.n} step${d.n===1?'':'s'} · ${d.g} gun${d.g===1?'':'s'}${d.b?` · ${d.b} bad`:''}</div><div class="g"><span class="h">Station</span><span class="h">Steps</span><span class="h">Guns</span>${rows}</div></div>`; };
+  return `<div class="fday"><div class="dim">Finished today</div><div class="big1">${d.n} step${d.n===1?'':'s'} · ${d.g} unit${d.g===1?'':'s'}${d.b?` · ${d.b} bad`:''}</div><div class="g"><span class="h">Station</span><span class="h">Steps</span><span class="h">Units</span>${rows}</div></div>`; };
 // ---------- helpers ----------
 const jobWord = j => j.kind==='rework'?'REWORK ':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'JOB ';
 const rec = (o,s) => (o && o.stages && o.stages[s]) || null;
@@ -356,7 +356,7 @@ function render(){
     ${jb.kind==='prototype'?`<div class="banner" style="background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;font-weight:700">PROTOTYPE · not a production job<div class="why">${esc(jb.proto_name||'')}${jb.colors?' · colors: '+esc(jb.colors):''}</div></div>`:''}
     ${jb.kind==='rma'?`<div class="banner" style="background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;font-weight:700">RMA ${esc(jb.rma_no||'')} · SN ${esc(jb.serial||'')} · ${esc(jb.reason||'')}<div class="why">${jb.work==='repair'?'REPAIR: '+esc(jb.repair||'see a lead for the repair needed'):'REPAINT · match '+esc(jb.color||'the unit')}${jb.notes?' · '+esc(jb.notes):''}</div></div>`:''}
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
-      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} guns${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} parts${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
     ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}</div>`:''}
     <h2>Steps</h2>
     ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
@@ -370,7 +370,7 @@ function flatsTable(sibs, box){
   return `<h2>Flats in this box</h2>`+(sibs.length?sibs.map(f=>{
     const nx=(f.route||[]).find(x=>(rec(f,x)||{}).state!=='done'), r=nx?rec(f,nx):null;
     const line = !nx ? '✓ all steps done' : dis ? 'waiting for Disassembly' : (r && r.state==='in_progress') ? `${esc(nx)} in progress — ${esc(r.byName||r.by)}` : `next: ${esc(nx)}`;
-    return `<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · FLAT ${f.n}/${f.of} · ${gq(f)} guns<div class="dim">${line}</div></a>`; }).join(''):'<div class="dim">No flats found.</div>');
+    return `<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · FLAT ${f.n}/${f.of} · ${gq(f)} parts<div class="dim">${line}</div></a>`; }).join(''):'<div class="dim">No flats found.</div>');
 }
 function stepHtml(it,i,s,L,flat,box,sibs){
   const r=recOf(it,flat,box); let line='', btn='';

@@ -1975,7 +1975,7 @@ async function loadInvLog(){
     if(!a.length){ out.textContent='No reworks logged in this range.'; return; }
     const tot={}; a.forEach(x=>Object.entries(x.ml||{}).forEach(([c,m])=>{ tot[c]=(tot[c]||0)+m; }));
     const nm=c=>((APP.invRaw.find(i=>i.code===c)||{}).name)||APP.bomCodeNames[c]||'';
-    out.innerHTML=`<b>${a.length} rework${a.length===1?'':'s'} · ${a.reduce((n,x)=>n+(x.qty||0),0)} guns · ${Math.round(Object.values(tot).reduce((s,v)=>s+v,0)*10)/10} mL</b>
+    out.innerHTML=`<b>${a.length} rework${a.length===1?'':'s'} · ${a.reduce((n,x)=>n+(x.qty||0),0)} parts · ${Math.round(Object.values(tot).reduce((s,v)=>s+v,0)*10)/10} mL</b>
       <table><thead><tr><th>Color</th><th>Name</th><th>Total mL</th></tr></thead><tbody>${Object.keys(tot).sort((x,y)=>tot[y]-tot[x]).map(c=>`<tr><td class="code">${escH(c)}</td><td>${escH(nm(c))}</td><td>${Math.round(tot[c]*10)/10}</td></tr>`).join('')}</tbody></table>
       <table><thead><tr><th>When</th><th>Rework</th><th>Of job</th><th>Part</th><th>Qty</th><th>Paint used</th><th>By</th></tr></thead><tbody>${a.map(x=>`<tr><td>${escH(new Date(x.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td class="code">${escH(x.job)}</td><td>${escH((x.origJobs||[]).join(', '))}</td><td>${escH(x.part||'')}</td><td>${escH(x.qty)}</td><td>${Object.entries(x.ml||{}).map(([c,m])=>escH(c)+' '+m+' mL').join(', ')}</td><td>${escH(x.by||'')}</td></tr>`).join('')}</tbody></table>`;
   }catch(e){ console.error(e); out.textContent = e&&e.code==='permission-denied' ? 'Only leads and admins can see this log.' : 'Could not load the log.'; }
@@ -2307,10 +2307,10 @@ function renderReworkList(){
   const items=(APP.defects||[]).filter(d=>d.rework==='waiting' && apRwJobs.has(d.job)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   if(!apReworkOpen||!items.length){ el.innerHTML=''; return; }
   const tot=items.reduce((n,d)=>n+(d.qty_bad||0),0), when=t=>t?escH(new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'';
-  el.innerHTML=`<div class="ap-blocked ap-rwl"><b>Waiting for rework · ${tot} gun${tot===1?'':'s'}</b><table><thead><tr><th>Job and flat</th><th>What needs rework</th><th>Found at</th><th>Scanned by</th></tr></thead><tbody>${items.map(d=>{
+  el.innerHTML=`<div class="ap-blocked ap-rwl"><b>Waiting for rework · ${tot} part${tot===1?'':'s'}</b><table><thead><tr><th>Job and flat</th><th>What needs rework</th><th>Found at</th><th>Scanned by</th></tr></thead><tbody>${items.map(d=>{
     const who=whoScanned(d);
     return `<tr><td><b>Job ${escH(d.job)}</b><br><span class="code">${d.flat?'Flat '+escH(d.flat):'Box '+escH(d.boxLabel||d.box)+' (whole gun)'}</span><br>${d.flat?escH(String(d.part||'').toUpperCase())+(d.sku?' · ':''):''}${d.sku?escH(d.sku):''}</td>
-      <td><span class="why">${escH(d.reason||'')}</span><br>${d.qty_bad||0} gun${(d.qty_bad||0)===1?'':'s'}${d.note?' · note: '+escH(d.note):''}${d.late?'<br><span class="late">reported late</span>':''}</td>
+      <td><span class="why">${escH(d.reason||'')}</span><br>${d.qty_bad||0} part${(d.qty_bad||0)===1?'':'s'}${d.note?' · note: '+escH(d.note):''}${d.late?'<br><span class="late">reported late</span>':''}</td>
       <td>${escH(d.stage||'')}<br>${escH(d.byName||d.by||'')}<br>${when(d.at)}</td>
       <td>${who.length?who.map(([k,n])=>`${escH(k)}: ${escH(n)}`).join('<br>'):'not recorded'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
@@ -2330,10 +2330,10 @@ function renderRework(){
   const gs=rwGroups();
   if(!gs.length){ el.innerHTML=''; return; }
   const tot=gs.reduce((n,g)=>n+g.qty,0);
-  el.innerHTML=`<div class="rw-panel"><h3>Rework needed · ${tot} gun${tot===1?'':'s'} · approve to create the rework job, or dismiss</h3>${gs.map(g=>`<div class="rw-row"><div class="rw-main"><b>${escH(g.design||g.sku)}</b> · <span class="code">${escH(g.sku)}</span> · ${escH(String(g.part).toUpperCase())} · <b>${g.qty}</b> gun${g.qty===1?'':'s'}
+  el.innerHTML=`<div class="rw-panel"><h3>Rework needed · ${tot} part${tot===1?'':'s'} · approve to create the rework job, or dismiss</h3>${gs.map(g=>`<div class="rw-row"><div class="rw-main"><b>${escH(g.design||g.sku)}</b> · <span class="code">${escH(g.sku)}</span> · ${escH(String(g.part).toUpperCase())} · <b>${g.qty}</b> gun${g.qty===1?'':'s'}
       <small>${g.items.map(d=>`JOB ${escH(d.job)} ${escH(d.stage)}: ${escH(d.reason)} (${d.qty_bad})`).join(' · ')}</small></div>
       <button class="btn rw-btn" data-rwcreate="${escH(g.key)}">Approve: create rework job, flat &amp; label</button><button class="btn-ghost rw-btn" data-rwdismiss="${escH(g.key)}">Dismiss</button></div>`).join('')}
-    <div class="colornote" style="margin-top:6px;">Only guns of the same design and the same part are combined. Manufacturer defects are not listed here because they go back to the manufacturer.</div></div>`;
+    <div class="colornote" style="margin-top:6px;">Only parts of the same design and the same part name are combined. Manufacturer defects are not listed here because they go back to the manufacturer.</div></div>`;
 }
 const RW_STAGES=['Blast','Paint','Laser'];                           // rework starts at Disassembly or Blast; never degreased again
 let rwState=null;
@@ -2383,7 +2383,7 @@ document.addEventListener('change', e=>{
 // ---------- units held back (split) and rework approvals ----------
 async function dismissRework(key){
   const g=rwGroups().find(x=>x.key===key); if(!g) return;
-  if(!confirm(`Dismiss ${g.qty} gun${g.qty===1?'':'s'} (${g.design||g.sku}, ${g.part})?\n\nNo rework job will be created. This is logged with your name.`)) return;
+  if(!confirm(`Dismiss ${g.qty} part${g.qty===1?'':'s'} (${g.design||g.sku}, ${g.part})?\n\nNo rework job will be created. This is logged with your name.`)) return;
   const by=userEmail(), at=new Date().toISOString();
   try{ await runTransaction(db, async tx=>{ const fresh=[]; for(const d of g.items){ const s=await tx.get(doc(db,'defects',d.id)); if(s.exists() && s.data().rework==='waiting') fresh.push(s.data()); }
       fresh.forEach(d=>tx.set(doc(db,'defects',d.id),{...d, rework:'dismissed', dismissed_by:by, dismissed_at:at})); });
@@ -2395,15 +2395,15 @@ function renderSplits(){
   const a=(APP.splits||[]).filter(s=>s.status==='waiting').sort((x,y)=>String(x.at).localeCompare(String(y.at)));
   if(!a.length){ el.innerHTML=''; return; }
   const tot=a.reduce((n,s)=>n+(s.qty||0),0), ago=t=>{ const h=(Date.now()-Date.parse(t))/3600000; return h<1?Math.max(1,Math.round(h*60))+' min':h.toFixed(1)+' h'; };
-  el.innerHTML=`<div class="sp-panel"><h3>Split waiting · ${tot} gun${tot===1?'':'s'} held back · approve to make a split label, or dismiss</h3>${a.map(s=>{
+  el.innerHTML=`<div class="sp-panel"><h3>Split waiting · ${tot} unit${tot===1?'':'s'} held back · approve to make a split label, or dismiss</h3>${a.map(s=>{
     const isBox=s.level==='box';
-    return `<div class="sp-row"><div class="sp-main"><b>SPLIT WAITING</b> · Job ${escH(s.job)} · ${isBox?'Box '+escH(s.boxLabel):escH(String(s.part||'').toUpperCase())+' '+s.n+'/'+s.of} · <b>${s.qty}</b> of ${s.of_qty} held at ${escH(s.stage)}
+    return `<div class="sp-row"><div class="sp-main"><b>SPLIT WAITING</b> · Job ${escH(s.job)} · ${isBox?'Box '+escH(s.boxLabel):escH(String(s.part||'').toUpperCase())+' '+s.n+'/'+s.of} · <b>${s.qty}</b> of ${s.of_qty} ${isBox?'guns':'parts'} held at ${escH(s.stage)}
       <small>${escH(s.reason)} · entered by ${escH(s.byName||s.by)} · waiting ${ago(s.at)}</small></div>
       <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create split ${isBox?'box':'flat'} &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`; }).join('')}</div>`;
 }
 async function dismissSplit(id){
   const s=(APP.splits||[]).find(x=>x.id===id); if(!s) return;
-  if(!confirm(`Dismiss without creating a split ${s.level==='box'?'box':'flat'}?\n\n${s.qty} gun${s.qty===1?'':'s'} held at ${s.stage} (job ${s.job}) will not be tracked anywhere. This is logged with your name.`)) return;
+  if(!confirm(`Dismiss without creating a split ${s.level==='box'?'box':'flat'}?\n\n${s.qty} ${s.level==='box'?'gun':'part'}${s.qty===1?'':'s'} held at ${s.stage} (job ${s.job}) will not be tracked anywhere. This is logged with your name.`)) return;
   try{ await runTransaction(db, async tx=>{ const r=doc(db,'split_requests',id), x=await tx.get(r); if(!x.exists()||x.data().status!=='waiting') throw new Error('gone'); tx.set(r,{...x.data(), status:'dismissed', dismissed_by:userEmail(), dismissed_at:new Date().toISOString()}); });
     toast('Split dismissed'); }
   catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
@@ -2504,7 +2504,7 @@ function renderActiveProjects(){
   document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${groups.reduce((n,g)=>n+Math.max(g.qty-(g.jobs||[]).reduce((m,x)=>m+(x.job.kind==='rework'&&!g.rwOnly?0:Math.min(x.pr.doneGuns||0,x.job.total||0)),0),0),0)} guns left`;
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
     apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList(); const stk=stuckSteps(), stkRed=stk.some(x=>x.level==='red'); if(!stk.length) apStuckOpen=false; renderStuckList();
-    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad guns, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:''); }
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad parts, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:''); }
   if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Make job</b> on the Build Plan) and it shows up here.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
@@ -2916,7 +2916,7 @@ function rpLabelsFor(j){        // one entry per label this job has, built the s
     const split=g.split_of!=null;
     if(split) out.push({kind:'box', text:`SPLIT box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty)});
     else (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
-    parts.forEach((pn,i)=>out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} guns`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}));
+    parts.forEach((pn,i)=>out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} parts`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}));
   });
   return {out, tag};
 }
@@ -3109,7 +3109,7 @@ function hJobView(H, focusFlat){
     const brs=hSteps(b); if(brs.length) h+=hStepTable(brs);
     H.flats.filter(f=>f.box===b.idx).forEach(f=>{
       const hl=focusFlat&&f.id===focusFlat;
-      h+=`<div style="margin:8px 0 2px;${hl?'outline:2px solid var(--safety);padding:4px;':''}"><b>${escH(f.part)}</b> <span class="colornote">${escH(f.id)} · ${f.qty||''} guns · route ${escH((f.route||[]).join(' → '))}</span></div>`+hStepTable(hSteps(f));
+      h+=`<div style="margin:8px 0 2px;${hl?'outline:2px solid var(--safety);padding:4px;':''}"><b>${escH(f.part)}</b> <span class="colornote">${escH(f.id)} · ${f.qty||''} parts · route ${escH((f.route||[]).join(' → '))}</span></div>`+hStepTable(hSteps(f));
     });
     h+='</div>';
   });
