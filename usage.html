@@ -87,7 +87,7 @@ function render(){
     ? `<tr><th>Person</th><th class="n">Reads</th><th class="n">Share</th><th></th>${cols.map(([,l])=>`<th class="n">${l}</th>`).join('')}<th class="n">Page opens</th></tr>` +
       people.map((p,i)=>`<tr class="p${i===0?' top':''}" data-e="${esc(p.email)}"><td>${esc(p.email)}</td><td class="n">${fmt(p.total)}</td><td class="n">${all?Math.round(100*p.total/all):0}%</td><td><span class="bar" style="width:${Math.max(2,Math.round(140*p.total/mx))}px"></span></td>${cols.map(([k])=>`<td class="n">${p.pages[k]?fmt(p.pages[k]):'–'}</td>`).join('')}<td class="n">${fmt(p.opens)}</td></tr>` +
         (open.has(p.email)?p.days.sort((a,b)=>b.date<a.date?-1:1).map(d=>`<tr class="sub"><td>&nbsp;&nbsp;${esc(d.date)}</td><td class="n">${fmt(d.total)}</td><td></td><td></td>${cols.map(([k])=>`<td class="n">${d.reads[k]?fmt(d.reads[k]):'–'}</td>`).join('')}<td></td></tr>`).join(''):'')).join('')
-    : '<tr><td class="who">No usage recorded for this period yet. Counting starts once the updated pages are uploaded; totals are saved about once a minute while a page is open.</td></tr>';
+    : '<tr><td class="who">No usage recorded for this period yet. Counting starts once the updated pages are uploaded; totals are saved about every 5 minutes while a page is open.</td></tr>';
   const keys = []; for(let i=DAYS-1;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); keys.push(iso(d)); }
   const dm = Math.max(1, ...keys.map(k=>perDay[k]||0));
   $('days').innerHTML = keys.map(k=>`<div title="${k}: ${fmt(perDay[k]||0)} reads"><span class="who" style="font-size:.68rem">${perDay[k]?fmt(perDay[k]):''}</span><i style="height:${Math.round(90*(perDay[k]||0)/dm)}px"></i><small>${DAYS>14?k.slice(8):k.slice(5)}</small></div>`).join('');

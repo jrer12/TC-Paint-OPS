@@ -136,13 +136,13 @@ export const HOLD_REASONS = ['Out of stencils', 'Out of paint', 'Missing part', 
 
 // ---------- Firestore read counter: who is using the reads ----------
 // Pages import getDoc, getDocs, onSnapshot and runTransaction from here instead of from Firebase. They work exactly the
-// same, but every read the app is billed for is added to a small total that is saved about once a minute to
+// same, but every read the app is billed for is added to a small total that is saved about every 5 minutes to
 // usage/<date>__<email> (reads per page). The Usage page (admins) adds these up per person.
 // It is an estimate: reads Firebase does behind the scenes (like the staff-list lookups in the security rules) are not seen here.
 const _PAGE = (location.pathname.split('/').pop() || 'index').replace(/\.html?$/i, '') || 'index';
 let _n = 0, _t = null, _opened = false, _fails = 0;
 const _day = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-function _count(n) { if (n > 0 && _fails < 3) { _n += n; if (!_t) _t = setTimeout(_flush, 60000); } }
+function _count(n) { if (n > 0 && _fails < 3) { _n += n; if (!_t) _t = setTimeout(_flush, 300000); } }
 async function _flush() {
   _t = null;
   const em = String((auth.currentUser && auth.currentUser.email) || '').toLowerCase();
