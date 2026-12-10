@@ -2212,9 +2212,10 @@ function apGroups(){                                                  // open jo
     (e.jobs=e.jobs||[]).push({job:j, pr}); });
   Object.values(g).forEach(e=>{ if(!e.qty && e.rwQty){ e.qty=e.rwQty; e.rwOnly=true; } });     // original job already closed: show the rework guns themselves
   const best=e=>Math.max(0,...(e.jobs||[]).map(x=>x.pr.pct||0)), bySku=(a,b)=>String(a.sku).localeCompare(String(b.sku));
-  return Object.values(g).sort(apSortPct ? (a,b)=>best(b)-best(a)||bySku(a,b) : bySku);     // furthest-along job on the card first; ties keep SKU order
+  const oldest=e=>Math.min(...(e.jobs||[]).map(x=>Date.parse(x.job.created_at)||Infinity));        // the age of a card is its oldest open job
+  return Object.values(g).sort(apSort==='age' ? (a,b)=>(oldest(a)-oldest(b))||bySku(a,b) : apSort==='pct' ? (a,b)=>best(b)-best(a)||bySku(a,b) : bySku);     // pct: furthest-along job first; age: oldest job first; ties keep SKU order
 }
-let apSortPct=true; try{ apSortPct=localStorage.getItem('tc_ap_sort')!=='sku'; }catch(e){}
+let apSort='pct'; try{ const v=localStorage.getItem('tc_ap_sort'); apSort=v==='sku'||v==='age'?v:'pct'; }catch(e){}
 function jobSummary(boxes, flats){            // dates and yield worked out from the step records
   let g=0,b=0,first=null,last=null;
   const rec=r=>{ if(!r) return; if(r.start_at&&(!first||r.start_at<first)) first=r.start_at; if(r.end_at&&(!last||r.end_at>last)) last=r.end_at; if(r.state==='done'){ g+=r.good||0; b+=r.bad||0; } };
@@ -2563,8 +2564,8 @@ function setDash(on){
   else if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch(e){} }
   renderActiveProjects();
 }
-const apSortSync=()=>{ document.getElementById('apSortBtn').textContent='Sort: '+(apSortPct?'% complete':'SKU'); };
-document.getElementById('apSortBtn').addEventListener('click', ()=>{ apSortPct=!apSortPct; try{ localStorage.setItem('tc_ap_sort',apSortPct?'pct':'sku'); }catch(e){} apSortSync(); renderActiveProjects(); });
+const apSortSync=()=>{ document.getElementById('apSortBtn').textContent='Sort: '+(apSort==='age'?'oldest job first':apSort==='sku'?'SKU':'% complete'); };
+document.getElementById('apSortBtn').addEventListener('click', ()=>{ apSort=apSort==='pct'?'age':apSort==='age'?'sku':'pct'; try{ localStorage.setItem('tc_ap_sort',apSort); }catch(e){} apSortSync(); renderActiveProjects(); });
 apSortSync();
 document.getElementById('apDashBtn').addEventListener('click', ()=>setDash(true));
 document.getElementById('apDashExit').addEventListener('click', ()=>setDash(false));
