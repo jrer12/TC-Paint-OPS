@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TC Usage</title>
+<style>
+:root{--bg:#1a1c1f;--card:#23262b;--card2:#2c3036;--line:#3a3f46;--paper:#f2f2f2;--dim:#9aa1a9;--safety:#e8590c;--ok:#4caf6a;--warn:#f0b429;--bad:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:3px solid var(--safety)}
+header b{font-size:1.15rem}
+.who{color:var(--dim);font-size:.85rem}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hnavs{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:var(--card);color:var(--paper);border:none;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.seg button.on{background:var(--safety);font-weight:700}
+.tg{background:var(--card);color:var(--paper);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px} .kpi .l{color:var(--dim);font-size:.8rem} .kpi .v{font-size:1.5rem;font-weight:700}
+.card{margin:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow-x:auto}
+.card h3{margin:0 0 6px;font-size:1rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap} th{color:var(--dim);font-weight:500;font-size:.78rem}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.p{cursor:pointer} tr.p:hover td{background:var(--card2)}
+tr.sub td{color:var(--dim);font-size:.84rem;background:#202328}
+.bar{display:inline-block;height:9px;border-radius:5px;background:var(--safety);vertical-align:middle;min-width:2px}
+.top td:first-child{font-weight:700}
+#days{display:flex;align-items:flex-end;gap:5px;height:120px;padding-top:6px}
+#days div{flex:1;min-width:10px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%} #days i{display:block;width:100%;background:var(--safety);border-radius:4px 4px 0 0;min-height:2px} #days small{color:var(--dim);font-size:.68rem;margin-top:3px}
+.login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px} .login input{width:100%;margin:6px 0;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:1rem} .login button{width:100%;min-height:48px;border:none;border-radius:8px;background:var(--safety);color:#fff;font-size:1rem;font-weight:700;cursor:pointer}
+.msg{max-width:520px;margin:60px auto;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.note{color:var(--dim);font-size:.8rem;margin:0 16px 14px}
+</style></head><body>
+<div id="login" class="login" hidden><h2 style="margin:0 0 6px">TC Usage</h2><div class="who">Admins only. Sign in with your work email.</div>
+  <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn">Sign in</button><div id="lgMsg" class="who" style="margin-top:8px"></div></div>
+<div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
+<main id="app" hidden>
+<header><div><b>Usage</b><div class="who">Firestore reads, counted per person</div></div>
+ <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="range"><button data-d="1">Today</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button></div>
+ <button class="tg" id="outBtn">Sign out</button></div></header>
+<div class="kpis" id="kpis"></div>
+<div class="card"><h3>Reads per person</h3><div class="who" style="margin-bottom:6px">Tap a person to see each day.</div><table id="tbl"></table></div>
+<div class="card"><h3>Reads per day (everyone)</h3><div id="days"></div></div>
+<div class="note" id="note"></div>
+</main>
+<script type="module">
+import { db, auth, needCommon, navHtml, isAdminRole, getDoc, getDocs } from "./common.js?v=4";
+needCommon(4);
+import { collection, query, where, doc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PAGES = [['index','Planner'],['scan','Scan'],['sqdc','SQDC'],['inventory_count','Count'],['vsm','Flow map'],['usage','Usage']];
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let DAYS = 7, ROWS = [], open = new Set();
+
+function startDate(){ const d = new Date(); d.setDate(d.getDate()-(DAYS-1)); return iso(d); }
+async function load(){
+  $('note').textContent = 'Loading…';
+  try{
+    const s = await getDocs(query(collection(db,'usage'), where('date','>=',startDate())));
+    ROWS = []; s.forEach(x=>ROWS.push(x.data()));
+    $('note').textContent = '';
+  }catch(e){ ROWS = []; $('note').textContent = 'Could not read the usage records. Publish the new Firestore rules (firestore_v8.rules) and refresh.'; }
+  render();
+}
+const sum = o => Object.values(o||{}).reduce((a,b)=>a+(+b||0),0);
+function render(){
+  const by = {}, perDay = {};
+  ROWS.forEach(r=>{ const e = r.email || '?'; const p = by[e] || (by[e] = {email:e, total:0, pages:{}, opens:0, days:[]});
+    const t = sum(r.reads); p.total += t; p.opens += sum(r.opens); p.days.push({date:r.date, total:t, reads:r.reads||{}});
+    Object.entries(r.reads||{}).forEach(([k,v])=>p.pages[k]=(p.pages[k]||0)+(+v||0));
+    perDay[r.date] = (perDay[r.date]||0) + t; });
+  const people = Object.values(by).sort((a,b)=>b.total-a.total), all = people.reduce((a,p)=>a+p.total,0);
+  const cols = PAGES.filter(([k])=>people.some(p=>p.pages[k]));
+  const avgDay = all/DAYS;
+  $('kpis').innerHTML = `<div class="kpi"><div class="l">Reads, ${DAYS===1?'today':'last '+DAYS+' days'}</div><div class="v">${fmt(all)}</div></div>
+    <div class="kpi"><div class="l">Average per day</div><div class="v">${fmt(avgDay)}</div></div>
+    <div class="kpi"><div class="l">People counted</div><div class="v">${people.length}</div></div>
+    <div class="kpi"><div class="l">Biggest user</div><div class="v" style="font-size:1.05rem;padding-top:6px">${people.length?esc(people[0].email.split('@')[0])+' · '+(all?Math.round(100*people[0].total/all):0)+'%':'—'}</div></div>`;
+  const mx = people.length ? people[0].total : 1;
+  $('tbl').innerHTML = people.length
+    ? `<tr><th>Person</th><th class="n">Reads</th><th class="n">Share</th><th></th>${cols.map(([,l])=>`<th class="n">${l}</th>`).join('')}<th class="n">Page opens</th></tr>` +
+      people.map((p,i)=>`<tr class="p${i===0?' top':''}" data-e="${esc(p.email)}"><td>${esc(p.email)}</td><td class="n">${fmt(p.total)}</td><td class="n">${all?Math.round(100*p.total/all):0}%</td><td><span class="bar" style="width:${Math.max(2,Math.round(140*p.total/mx))}px"></span></td>${cols.map(([k])=>`<td class="n">${p.pages[k]?fmt(p.pages[k]):'–'}</td>`).join('')}<td class="n">${fmt(p.opens)}</td></tr>` +
+        (open.has(p.email)?p.days.sort((a,b)=>b.date<a.date?-1:1).map(d=>`<tr class="sub"><td>&nbsp;&nbsp;${esc(d.date)}</td><td class="n">${fmt(d.total)}</td><td></td><td></td>${cols.map(([k])=>`<td class="n">${d.reads[k]?fmt(d.reads[k]):'–'}</td>`).join('')}<td></td></tr>`).join(''):'')).join('')
+    : '<tr><td class="who">No usage recorded for this period yet. Counting starts once the updated pages are uploaded; totals are saved about once a minute while a page is open.</td></tr>';
+  const keys = []; for(let i=DAYS-1;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); keys.push(iso(d)); }
+  const dm = Math.max(1, ...keys.map(k=>perDay[k]||0));
+  $('days').innerHTML = keys.map(k=>`<div title="${k}: ${fmt(perDay[k]||0)} reads"><span class="who" style="font-size:.68rem">${perDay[k]?fmt(perDay[k]):''}</span><i style="height:${Math.round(90*(perDay[k]||0)/dm)}px"></i><small>${DAYS>14?k.slice(8):k.slice(5)}</small></div>`).join('');
+}
+$('tbl').addEventListener('click', e=>{ const tr = e.target.closest('tr.p'); if(!tr) return; const k = tr.dataset.e; open.has(k)?open.delete(k):open.add(k); render(); });
+$('range').addEventListener('click', e=>{ const b = e.target.closest('button'); if(!b) return; DAYS = +b.dataset.d; [...$('range').children].forEach(x=>x.classList.toggle('on', x===b)); load(); });
+$('note').textContent = '';
+$('lgBtn').addEventListener('click', async()=>{ $('lgMsg').textContent=''; try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }catch(e){ $('lgMsg').textContent='That email or password did not work.'; } });
+const out=()=>signOut(auth); $('outBtn').addEventListener('click',out); $('naOut').addEventListener('click',out);
+onAuthStateChanged(auth, async u=>{
+  $('login').hidden=!!u; if(!u){ $('app').hidden=true; $('blocked').hidden=true; return; }
+  const em=String(u.email||'').toLowerCase(); let role='';
+  try{ const sd=await getDoc(doc(db,'staff',em)); role=sd.exists()?(sd.data().role||'operator'):''; }catch(e){}
+  if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; return; }
+  $('navBtns').innerHTML=navHtml('usage',role); $('blocked').hidden=true; $('app').hidden=false; await load();
+});
+window.__usage={render,load,get rows(){return ROWS;}};
+</script>
+</body></html>

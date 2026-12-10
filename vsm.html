@@ -64,9 +64,9 @@ header b{font-size:1.15rem}
 <div class="ladder"><h3>Time ladder: one flat from start to finish</h3><div class="lgd"><span><i style="background:var(--warn)"></i>Waiting in a queue (nobody is working on it)</span><span><i style="background:var(--ok)"></i>Being worked on</span></div><svg id="lad" viewBox="0 0 1000 110"></svg><div class="lrow" id="lrow"></div><div class="s" id="ladS" style="margin-top:8px"></div></div>
 <div class="panel" id="panel"></div></main>
 <script type="module">
-import { db, auth, needCommon, navHtml, isAdminRole, workSec as workSecC, defaultShift, shiftFromDoc, kindOf } from "./common.js?v=3";
-needCommon(3);
-import { collection, query, where, onSnapshot, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { db, auth, needCommon, navHtml, isAdminRole, workSec as workSecC, defaultShift, shiftFromDoc, kindOf, onSnapshot, getDocs, getDoc } from "./common.js?v=4";
+needCommon(4);
+import { collection, query, where, doc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const $ = id => document.getElementById(id);

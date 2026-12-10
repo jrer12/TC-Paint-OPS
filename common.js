@@ -8,9 +8,10 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import * as FSM from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";   // the same module, used by the read counter below
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
-export const COMMON_VERSION = 3;
+export const COMMON_VERSION = 4;
 try { window.__tcCommon = COMMON_VERSION; } catch (e) {}
 
 // If a page needs a newer common.js than the one that was uploaded, say so on screen.
@@ -98,6 +99,7 @@ const NI = {
   scan: '<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>',
   count: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg>',
   chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>',
+  usage: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6"/></svg>',
   flow: '<svg viewBox="0 0 24 24"><rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/><path d="M7.5 12h9M14 9.5l2.5 2.5-2.5 2.5"/></svg>'
 };
 const NAV_ITEMS = [   // page key, link, label, icon, who may see it
@@ -105,7 +107,8 @@ const NAV_ITEMS = [   // page key, link, label, icon, who may see it
   ['scan', 'scan.html', 'Scan station', NI.scan, () => true],
   ['count', 'inventory_count.html', 'Count', NI.count, isLeadRole],
   ['sqdc', 'sqdc.html', 'SQDC', NI.chart, isAdminRole],
-  ['vsm', 'vsm.html', 'Flow map', NI.flow, isAdminRole]
+  ['vsm', 'vsm.html', 'Flow map', NI.flow, isAdminRole],
+  ['usage', 'usage.html', 'Usage', NI.usage, isAdminRole]
 ];
 const NAV_CSS = '.hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper,#e8e6e1);text-decoration:none;}' +
   ' a.hnav svg{width:16px;height:16px;stroke:var(--safety,#f08a3a);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety,#f08a3a);} a.hnav svg circle{fill:var(--safety,#f08a3a);stroke:none;}';
@@ -130,3 +133,44 @@ export const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 
 // ---------- units held back (a step that cannot be finished, but is not rework) ----------
 export const HOLD_REASONS = ['Out of stencils', 'Out of paint', 'Missing part', 'Equipment down', 'Other'];
+
+// ---------- Firestore read counter: who is using the reads ----------
+// Pages import getDoc, getDocs, onSnapshot and runTransaction from here instead of from Firebase. They work exactly the
+// same, but every read the app is billed for is added to a small total that is saved about once a minute to
+// usage/<date>__<email> (reads per page). The Usage page (admins) adds these up per person.
+// It is an estimate: reads Firebase does behind the scenes (like the staff-list lookups in the security rules) are not seen here.
+const _PAGE = (location.pathname.split('/').pop() || 'index').replace(/\.html?$/i, '') || 'index';
+let _n = 0, _t = null, _opened = false, _fails = 0;
+const _day = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function _count(n) { if (n > 0 && _fails < 3) { _n += n; if (!_t) _t = setTimeout(_flush, 60000); } }
+async function _flush() {
+  _t = null;
+  const em = String((auth.currentUser && auth.currentUser.email) || '').toLowerCase();
+  if (!em) { if (_n && _fails < 3) _t = setTimeout(_flush, 60000); return; }       // not signed in yet: keep the count and try again
+  if (!_n && _opened) return;
+  const n = _n, d = _day(); _n = 0;
+  const body = { email: em, date: d, last: Date.now(), reads: { [_PAGE]: FSM.increment(n) } };
+  if (!_opened) body.opens = { [_PAGE]: FSM.increment(1) };
+  try { await FSM.setDoc(FSM.doc(db, 'usage', d + '__' + em), body, { merge: true }); _opened = true; _fails = 0; }
+  catch (e) { _n += n; _fails++; }                                                  // rules not updated yet, or offline: give up quietly after 3 tries
+}
+try { addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flush(); }); addEventListener('pagehide', () => { _flush(); }); } catch (e) {}
+try { window.__tcUsage = { flush: _flush, get pending() { return _n; } }; } catch (e) {}
+const _fromCache = s => !!(s && s.metadata && s.metadata.fromCache);
+const _pend = d => !!(d && d.metadata && d.metadata.hasPendingWrites);
+export const getDocs = (...a) => FSM.getDocs(...a).then(s => { if (!_fromCache(s)) _count(Math.max(1, s.size || 0)); return s; });
+export const getDoc = (...a) => FSM.getDoc(...a).then(s => { if (!_fromCache(s)) _count(1); return s; });
+export function onSnapshot(ref, ...a) {
+  const wrap = cb => { let first = true; return s => { try {
+    if (!_fromCache(s) && !_pend(s)) {
+      if (typeof s.docChanges === 'function') _count(first ? Math.max(1, s.size || 0) : s.docChanges().filter(c => !_pend(c.doc)).length);
+      else _count(1);                                                               // a single document
+    } } catch (e) {} first = false; return cb(s); }; };
+  const fi = a.findIndex(x => typeof x === 'function');
+  if (fi >= 0) a[fi] = wrap(a[fi]);
+  else { const oi = a.findIndex(x => x && typeof x.next === 'function'); if (oi >= 0) a[oi] = Object.assign({}, a[oi], { next: wrap(a[oi].next.bind(a[oi])) }); }
+  return FSM.onSnapshot(ref, ...a);
+}
+export const runTransaction = (d, fn, o) => FSM.runTransaction(d, tx => fn(new Proxy(tx, { get: (t, k) => {
+  if (k === 'get') return async (...b) => { const s = await t.get(...b); _count(1); return s; };
+  return typeof t[k] === 'function' ? t[k].bind(t) : t[k]; } })), o);

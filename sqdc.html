@@ -105,10 +105,10 @@
 
 <script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
-import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { doc, setDoc, deleteDoc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers } from "./common.js?v=3";
-needCommon(3);
+import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers, getDoc, getDocs } from "./common.js?v=4";
+needCommon(4);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
