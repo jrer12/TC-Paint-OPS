@@ -573,6 +573,15 @@
       <div id="jbPreview" class="jb-preview"></div>
     </div>
 
+    <div class="panel no-print" id="rpPanel">
+      <h2>Reprint a label <span class="h2sub">any box or flat on a job, or a split label</span></h2>
+      <div class="jb-btnrow"><input id="rpJob" placeholder="Job number, e.g. 00020" inputmode="text" style="max-width:220px;"><button class="btn" id="rpFind">Find labels</button><span class="colornote" id="rpMsg"></span></div>
+      <div id="rpList"></div>
+      <details id="rpSplitDet" style="margin-top:10px;"><summary><b>Split labels</b> <span class="colornote">every approved split, newest first</span></summary>
+        <div class="jb-btnrow" style="margin:8px 0;"><select id="rpDays"><option value="30">last 30 days</option><option value="90">last 90 days</option><option value="365">last year</option></select><input id="rpFilter" placeholder="Filter by job number" style="max-width:200px;"><span class="colornote" id="rpSpMsg"></span></div>
+        <div class="table-scroll" style="max-height:320px;"><table><thead><tr><th>Approved</th><th>Job</th><th>Split box</th><th style="text-align:right;">Guns</th><th>Held at</th><th>Reason</th><th>By</th><th>Box</th><th></th></tr></thead><tbody id="rpSplitBody"></tbody></table></div></details>
+    </div>
+
     <div class="panel no-print">
       <h2>Jobs <span class="h2sub" id="jbMeta"></span></h2>
       <div class="jb-btnrow" style="margin-bottom:8px;"><button class="btn-ghost" id="jbTest">Print test labels</button>
@@ -2891,6 +2900,70 @@ function printLabels(kind){
 document.getElementById('jbPrintAll').addEventListener('click', ()=>printLabels('all'));
 document.getElementById('jbPrintBoxes').addEventListener('click', ()=>printLabels('box'));
 document.getElementById('jbPrintFlats').addEventListener('click', ()=>printLabels('flat'));
+
+// ---------- reprint: any single label, and split labels ----------
+const rpJobNum=v=>{ v=String(v||'').trim(); return /^\d+$/.test(v)?v.padStart(5,'0'):v; };
+function rpShow(title, items, kind){
+  lastLabels={box:kind==='box'?items:[], flat:kind==='flat'?items:[], all:items};
+  document.getElementById('jbPreview').innerHTML=items.join('');
+  document.getElementById('jbPreviewTitle').textContent=title;
+  const p=document.getElementById('jbPreviewPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function rpLoadJob(num){ if(findJob(num)) return findJob(num); const s=await getDoc(doc(db,'jobs',num)); return s.exists()?s.data():null; }
+function rpLabelsFor(j){        // one entry per label this job has, built the same way as when the job was created
+  const parts=j.parts||[], out=[], tag=j.kind==='rework'?'':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'';
+  (j.groups||[]).forEach(g=>{
+    const split=g.split_of!=null;
+    if(split) out.push({kind:'box', text:`SPLIT box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty)});
+    else (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
+    parts.forEach((pn,i)=>out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} guns`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}));
+  });
+  return {out, tag};
+}
+let rpItems=[];
+async function rpFind(){
+  const num=rpJobNum(document.getElementById('rpJob').value), msg=document.getElementById('rpMsg'), box=document.getElementById('rpList');
+  if(!num){ msg.textContent='Type a job number.'; return; }
+  msg.textContent='Looking…'; box.innerHTML='';
+  try{ const j=await rpLoadJob(num); if(!j){ msg.textContent='No job '+num+' found.'; return; }
+    const r=rpLabelsFor(j); rpItems=r.out; msg.textContent=`${r.tag}${j.num} · ${j.design||j.sku||''} · ${r.out.length} label${r.out.length===1?'':'s'}`;
+    box.innerHTML='<table><tbody>'+r.out.map((x,i)=>`<tr><td>${escH(x.text)}</td><td style="text-align:right;"><button class="btn-ghost" data-rpone="${i}">Preview &amp; print</button></td></tr>`).join('')+'</tbody></table>'+(r.out.length>1?'<div class="jb-btnrow" style="margin-top:8px;"><button class="btn-ghost" data-rpone="all">Preview all of this job\'s labels</button></div>':'');
+    rpJob=j;
+  }catch(e){ console.error(e); msg.textContent='Could not load it. Try again.'; }
+}
+let rpJob=null, rpSplits=[];
+function rpOne(i){
+  if(!rpJob) return; const items=i==='all'?rpItems:[rpItems[+i]]; if(!items[0]) return;
+  const lab=items.map(x=>x.html), kind=items.every(x=>x.kind==='box')?'box':items.every(x=>x.kind==='flat')?'flat':'all';
+  rpShow(`Reprint · ${rpJob.num} · ${i==='all'?'all labels':items[0].text}`, lab, kind);
+}
+async function rpLoadSplits(){
+  const days=+document.getElementById('rpDays').value||30, msg=document.getElementById('rpSpMsg'); msg.textContent='Loading…';
+  try{ const since=new Date(Date.now()-days*86400000).toISOString();
+    const s=await getDocs(query(collection(db,'split_requests'), where('approved_at','>=',since)));          // one field only, so no extra index is needed
+    rpSplits=[]; s.forEach(d=>{ const x=d.data(); if(x.status==='approved') rpSplits.push(x); });
+    rpSplits.sort((a,b)=>String(b.approved_at).localeCompare(String(a.approved_at))); rpDrawSplits(); msg.textContent=rpSplits.length+' found'; }
+  catch(e){ console.error(e); msg.textContent='Could not load. Try again.'; }
+}
+function rpDrawSplits(){
+  const f=rpJobNum(document.getElementById('rpFilter').value), rows=rpSplits.filter(x=>!f||x.job.includes(f));
+  document.getElementById('rpSplitBody').innerHTML=rows.map(x=>`<tr><td>${escH(String(x.approved_at).slice(0,10))}</td><td>${escH(x.job)}</td><td>${escH(x.new_label||'')}</td><td style="text-align:right;">${x.qty}</td><td>${escH(x.stage)}</td><td>${escH(x.reason)}</td><td>${escH(x.approved_by||'')}</td><td>${escH(x.level==='box'?'box':'flat '+(x.n||''))}</td><td><button class="btn-ghost" data-rpsplit="${escH(x.id)}">Reprint</button></td></tr>`).join('')||'<tr><td colspan="9" class="colornote">No approved splits in this range.</td></tr>';
+}
+async function rpReprintSplit(id){
+  const x=rpSplits.find(r=>r.id===id); if(!x) return; const msg=document.getElementById('rpSpMsg'); msg.textContent='Getting labels…';
+  try{ const j=await rpLoadJob(x.job); if(!j){ msg.textContent='Job not found.'; return; }
+    const idx=+String(x.new_box).split('-').pop(), g=(j.groups||[]).find(q=>+q.idx===idx); if(!g){ msg.textContent='That split box is no longer on the job.'; return; }
+    const flats=[]; for(let n=1;n<=(j.parts||[]).length;n++){ const s=await getDoc(doc(db,'flats',x.new_box+'-'+n)); if(s.exists()) flats.push(s.data()); }
+    showSplitLabels({job:j,newIdx:idx,label:g.label,held:g.qty,req:x,flats}); msg.textContent=''; }
+  catch(e){ console.error(e); msg.textContent='Could not get the labels. Try again.'; }
+}
+document.getElementById('rpFind').addEventListener('click', rpFind);
+document.getElementById('rpJob').addEventListener('keydown',e=>{ if(e.key==='Enter') rpFind(); });
+document.getElementById('rpList').addEventListener('click',e=>{ const b=e.target.closest('[data-rpone]'); if(b) rpOne(b.dataset.rpone); });
+document.getElementById('rpSplitDet').addEventListener('toggle',e=>{ if(e.target.open && !rpSplits.length) rpLoadSplits(); });
+document.getElementById('rpDays').addEventListener('change', rpLoadSplits);
+document.getElementById('rpFilter').addEventListener('input', rpDrawSplits);
+document.getElementById('rpSplitBody').addEventListener('click',e=>{ const b=e.target.closest('[data-rpsplit]'); if(b) rpReprintSplit(b.dataset.rpsplit); });
 document.getElementById('jbTest').addEventListener('click', ()=>{
   showLabels({num:'00000', sku:'TEST-SKU-LABEL', design:'TEST DESIGN', parts:['Frame','Slide'], groups:[{idx:1,label:'1A/1B',qty:8,cases:[{label:'1A',qty:4},{label:'1B',qty:4}]}]});
 });
