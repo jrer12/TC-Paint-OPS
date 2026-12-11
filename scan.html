@@ -122,6 +122,7 @@ const withNewReasons = list => { const l=list.slice(), has=x=>l.some(y=>String(y
 const inc = increment;
 const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
 const pkey = e => String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');
+const MM_REASON = 'Parts mismatch';
 const dayKey = (d=new Date()) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const MAKER_STATIONS = ['CNC','Degrease','Blast','Paint','Laser'];
 // One small summary document per day for the admin SQDC page. Written after the step is saved and never awaited,
@@ -190,12 +191,14 @@ function statusOf(i, L, flat, box, sibs){
   const r=recOf(L[i],flat,box);
   if(r && r.state==='done') return 'done';
   if(r && r.state==='in_progress') return 'active';
+  if(box && box.mm_hold && L[i].level==='box') return 'locked';                  // held for a parts mismatch until a lead closes it
   for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box); if(!(p && p.state==='done')) return 'locked'; }
   if(L[i].stage==='Assembly' && !sibs.every(flatDone)) return 'locked';
   return 'ready';
 }
 const effQtyView = (flat, box, sibs) => boxId ? Math.min(gq(box), ...sibs.map(gq)) : gq(flat);
 function whyLocked(i, L, flat, box, sibs){
+  if(box && box.mm_hold && L[i].level==='box') return 'Held for a parts mismatch. A lead has to close it in the planner.';
   for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box);
     if(!(p && p.state==='done')) return p && p.state==='in_progress' ? `${L[k].stage} is still in progress (${p.byName||p.by}).` : `${L[k].stage} has not been logged.`; }
   if(L[i].stage==='Assembly'){ const f=sibs.find(x=>!flatDone(x));
@@ -352,6 +355,7 @@ function render(){
        ${(ctx.bom.colors||[]).length?`<table><tbody>${ctx.bom.colors.map(c=>`<tr><td class="code">${esc(c.code)}</td><td>${esc(c.name||'')}</td><td>${esc(c.part||'')}</td></tr>`).join('')}</tbody></table>`:''}</div>` : '';
   $('view').innerHTML = `
     ${banner}
+    ${boxId&&box.mm_hold?`<div class="banner" style="background:#231d3a;border:1px solid #5b46a8;color:#d9d0ff;font-weight:700">MISMATCH · held until a lead closes it<div class="why">${esc(box.mm_part||'')}${box.mm_belongs?' · belongs to '+esc(box.mm_belongs):''}${box.mm_note?' · '+esc(box.mm_note):''}</div></div>`:''}
     ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
     ${jb.kind==='prototype'?`<div class="banner" style="background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;font-weight:700">PROTOTYPE · not a production job<div class="why">${esc(jb.proto_name||'')}${jb.colors?' · colors: '+esc(jb.colors):''}</div></div>`:''}
     ${jb.kind==='rma'?`<div class="banner" style="background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;font-weight:700">RMA ${esc(jb.rma_no||'')} · SN ${esc(jb.serial||'')} · ${esc(jb.reason||'')}<div class="why">${jb.work==='repair'?'REPAIR: '+esc(jb.repair||'see a lead for the repair needed'):'REPAINT · match '+esc(jb.color||'the unit')}${jb.notes?' · '+esc(jb.notes):''}</div></div>`:''}
@@ -442,7 +446,7 @@ async function doRelease(stage, why){        // hands an in-progress step back t
   });
   if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
 }
-async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy){
+async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy, mm){
   held=+held||0;
   let ru=null;
   await runTransaction(db, async tx=>{
@@ -452,7 +456,7 @@ async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy){
     if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
     const qty=effQty(L[i],flat,box,sibs); if(good<0||bad<0||held<0||good+bad+held!==qty) throw new Error('Good + bad'+(held?' + held':'')+' must equal '+qty);
     const isBox=L[i].level==='box';
-    if(held>0){ if(!HOLD_REASONS.includes(holdWhy)) throw new Error('Pick why the units are held'); if(isBox && stage!=='Assembly' && stage!=='QC') throw new Error('Units can only be held at Assembly, QC or a flat step'); }
+    if(held>0){ if(!HOLD_REASONS.includes(holdWhy) && !(holdWhy===MM_REASON && isBox && stage==='Assembly')) throw new Error('Pick why the units are held'); if(holdWhy===MM_REASON && !(mm && mm.part)) throw new Error('Pick the part that does not match the box'); if(isBox && stage!=='Assembly' && stage!=='QC') throw new Error('Units can only be held at Assembly, QC or a flat step'); }
     let defs=[];
     if(bad>0){
       defs = isBox ? (lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':l.part, reason:l.reason})) : [{qty:bad, part:flat.part, reason}];
@@ -489,8 +493,9 @@ async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy){
     if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};      // prototypes and RMAs are counted on their own, not in yield, waits or delivery
     else if(st==='Paint') ru.vs={[vsKey(stage)]:{g:inc(good), b:inc(bad), n:inc(1), sec:inc(Math.round(sec))}};
     if(held>0 && feedsCompanyNumbers(ctx.job)) ru.held={[slug(holdWhy)]:{label:holdWhy, u:inc(held), n:inc(1)}};
+    if(held>0 && holdWhy===MM_REASON && feedsCompanyNumbers(ctx.job)) ru.mm={rep:{u:inc(held), n:inc(1)}};
     if(held>0){ const sid='S'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);       // the units stay where they are until a lead approves a split label
-      tx.set(doc(db,'split_requests',sid),{id:sid, status:'waiting', at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:box.idx, boxLabel:flat.boxLabel||box.label, level:L[i].level, flat:isBox?'':flat.id, n:isBox?0:flat.n, of:isBox?box.nFlats:flat.of, part:isBox?'':flat.part, stage, qty:held, of_qty:qty, reason:holdWhy, start_at:r.start_at||'', design:(ctx.job||{}).design||'', sku:(ctx.job||{}).sku||'', jkind:kindOf(ctx.job)}); }
+      tx.set(doc(db,'split_requests',sid),{id:sid, status:'waiting', at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:box.idx, boxLabel:flat.boxLabel||box.label, level:L[i].level, flat:isBox?'':flat.id, n:isBox?0:flat.n, of:isBox?box.nFlats:flat.of, part:isBox?'':flat.part, stage, qty:held, of_qty:qty, reason:holdWhy, start_at:r.start_at||'', design:(ctx.job||{}).design||'', sku:(ctx.job||{}).sku||'', jkind:kindOf(ctx.job), ...(holdWhy===MM_REASON?{kind:'mismatch', mm_part:mm.part, mm_belongs:mm.belongs||'', mm_note:mm.note||''}:{})}); }
     defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
       tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
         sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
@@ -587,8 +592,11 @@ function openFinish(stage, level){
     <label for="fnGood">Good</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer good">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnGood" value="${qty}" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more good">+</button></div>
     <label for="fnBad">Bad</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer bad">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnBad" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more bad">+</button></div>
     <label for="fnHeld">Held <span class="dim">(not finished, not bad)</span></label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer held">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnHeld" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more held">+</button></div>
-    <div id="fnHold" class="card" hidden style="border-color:#b8871f;background:#2d2410"><b style="color:#f5c04a" id="fnHoldT"></b><div class="dim">They stay here. A lead approves a split label.</div>
-      <label>Why are they held?<select id="fnHoldWhy"><option value="">— choose —</option>${HOLD_REASONS.map(h=>`<option>${esc(h)}</option>`).join('')}</select></label></div>
+    <div id="fnHold" class="card" hidden style="border-color:#b8871f;background:#2d2410"><b style="color:#f5c04a" id="fnHoldT"></b><div class="dim" id="fnHoldHint">They stay here. A lead approves a split label.</div>
+      <label>Why are they held?<select id="fnHoldWhy"><option value="">— choose —</option>${[...HOLD_REASONS, ...(isBox&&stage==='Assembly'?[MM_REASON]:[])].map(h=>`<option>${esc(h)}</option>`).join('')}</select></label>
+      <div id="fnMm" hidden><label>Which part doesn't match the box?<select id="fnMmPart"><option value="">— choose —</option>${[...new Set((ctx.sibs||[]).map(f=>f.part))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+        <label>Belongs to box (if you know)<input type="text" id="fnMmBel" maxlength="40" placeholder="Box number or job"></label>
+        <label>Note (serial numbers, where you found them)<input type="text" id="fnMmNote" maxlength="200"></label></div></div>
     <div id="fnDef" hidden>
       ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
         :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
@@ -613,10 +621,13 @@ function openFinish(stage, level){
     $('fnLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') drawLines(); });
     $('fnLines').addEventListener('click',e=>{ const t=e.target.closest('[data-lnrm]'); if(t){ lines.splice(+t.dataset.lnrm,1); if(lines.length===1) lines[0].qty=+b.value||0; drawLines(); } });
     $('fnAdd').addEventListener('click',()=>{ lines.push({qty:0,part:'',reason:''}); drawLines(); }); }
+  $('fnHoldWhy').addEventListener('change',()=>{ const m=$('fnHoldWhy').value===MM_REASON; $('fnMm').hidden=!m; $('fnHoldHint').textContent=m?'Only these guns are held. A lead makes a MISMATCH label and closes it when the parts are sorted out.':'They stay here. A lead approves a split label.'; });
   $('fnCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
   $('fnSave').addEventListener('click',()=>{
     const gv=+g.value, bv=+b.value, hv=+h.value||0, holdWhy=$('fnHoldWhy').value, reason=$('fnReason')?$('fnReason').value:'';
     if(hv>0 && !holdWhy){ $('fnMsg').textContent='Pick why the units are held.'; return; }
+    const mm = hv>0 && holdWhy===MM_REASON ? {part:$('fnMmPart').value, belongs:$('fnMmBel').value.trim(), note:$('fnMmNote').value.trim()} : null;
+    if(mm && !mm.part){ $('fnMsg').textContent='Pick the part that does not match the box.'; return; }
     if(bv>0 && !isBox && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
     if(bv>0 && isBox){
       if(lines.some(l=>!l.reason)){ $('fnMsg').textContent='Pick a reason on every line.'; return; }
@@ -624,7 +635,7 @@ function openFinish(stage, level){
       if(lines.reduce((n,l)=>n+(+l.qty||0),0)!==bv || lines.some(l=>!(+l.qty>0))){ $('fnMsg').textContent='The line quantities must add up to '+bv+'.'; return; }
     }
     $('fnSave').disabled=true;
-    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null,hv,holdWhy); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')+(hv?` — ${hv} held, sent to a lead for a split label`:'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null,hv,holdWhy,mm); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')+(hv?(mm?` — ${hv} held for a parts mismatch, sent to a lead`:` — ${hv} held, sent to a lead for a split label`):'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
   });
 }
 </script>

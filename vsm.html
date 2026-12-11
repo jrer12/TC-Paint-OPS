@@ -84,7 +84,7 @@ const t = s => s ? Date.parse(s) : NaN;
 function build(now){
   now = now || Date.now();
   const jobBy = Object.fromEntries(JOBS.map(j=>[j.num,j])), items=[];
-  const skip = o => SKIP.has(o.jkind) || SKIP.has((jobBy[o.job]||{}).kind) || o.stopped;
+  const skip = o => SKIP.has(o.jkind) || SKIP.has((jobBy[o.job]||{}).kind) || o.stopped || o.mm_hold;          // guns held for a parts mismatch wait for a lead, not for the next station
   BOXES.filter(b=>!skip(b)).forEach(b=>{
     const bs=b.boxStages||{}, S=b.stages||{}, guns=b.goodQty||b.qty||0, design=(jobBy[b.job]||{}).design||'', fl=FLATS.filter(f=>f.job===b.job && f.box===b.idx && !skip(f));
     const add=(station,label,rec,sinceMs,q,g)=>items.push({station, job:b.job, design, label, boxKey:b.id, guns:g==null?guns:g, qty:q==null?(g==null?guns:g):q, unit:q==null?'guns':'parts', working:!!(rec&&rec.state==='in_progress'), since:isNaN(sinceMs)?null:sinceMs, by:(rec&&(rec.byName||rec.by))||''});

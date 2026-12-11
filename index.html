@@ -72,7 +72,7 @@
   .ap-chips span.done{background:var(--ok);color:#fff;} .ap-chips span.act{background:var(--safety);color:#fff;font-weight:700;}
   .rc{margin:8px 0;padding:8px;border:1px solid var(--steel-700);border-radius:6px;} .rc input,.rc textarea{width:100%;max-width:420px;display:block;margin-bottom:6px;}
   .ap-now{font-size:.8rem;margin-top:6px;color:var(--paper);} .ap-nowh{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--paper-dim);margin-bottom:2px;} .ap-nowi{padding:2px 0;border-top:1px solid var(--steel-700);} .ap-nowi:first-of-type{border-top:none;} .apflag{display:inline-block;margin:5px 5px 0 0;font-size:.72rem;padding:2px 8px;border-radius:10px;background:#4a2321;border:1px solid var(--danger);color:#f0b6b2;}
-  .sp-panel{border:2px solid #b8871f;background:#2d2410;border-radius:10px;padding:10px 12px;margin:0 0 12px;} .sp-panel h3{margin:0 0 6px;font-size:.95rem;color:#f5c04a;} .sp-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);} .sp-row .sp-main{flex:1;min-width:220px;} .sp-row small{display:block;color:var(--paper-dim);font-size:.72rem;} .sp-btn{background:#c98a10;color:#1a1c1f;font-weight:700;} body.apdash .sp-btn,body.apdash .sp-panel .colornote{display:none;}
+  .sp-panel{border:2px solid #b8871f;background:#2d2410;border-radius:10px;padding:10px 12px;margin:0 0 12px;} .sp-panel h3{margin:0 0 6px;font-size:.95rem;color:#f5c04a;} .sp-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);} .sp-row .sp-main{flex:1;min-width:220px;} .sp-row small{display:block;color:var(--paper-dim);font-size:.72rem;} .sp-btn{background:#c98a10;color:#1a1c1f;font-weight:700;} .mm-panel{border-color:#5b46a8;background:#231d3a;} .mm-panel h3{color:#cbbdff;} .mm-panel .sp-btn{background:#6d4fc9;color:#fff;} .mm-tag{display:inline-block;background:#6d4fc9;color:#fff;font-size:.68rem;font-weight:800;letter-spacing:.04em;border-radius:4px;padding:1px 6px;} body.apdash .mm-panel{display:none;} body.apdash .sp-btn,body.apdash .sp-panel .colornote{display:none;}
   .rw-panel{border:2px solid var(--danger);background:#2e1c1b;border-radius:10px;padding:10px 12px;margin:0 0 12px;}
   .rw-panel h3{margin:0 0 6px;font-size:.95rem;color:#f0b6b2;} .rw-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--steel-700);}
   .rw-row .rw-main{flex:1;min-width:220px;} .rw-row small{display:block;color:var(--paper-dim);font-size:.72rem;}
@@ -778,6 +778,7 @@ const QRX=(function(){
 // "Your apps" → the web app (</>) → SDK setup and configuration.
 // =====================================================================
 import { doc, setDoc, collection, writeBatch, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import * as FSX from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";   // for increment(), used when a mismatch is closed
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { firebaseConfig, db, auth, needCommon, navHtml, isLeadRole, kindOf, feedsCompanyNumbers, workSec as workSecC, defaultShift, shiftFromDoc, HOLD_REASONS, getDoc, onSnapshot, runTransaction, getDocs } from "./common.js?v=4";
 needCommon(4);
@@ -2367,6 +2368,8 @@ document.addEventListener('click', e=>{
   if(t.dataset.rwdismiss){ dismissRework(t.dataset.rwdismiss); return; }
   if(t.dataset.spok){ approveSplit(t.dataset.spok); return; }
   if(t.dataset.spno){ dismissSplit(t.dataset.spno); return; }
+  if(t.dataset.mmsw){ closeMismatch(t.dataset.mmsw,'swapped'); return; }
+  if(t.dataset.mmbad){ closeMismatch(t.dataset.mmbad,'bad'); return; }
   if(!rwState) return;
   if(t.dataset.rwup!==undefined||t.dataset.rwdown!==undefined){ const i=+(t.dataset.rwup??t.dataset.rwdown), j=t.dataset.rwup!==undefined?i-1:i+1;
     if(j>=0&&j<rwState.order.length){ const o=rwState.order; [o[i],o[j]]=[o[j],o[i]]; drawRework(); } return; }
@@ -2393,14 +2396,20 @@ async function dismissRework(key){
 }
 function renderSplits(){
   const el=document.getElementById('apSplit'); if(!el) return;
-  const a=(APP.splits||[]).filter(s=>s.status==='waiting').sort((x,y)=>String(x.at).localeCompare(String(y.at)));
-  if(!a.length){ el.innerHTML=''; return; }
-  const tot=a.reduce((n,s)=>n+(s.qty||0),0), ago=t=>{ const h=(Date.now()-Date.parse(t))/3600000; return h<1?Math.max(1,Math.round(h*60))+' min':h.toFixed(1)+' h'; };
-  el.innerHTML=`<div class="sp-panel"><h3>Split waiting · ${tot} unit${tot===1?'':'s'} held back · approve to make a split label, or dismiss</h3>${a.map(s=>{
+  const all=(APP.splits||[]).filter(s=>s.status==='waiting').sort((x,y)=>String(x.at).localeCompare(String(y.at))), a=all.filter(s=>s.kind!=='mismatch'), mw=all.filter(s=>s.kind==='mismatch'), mo=(APP.mmOpen||[]).slice().sort((x,y)=>String(x.at).localeCompare(String(y.at)));
+  if(!all.length && !mo.length){ el.innerHTML=''; return; }
+  const ago=t=>{ const h=(Date.now()-Date.parse(t))/3600000; return h<1?Math.max(1,Math.round(h*60))+' min':h<48?h.toFixed(1)+' h':Math.round(h/24)+' days'; };
+  const tot=a.reduce((n,s)=>n+(s.qty||0),0);
+  const mmInfo=s=>`<small>${s.mm_belongs?'Belongs to '+escH(s.mm_belongs)+' · ':''}${s.mm_note?'Note: '+escH(s.mm_note)+' · ':''}entered by ${escH(s.byName||s.by)} · ${ago(s.at)} ago</small>`;
+  el.innerHTML=(a.length?`<div class="sp-panel"><h3>Split waiting · ${tot} unit${tot===1?'':'s'} held back · approve to make a split label, or dismiss</h3>${a.map(s=>{
     const isBox=s.level==='box';
     return `<div class="sp-row"><div class="sp-main"><b>SPLIT WAITING</b> · Job ${escH(s.job)} · ${isBox?'Box '+escH(s.boxLabel):escH(String(s.part||'').toUpperCase())+' '+s.n+'/'+s.of} · <b>${s.qty}</b> of ${s.of_qty} ${isBox?'guns':'parts'} held at ${escH(s.stage)}
       <small>${escH(s.reason)} · entered by ${escH(s.byName||s.by)} · waiting ${ago(s.at)}</small></div>
-      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create split ${isBox?'box':'flat'} &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`; }).join('')}</div>`;
+      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create split ${isBox?'box':'flat'} &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`; }).join('')}</div>`:'')
+  +(mw.length?`<div class="sp-panel mm-panel"><h3><span class="mm-tag">MISMATCH</span> ${mw.length} parts mismatch${mw.length===1?'':'es'} waiting · approve to hold the guns in a MISMATCH box and print its label</h3>${mw.map(s=>`<div class="sp-row"><div class="sp-main"><b>MISMATCH WAITING</b> · Job ${escH(s.job)} · Box ${escH(s.boxLabel)} · ${escH(String(s.mm_part||'').toUpperCase())} · <b>${s.qty}</b> of ${s.of_qty} guns held at ${escH(s.stage)}${mmInfo(s)}</div>
+      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create MISMATCH box &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`).join('')}</div>`:'')
+  +(mo.length?`<div class="sp-panel mm-panel"><h3><span class="mm-tag">MISMATCH</span> ${mo.length} open · close each one when the parts are sorted out</h3>${mo.map(s=>`<div class="sp-row"><div class="sp-main"><b>MISMATCH OPEN</b> · Job ${escH(s.job)} · box ${escH(s.new_label||'')} (from ${escH(s.boxLabel)}) · ${escH(String(s.mm_part||'').toUpperCase())} · <b>${s.qty}</b> gun${s.qty===1?'':'s'} held${mmInfo(s)}</div>
+      <button class="btn sp-btn" data-mmsw="${escH(s.id)}">Close: parts swapped back</button><button class="btn-ghost" data-mmbad="${escH(s.id)}">Close: parts can't be found (bad guns)</button></div>`).join('')}</div>`:'');
 }
 async function dismissSplit(id){
   const s=(APP.splits||[]).find(x=>x.id===id); if(!s) return;
@@ -2408,6 +2417,38 @@ async function dismissSplit(id){
   try{ await runTransaction(db, async tx=>{ const r=doc(db,'split_requests',id), x=await tx.get(r); if(!x.exists()||x.data().status!=='waiting') throw new Error('gone'); tx.set(r,{...x.data(), status:'dismissed', dismissed_by:userEmail(), dismissed_at:new Date().toISOString()}); });
     toast('Split dismissed'); }
   catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
+}
+const mmSlug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
+async function closeMismatch(id, how){
+  const s=(APP.mmOpen||[]).find(x=>x.id===id); if(!s) return;
+  const bad=how==='bad';
+  if(!confirm(bad?`Record ${s.qty} gun${s.qty===1?'':'s'} (job ${s.job}, box ${s.new_label}) as BAD?\n\nThe parts can't be found, so these guns are written off. No rework job is created. This is logged with your name.`
+    :`Close this mismatch?\n\nThe parts were swapped back, so the ${s.qty} held gun${s.qty===1?'':'s'} (box ${s.new_label}) can go through Assembly. This is logged with your name.`)) return;
+  const by=userEmail(), at=new Date().toISOString(), increment=FSX.increment;
+  const dk=(()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+  try{
+    let job=null;
+    await runTransaction(db, async tx=>{
+      const rr=doc(db,'split_requests',id), rs=await tx.get(rr); if(!rs.exists()||rs.data().mm_state!=='open') throw new Error('gone'); const req=rs.data();
+      const br=doc(db,'boxes',req.new_box), bs=await tx.get(br); if(!bs.exists()) throw new Error('nobox'); const box=bs.data();
+      const jr=doc(db,'jobs',req.job), js=await tx.get(jr); job=js.exists()?js.data():null;
+      const flats=[]; for(let n=1;n<=(box.nFlats||0);n++){ const fs=await tx.get(doc(db,'flats',req.new_box+'-'+n)); if(fs.exists()) flats.push(fs.data()); }
+      if(bad){
+        tx.update(br,{open:false, mm_hold:false, mm_bad:true, status:'done', mm_closed_by:by, mm_closed_at:at});
+        flats.forEach(f=>tx.update(doc(db,'flats',f.id),{open:false}));
+        const did='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+        tx.set(doc(db,'defects',did),{id:did, at, by, byName:by, made_by:[], job:req.job, box:box.idx, boxLabel:box.label, flat:'', part:req.mm_part||'', sku:req.sku||'', design:req.design||'', stage:'Assembly', level:'box',
+          qty_bad:req.qty, qty_good:0, reason:'Parts mismatch', note:req.mm_note||'', rework:'dismissed', dismissed_by:by, dismissed_at:at, mismatch:id});
+      }else tx.update(br,{mm_hold:false, mm_closed_by:by, mm_closed_at:at});
+      tx.set(rr,{...req, mm_state:'closed', mm_outcome:how, mm_closed_by:by, mm_closed_at:at});
+    });
+    if(job && feedsCompanyNumbers(job)){          // the daily summary, so SQDC sees it; a denied write never blocks the close
+      const q=s.qty, ru={date:dk, mm:{[bad?'bad':'sw']:{u:increment(q), n:increment(1)}}};
+      if(bad){ ru.st={Assembly:{b:increment(q)}}; ru.rsn={parts_mismatch:{label:'Parts mismatch', n:increment(q), st:{Assembly:increment(q)}}}; ru.sku={[mmSlug(s.sku)]:{label:s.sku||'', design:s.design||'', bad:increment(q)}}; }
+      try{ await setDoc(doc(db,'daily',dk),ru,{merge:true}); }catch(e){ console.warn('daily summary skipped', e && e.code); }
+    }
+    toast(bad?'Closed. The guns are recorded as bad.':'Closed. The guns can go through Assembly.');
+  }catch(e){ console.error(e); toast(e.message==='gone'?'Someone already closed this one':(e && e.code==='permission-denied'?'Only leads and admins can close mismatches':'Could not close it. Try again.')); }
 }
 const BOX_STEP_ORDER=['Disassembly','Assembly','QC'];
 async function approveSplit(id){
@@ -2420,11 +2461,11 @@ async function approveSplit(id){
       const br=doc(db,'boxes',req.job+'-'+req.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('nobox'); const box=bs.data();
       const sibs=[]; for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',req.job+'-'+req.box+'-'+n)); if(s.exists()) sibs.push(s.data()); }
       const groups=job.groups||[], newIdx=Math.max(0,...groups.map(g=>+g.idx||0),+box.idx||0)+1, held=req.qty, gqv=o=>o.goodQty!=null?o.goodQty:o.qty;
-      const base=String(box.label||box.idx), used=groups.filter(g=>String(g.label).startsWith(base+'-S')).length, label=base+'-S'+(used?used+1:'');
+      const base=String(box.label||box.idx), used=groups.filter(g=>String(g.label).startsWith(base+'-S')).length, isMM=req.kind==='mismatch', sfx=isMM?'-M':'-S', used2=groups.filter(g=>String(g.label).startsWith(base+sfx)).length, label=base+sfx+(used2?used2+1:'');
       const bkeep={}; const bi=req.level==='box'?BOX_STEP_ORDER.indexOf(req.stage):1;
       Object.entries(box.stages||{}).forEach(([k,v])=>{ if(v && v.state==='done' && BOX_STEP_ORDER.indexOf(k)>=0 && BOX_STEP_ORDER.indexOf(k)<bi) bkeep[k]=JSON.parse(JSON.stringify(v)); });
       const nb=id2=>req.job+'-'+newIdx+(id2?'-'+id2:'');
-      tx.set(doc(db,'boxes',nb()),{...box, id:nb(), idx:newIdx, label, cases:[], qty:held, goodQty:held, stages:bkeep, cur:null, curBy:null, status:'in_progress', open:true, split_of:box.id, split_reason:req.reason, split_by:req.by, split_approved_by:by, created_by:by, created_at:at});
+      tx.set(doc(db,'boxes',nb()),{...box, id:nb(), idx:newIdx, label, cases:[], qty:held, goodQty:held, stages:bkeep, cur:null, curBy:null, status:'in_progress', open:true, split_of:box.id, split_reason:req.reason, split_by:req.by, split_approved_by:by, created_by:by, created_at:at, ...(isMM?{mm_hold:true, mm_request:id, mm_part:req.mm_part||'', mm_belongs:req.mm_belongs||'', mm_note:req.mm_note||''}:{})});
       const fl=[];
       sibs.forEach(f=>{
         const isHeld=req.level==='flat' && f.id===req.flat, order=f.route||[], hi=order.indexOf(req.stage), kept={};
@@ -2435,23 +2476,23 @@ async function approveSplit(id){
       });
       fl.forEach(x=>tx.set(doc(db,'flats',x.nf.id),x.nf));
       tx.update(br,{qty:Math.max(0,(box.qty||0)-held), ...(req.level==='box'?{}:{goodQty:Math.max(0,gqv(box)-held)})});
-      const ng=groups.map(g=>String(g.idx)===String(box.idx)?{...g,qty:Math.max(0,(g.qty||0)-held)}:g); ng.push({idx:newIdx,label,qty:held,cases:[],split_of:box.idx});
+      const ng=groups.map(g=>String(g.idx)===String(box.idx)?{...g,qty:Math.max(0,(g.qty||0)-held)}:g); ng.push({idx:newIdx,label,qty:held,cases:[],split_of:box.idx,...(isMM?{mm:true}:{})});
       tx.update(jr,{groups:ng});
-      tx.set(rr,{...req, status:'approved', approved_by:by, approved_at:at, new_box:nb(), new_label:label});
+      tx.set(rr,{...req, status:'approved', approved_by:by, approved_at:at, new_box:nb(), new_label:label, ...(isMM?{mm_state:'open'}:{})});
       return {job, newIdx, label, held, req, flats:fl.map(x=>x.nf)};
     });
-    toast(`Split ${res.req.level==='box'?'box':'flat'} created`);
+    toast(res.req.kind==='mismatch'?'MISMATCH box created. Close it when the parts are sorted out.':`Split ${res.req.level==='box'?'box':'flat'} created`);
     showSplitLabels(res);
   }catch(e){ console.error(e); if(btn) btn.disabled=false; toast(e.message==='gone'?'Someone already handled this one':(e && e.code==='permission-denied'?'Only leads and admins can approve splits':'Could not create it. Try again.')); }
 }
-function splitBoxLabelHtml(job, newIdx, label, qty){ return labelShell([`SPLIT ${job.num}`, `${job.design||''} BOX:${label}`, `${job.sku} Qty: ${qty}`], new URL('scan.html', location.href).href+'?b='+job.num+'-'+newIdx, true); }
+function splitBoxLabelHtml(job, newIdx, label, qty, word){ return labelShell([`${word||'SPLIT'} ${job.num}`, `${job.design||''} BOX:${label}`, `${job.sku} Qty: ${qty}`], new URL('scan.html', location.href).href+'?b='+job.num+'-'+newIdx, true); }
 function splitFlatLabelHtml(job, newIdx, f){ return labelShell([`SPLIT ${job.num}`, `${job.design||''} FLAT ${f.n}/${f.of}`, `${String(f.part).toUpperCase()} QTY ${f.qty}`], new URL('scan.html', location.href).href+'?f='+job.num+'-'+newIdx+'-'+f.n, true); }
 function showSplitLabels(res){
-  const {job,newIdx,label,held,flats}=res, box=[splitBoxLabelHtml(job,newIdx,label,held)];
+  const {job,newIdx,label,held,flats}=res, isMM=res.req&&res.req.kind==='mismatch', box=[splitBoxLabelHtml(job,newIdx,label,held,isMM?'MISMATCH':'SPLIT')];
   const flat=flats.filter(f=>(f.route||[]).some(s=>!(f.stages[s]&&f.stages[s].state==='done'))).map(f=>splitFlatLabelHtml(job,newIdx,f));
   lastLabels={box, flat, all:[...box,...flat]};
   document.getElementById('jbPreview').innerHTML='<div class="jb-subhead">Box label (QR opens the box screen)</div>'+box.join('')+(flat.length?'<div class="jb-subhead">Flat labels (QR)</div>'+flat.join(''):'');
-  document.getElementById('jbPreviewTitle').textContent=`SPLIT ${job.num} · box ${label} · ${held} gun${held===1?'':'s'} · ${box.length} box label · ${flat.length} flat label${flat.length===1?'':'s'}`;
+  document.getElementById('jbPreviewTitle').textContent=`${isMM?'MISMATCH':'SPLIT'} ${job.num} · box ${label} · ${held} gun${held===1?'':'s'} · ${box.length} box label · ${flat.length} flat label${flat.length===1?'':'s'}`;
   document.querySelector('.tabbtn[data-tab="jobs"]').click();
   const p=document.getElementById('jbPreviewPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -2494,7 +2535,7 @@ function apProgressHtml(gr){
     <div class="ap-bar"><i style="width:${pr.pct}%"></i></div>
     <div class="ap-chips">${pr.chips.map(c=>`<span class="${c.done===c.total?'done':(c.active||c.done)?'act':''}">${escH(c.stage)} ${c.done}/${c.total}</span>`).join('')}</div>
     ${pr.now.length?`<div class="ap-now"><div class="ap-nowh">Now</div>${pr.now.slice(0,8).map(t=>`<div class="ap-nowi">${escH(t)}</div>`).join('')}${pr.now.length>8?`<div class="ap-nowi colornote">+ ${pr.now.length-8} more</div>`:''}</div>`:''}
-    ${(job.groups||[]).filter(g=>g.split_of!=null).map(g=>`<span class="apflag" style="border-color:#b8871f;color:#f5c04a">SPLIT box ${escH(g.label)} · ${g.qty} gun${g.qty===1?'':'s'}</span>`).join('')}${pr.bad?`<span class="apflag">${pr.bad} bad so far</span>`:''}${pr.rework?`<span class="apflag">${pr.rework} waiting for rework</span>`:''}${pr.blocked?`<span class="apflag">${pr.blocked} blocked scan${pr.blocked>1?'s':''} (24h)</span>`:''}${pr.over?`<span class="apflag">override used</span>`:''}</div>`).join('');
+    ${(job.groups||[]).filter(g=>g.split_of!=null).map(g=>`<span class="apflag" style="${g.mm?'border-color:#6d4fc9;color:#cbbdff':'border-color:#b8871f;color:#f5c04a'}">${g.mm?'MISMATCH':'SPLIT'} box ${escH(g.label)} · ${g.qty} gun${g.qty===1?'':'s'}</span>`).join('')}${pr.bad?`<span class="apflag">${pr.bad} bad so far</span>`:''}${pr.rework?`<span class="apflag">${pr.rework} waiting for rework</span>`:''}${pr.blocked?`<span class="apflag">${pr.blocked} blocked scan${pr.blocked>1?'s':''} (24h)</span>`:''}${pr.over?`<span class="apflag">override used</span>`:''}</div>`).join('');
 }
 const PART_LABEL = {frame:'Frame', slide:'Slide', barrel:'Barrel', mag_base_plate:'Mag base', small_parts:'Small parts'};
 function renderActiveProjects(){
@@ -2610,6 +2651,7 @@ function attachJobListeners(){
   arrQ(query(collection(db,'flats'), where('open','==',true)), a=>{ APP.flats=a; });
   arrQ(query(collection(db,'defects'), where('rework','==','waiting')), a=>{ APP.defects=a; });
   arrQ(query(collection(db,'split_requests'), where('status','==','waiting')), a=>{ APP.splits=a; });
+  arrQ(query(collection(db,'split_requests'), where('mm_state','==','open')), a=>{ APP.mmOpen=a; });
   try{ const since=new Date(Date.now()-86400000).toISOString();
     unsubs.push(onSnapshot(query(collection(db,'blocked_scans'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
   unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; }, note));
@@ -2915,7 +2957,7 @@ function rpLabelsFor(j){        // one entry per label this job has, built the s
   const parts=j.parts||[], out=[], tag=j.kind==='rework'?'':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'';
   (j.groups||[]).forEach(g=>{
     const split=g.split_of!=null;
-    if(split) out.push({kind:'box', text:`SPLIT box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty)});
+    if(split) out.push({kind:'box', text:`${g.mm?'MISMATCH':'SPLIT'} box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty,g.mm?'MISMATCH':'SPLIT')});
     else (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
     parts.forEach((pn,i)=>out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} parts`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}));
   });
