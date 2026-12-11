@@ -82,10 +82,10 @@
   .ap-card.k-prototype{border-color:#7f77dd;} .ap-card.k-rma{border-color:#1d9e75;} .ap-kinfo{font-size:.78rem;color:var(--paper-dim);margin:4px 0;} .ap-kinfo b{color:var(--paper);}
   .ap-sum .clickable{cursor:pointer;} .ap-sum .clickable.on{border-color:var(--danger);} .ap-rwl td{vertical-align:top;} .ap-rwl .why{color:var(--safety);font-weight:700;} .ap-rwl .late{border:1px solid var(--danger);border-radius:4px;padding:0 5px;color:var(--danger);font-size:.7rem;white-space:nowrap;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
   .ap-blocked table{width:100%;border-collapse:collapse;} .ap-blocked td,.ap-blocked th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);}
-  #rwOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on{display:flex;}
-  #rwOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;}
-  #rwOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
-  #rwOv .rt button{padding:1px 8px;}
+  #rwOv,#reOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on,#reOv.on{display:flex;}
+  #rwOv .box,#reOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;}
+  #rwOv h3,#reOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt,#reOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
+  #rwOv .rt button,#reOv .rt button{padding:1px 8px;}
   body.apdash .rw-btn,body.apdash .rw-panel .colornote{display:none;}
   /* dashboard (TV) mode */
   #apDashBar,#apLightbox{display:none;}
@@ -2344,7 +2344,10 @@ function openRework(key){
   const oj=APP.jobs.find(j=>j.num===g.items[0].job)||{};
   const orig=[...new Set(((APP.skuRoutes[g.sku]&&APP.skuRoutes[g.sku].partRoutes&&APP.skuRoutes[g.sku].partRoutes[g.part])||['Blast','Paint','Laser']).map(stationOf).filter(x=>RW_STAGES.includes(x)))];
   const failedIdx=g.items.map(d=>orig.indexOf(stationOf(d.stage))).filter(i=>i>=0); const from=failedIdx.length?Math.min(...failedIdx):0;
-  const on=orig.slice(from).filter(s=>RW_STAGES.includes(s)); const order=[...on, ...RW_STAGES.filter(s=>!on.includes(s))];
+  let on=orig.slice(from).filter(s=>RW_STAGES.includes(s));
+  if(g.items.some(d=>stationOf(d.stage)==='Paint') && !on.includes('Blast')) on=['Blast',...on];        // almost every paint defect has to be stripped and re-blasted first; the lead can untick it
+  if(!g.items.some(d=>stationOf(d.stage)==='Laser')) on=on.filter(s=>s!=='Laser');                   // Laser is only ticked when the defect was found at Laser; otherwise the lead adds it
+  const order=[...on, ...RW_STAGES.filter(s=>!on.includes(s))];
   const asmOnly=g.items.every(d=>d.reason==='Assembled Incorrectly');          // put together wrong: straight back to Assembly, then QC. No paint steps.
   rwState={g, oj, order, on:new Set(asmOnly?[]:on), sel:new Set(g.items.map(d=>d.id)), assem:true, disasm:false, asmOnly};
   drawRework();
@@ -2418,6 +2421,48 @@ async function dismissSplit(id){
     toast('Split dismissed'); }
   catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
 }
+let reState=null;
+function canEditRoute(j){                                           // only before anything is scanned on any flat
+  if(!(APP.role==='lead'||APP.role==='admin') || !j || !j.groups || j.open===false || j.status==='stopped') return false;
+  const fl=jobFlats(j); return fl.length>0 && fl.every(f=>f.status==='new' && !Object.keys(f.stages||{}).length);
+}
+function openRouteEdit(num){
+  const j=APP.jobs.find(x=>x.num===num); if(!j||!canEditRoute(j)){ toast('This job has already started, so its route is locked.'); return; }
+  const routes={}; (j.parts||[]).forEach(p=>{ routes[p]=((j.partRoutes||{})[p]||[]).slice(); });
+  reState={num, routes, rework:j.kind==='rework'}; renderRouteEdit();
+}
+function renderRouteEdit(){
+  const st=reState, el=document.getElementById('reOv'); if(!st) return; const choices=st.rework?RW_STAGES:FLAT_STAGES;
+  el.innerHTML=`<div class="box"><h3>Edit route · ${st.rework?'':'JOB-'}${escH(st.num)}</h3><div class="colornote" style="margin-bottom:8px">Nothing has been scanned on this job yet, so the route can still change. It changes every flat of that part.${st.rework?'':' Degrease is added automatically before Blast.'}</div>
+   ${Object.keys(st.routes).map((p,pi)=>{ const r=st.routes[p], left=choices.filter(s=>!r.some(x=>stationOf(x)===s));
+     return `<div style="margin:10px 0"><b>${escH(p)}</b>${r.map((s,i)=>`<div class="rt"><span style="min-width:150px">${i+1}. ${escH(s)}</span><button class="btn-ghost" data-remv="${pi}:${i}:-1">↑</button><button class="btn-ghost" data-remv="${pi}:${i}:1">↓</button><button class="btn-ghost" data-rerm="${pi}:${i}">Remove</button></div>`).join('')||'<div class="colornote">No steps yet. Add one.</div>'}
+       <select data-readd="${pi}"><option value="">+ add a step…</option>${left.map(s=>`<option>${escH(s)}</option>`).join('')}</select></div>`; }).join('')}
+   <div class="colornote" id="reMsg" style="color:var(--danger)"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="reSave">Save route</button><button class="btn-ghost" id="reCancel">Cancel</button></div></div>`;
+  el.classList.add('on');
+}
+async function saveRouteEdit(){
+  const st=reState, msg=document.getElementById('reMsg'), cur=APP.jobs.find(x=>x.num===st.num);
+  if(!cur||!canEditRoute(cur)){ msg.textContent='Someone has started this job. The route is locked now.'; return; }
+  const out={}; for(const p of Object.keys(st.routes)){ const r=st.routes[p].slice(); if(!r.length){ msg.textContent=p+' needs at least one step.'; return; } out[p]=st.rework?r:fixRoute(r); }
+  const was=p=>(cur.partRoutes||{})[p]||[], changed=Object.keys(out).filter(p=>JSON.stringify(out[p])!==JSON.stringify(was(p)));
+  if(!changed.length){ document.getElementById('reOv').classList.remove('on'); reState=null; toast('No change'); return; }
+  const by=userEmail(), at=new Date().toISOString(), log=(cur.route_log||[]).concat(changed.map(p=>({at,by,part:p,from:was(p),to:out[p]})));
+  const upd=jobFlats(cur).filter(f=>changed.includes(f.part)); msg.textContent='Saving…';
+  try{
+    for(let i=0;i===0||i<upd.length;i+=400){ const b=writeBatch(db);
+      if(i===0) b.update(doc(db,'jobs',cur.num),{partRoutes:{...(cur.partRoutes||{}),...out}, route_log:log, route_edited_by:by, route_edited_at:at});
+      upd.slice(i,i+400).forEach(f=>b.update(doc(db,'flats',f.id),{route:out[f.part]})); await b.commit(); }
+    document.getElementById('reOv').classList.remove('on'); reState=null; toast('Route updated on '+upd.length+' flat'+(upd.length===1?'':'s'));
+  }catch(e){ console.error(e); msg.textContent=(e&&e.code==='permission-denied')?'Only leads and admins can change a route.':'Could not save. Try again.'; }
+}
+document.getElementById('reOv').addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t||!reState) return;
+  if(t.id==='reCancel'){ document.getElementById('reOv').classList.remove('on'); reState=null; return; }
+  if(t.id==='reSave'){ saveRouteEdit(); return; }
+  if(t.dataset.remv){ const [pi,i,d]=t.dataset.remv.split(':').map(Number), r=reState.routes[Object.keys(reState.routes)[pi]], j=i+d; if(r&&j>=0&&j<r.length){ [r[i],r[j]]=[r[j],r[i]]; renderRouteEdit(); } return; }
+  if(t.dataset.rerm){ const [pi,i]=t.dataset.rerm.split(':').map(Number); reState.routes[Object.keys(reState.routes)[pi]].splice(i,1); renderRouteEdit(); }
+});
+document.getElementById('reOv').addEventListener('change',e=>{ const s=e.target.closest('select[data-readd]'); if(!s||!s.value||!reState) return; reState.routes[Object.keys(reState.routes)[+s.dataset.readd]].push(s.value); renderRouteEdit(); });
 const mmSlug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
 async function closeMismatch(id, how){
   const s=(APP.mmOpen||[]).find(x=>x.id===id); if(!s) return;
@@ -3037,7 +3082,7 @@ function renderJobsList(){
       <td style="font-size:.74rem;">${desc}</td>
       <td class="num">${legacy?(j.bins||[]).length:(j.groups||[]).reduce((s,g)=>s+(g.cases||[]).length,0)}</td><td class="num">${j.total||0}</td>
       <td style="font-size:.72rem;color:var(--paper-dim);">${escH(String(j.created_at||'').slice(0,10))}<br>${escH(j.created_by||'')}</td>
-      <td>${legacy?'':`<button class="btn-ghost" data-jblabels="${escH(j.num)}">Labels</button> `}${(lead&&!legacy&&j.open!==false)?`<button class="btn-ghost" data-jbstop="${escH(j.num)}">Stop</button> `:''}${(lead&&j.status==='stopped')?`<button class="btn-ghost" data-jbresume="${escH(j.num)}">Resume</button> `:''}${(adm||(lead&&untouched))?`<button class="btn-ghost" data-jbdel="${escH(j.num)}">Delete</button> `:''}${adm?`<button class="btn-ghost" data-jbdelall="${escH(j.num)}" title="Also removes its defects, scan log and any rework jobs made only from it">Delete all</button>`:''}</td></tr>`;
+      <td>${legacy?'':`<button class="btn-ghost" data-jblabels="${escH(j.num)}">Labels</button> `}${(lead&&!legacy&&j.open!==false)?`<button class="btn-ghost" data-jbstop="${escH(j.num)}">Stop</button> `:''}${canEditRoute(j)?`<button class="btn-ghost" data-jbroute="${escH(j.num)}">Edit route</button> `:''}${(lead&&j.status==='stopped')?`<button class="btn-ghost" data-jbresume="${escH(j.num)}">Resume</button> `:''}${(adm||(lead&&untouched))?`<button class="btn-ghost" data-jbdel="${escH(j.num)}">Delete</button> `:''}${adm?`<button class="btn-ghost" data-jbdelall="${escH(j.num)}" title="Also removes its defects, scan log and any rework jobs made only from it">Delete all</button>`:''}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="colornote">No jobs yet.</td></tr>';
 }
 // ---------- stop / resume / delete a job ----------
@@ -3090,6 +3135,7 @@ document.getElementById('jbBody').addEventListener('click', async e=>{
   const d=e.target.dataset; if(!d) return;
   if(d.jblabels){ const j=findJob(d.jblabels); if(j) showLabels(j); }
   else if(d.jbstop) setJobStopped(d.jbstop,true);
+  else if(d.jbroute) openRouteEdit(d.jbroute);
   else if(d.jbresume) setJobStopped(d.jbresume,false);
   else if(d.jbdel) removeJob(d.jbdel,false);
   else if(d.jbdelall) removeJob(d.jbdelall,true);
@@ -3400,6 +3446,7 @@ boot();
 </script>
 <div id="labelSheet"></div>
 <div id="rwOv"></div>
+<div id="reOv"></div>
 <div id="apLightbox"><img alt=""><div></div></div>
 </body>
 </html>
