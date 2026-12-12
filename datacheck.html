@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TC Data check</title>
+<style>
+:root{--bg:#1a1c1f;--card:#23262b;--card2:#2c3036;--line:#3a3f46;--paper:#f2f2f2;--dim:#9aa1a9;--safety:#e8590c;--ok:#4caf6a;--warn:#f0b429;--bad:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:3px solid var(--safety)}
+header b{font-size:1.15rem}
+.who{color:var(--dim);font-size:.85rem}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hnavs{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:var(--card);color:var(--paper);border:none;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.seg button.on{background:var(--card2);font-weight:700;box-shadow:inset 0 -3px 0 var(--safety)}
+.tg{background:var(--card);color:var(--paper);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.go{background:var(--safety);border-color:var(--safety);font-weight:700;color:#fff} .go:disabled{opacity:.5;cursor:wait}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px} .kpi .l{color:var(--dim);font-size:.8rem} .kpi .v{font-size:1.5rem;font-weight:700}
+.card{margin:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow-x:auto}
+.card h3{margin:0 0 6px;font-size:1rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--dim);font-weight:500;font-size:.78rem;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:.72rem;font-weight:800;border-radius:5px;padding:2px 7px;color:#fff;background:var(--bad)} .pill.ok{background:var(--ok)} .pill.sk{background:#6b7480}
+.note{color:var(--dim);font-size:.8rem;margin:0 16px 14px}
+.login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px} .login input{width:100%;margin:6px 0;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px}
+.msg{max-width:520px;margin:60px auto;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+code{background:var(--card2);padding:1px 5px;border-radius:4px}
+</style></head><body>
+<div id="login" class="login" hidden><h2 style="margin:0 0 6px">TC Data check</h2><div class="who">Admins only. Sign in with your work email.</div>
+  <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn" class="tg go">Sign in</button><div id="lgMsg" class="who" style="margin-top:6px"></div></div>
+<div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
+<main id="app" hidden>
+<header><div><b>Data check</b><div class="who">Compares jobs, boxes, flats, requests and SQDC summaries against 12 rules. Read only, it never changes anything.</div></div>
+ <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="range"><button data-d="7">7 days</button><button data-d="14" class="on">14 days</button><button data-d="30">30 days</button></div>
+ <button class="tg go" id="runBtn">Run check</button><button class="tg" id="csvBtn" hidden>Download</button><button class="tg" id="outBtn">Sign out</button></div></header>
+<div class="card" id="intro" style="font-size:.9rem">Press <b>Run check</b>. It reads every open job, box and flat, every waiting request and waiting rework, and the SQDC summaries for the days chosen. The number of documents read is shown afterwards. Nothing runs until you press the button.</div>
+<div class="kpis" id="kpis" hidden></div>
+<div class="card" id="probCard" hidden><h3>Problems found</h3><table id="probs"></table></div>
+<div class="card" id="ruleCard" hidden><h3>All 12 rules</h3><table id="rules"></table></div>
+<div class="note" id="note"></div>
+</main>
+<script type="module">
+import { db, auth, needCommon, navHtml, isAdminRole, getDoc, getDocs, feedsCompanyNumbers } from "./common.js?v=4";
+needCommon(4);
+import { collection, query, where, doc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
+const stationOf = s => String(s).split(':')[0].trim();
+const MM_REASON = 'Parts mismatch';
+let DAYS = 14, LAST = null;
+
+const RULES = [
+ ['I1','Step counts add up','Good, bad and held are whole numbers and never add to more than the box or flat quantity (jobs that were split are skipped)'],
+ ['I2','Flat gun count','Each flat\'s gun count equals the good count of its last finished step'],
+ ['I3','Box gun count','Each box\'s gun count equals the good count of its last finished box step'],
+ ['I4','Bad guns match rework requests','A step\'s bad count covers all its waiting rework requests'],
+ ['I5','Held guns match split requests','Held guns on a step match exactly one waiting split or mismatch request'],
+ ['I6','Job groups add up','The groups on a job add up to the job quantity'],
+ ['I7','Boxes and flats add up','Boxes add up to the groups, and each flat has its box\'s quantity'],
+ ['I8','Mismatch boxes are consistent','Each locked mismatch box has exactly one open mismatch request, and the reverse'],
+ ['I9','Waiting requests have an open job','No waiting request belongs to a closed, stopped or missing job'],
+ ['I10','SQDC covers the records','SQDC good and bad per station are not lower than the finished steps of open jobs in the range'],
+ ['I11','SQDC covers held guns','SQDC held and mismatch counts are not lower than the waiting requests of the same day'],
+ ['I12','Rework requests point to a real step','Each waiting rework request has its flat or box and a finished step record']
+];
+
+// ---------- the checks (pure: data in, findings out) ----------
+function runChecks(D, days){
+  const jobs = D.jobs, boxes = D.boxes, flats = D.flats, waiting = D.waiting, mmOpen = D.mmOpen, defs = D.defects, daily = D.daily;
+  const jobBy = {}; jobs.forEach(j=>jobBy[j.num]=j);
+  const boxBy = {}; boxes.forEach(b=>boxBy[b.id]=b);
+  const flatBy = {}; flats.forEach(f=>flatBy[f.id]=f);
+  const flatsOf = {}; flats.forEach(f=>{ (flatsOf[f.job+'-'+f.box]=flatsOf[f.job+'-'+f.box]||[]).push(f); });
+  const splitJob = j => !!(j && (j.groups||[]).some(g=>g.split_of!=null));
+  const R = {}; RULES.forEach(([id])=>R[id]={checked:0, skipped:0, problems:[]});
+  const bad = (id, where, what, why) => R[id].problems.push({rule:id, where, what, why});
+  const wh = (job, box, flat, stage) => ['Job '+job, box!=null&&box!==''?'box '+box:'', flat||'', stage||''].filter(Boolean).join(' · ');
+  const recs = [];                                                     // every finished step record we can see
+  flats.forEach(f=>Object.entries(f.stages||{}).forEach(([s,r])=>{ if(r && r.state==='done') recs.push({lvl:'flat', s, r, o:f, job:f.job, box:f.box, flat:f.id}); }));
+  boxes.forEach(b=>Object.entries(b.stages||{}).forEach(([s,r])=>{ if(r && r.state==='done') recs.push({lvl:'box', s, r, o:b, job:b.job, box:b.idx, flat:''}); }));
+  const where_ = x => wh(x.job, x.box, x.lvl==='flat'?(x.o.part+' flat '+x.o.n+'/'+x.o.of):'', x.s);
+
+  // I1
+  recs.forEach(x=>{ const j=jobBy[x.job]; if(!j) return; if(splitJob(j)){ R.I1.skipped++; return; } R.I1.checked++;
+    const g=+x.r.good||0, b=+x.r.bad||0, h=+x.r.held||0, ok=[x.r.good,x.r.bad].every(v=>Number.isInteger(+v)&&+v>=0)&&Number.isInteger(h)&&h>=0, qty=+x.o.qty||0;
+    if(!ok) bad('I1',where_(x),`good ${x.r.good}, bad ${x.r.bad}, held ${x.r.held||0}`,'A count is negative or not a whole number');
+    else if(g+b+h>qty) bad('I1',where_(x),`good ${g} + bad ${b} + held ${h} = ${g+b+h}, quantity ${qty}`,'More guns recorded than the box or flat holds'); });
+  // I2
+  flats.forEach(f=>{ const j=jobBy[f.job]; const done=(f.route||[]).map((s,i)=>({s,i,r:(f.stages||{})[s]})).filter(x=>x.r&&x.r.state==='done'); if(!done.length||f.goodQty==null) return;
+    R.I2.checked++; const last=done.reduce((a,b)=>b.i>a.i?b:a), exp=+last.r.good||0, gq=+f.goodQty, split=splitJob(j);
+    if(split?gq>exp:gq!==exp) bad('I2',wh(f.job,f.box,f.part+' flat '+f.n+'/'+f.of,last.s),`gun count ${gq}, last step (${last.s}) says ${exp} good`,'The next step would start with the wrong number of guns'); });
+  // I3
+  boxes.forEach(b=>{ const j=jobBy[b.job], st=b.stages||{}, last=(st.QC&&st.QC.state==='done')?'QC':(st.Assembly&&st.Assembly.state==='done')?'Assembly':null; if(b.goodQty==null) return;
+    if(!last){ if(st.Disassembly&&st.Disassembly.state==='done'){ R.I3.checked++; if(+b.goodQty>(+b.qty||0)) bad('I3',wh(b.job,b.idx,'','Disassembly'),`gun count ${b.goodQty}, box quantity ${b.qty}`,'More guns than the box holds'); } return; }
+    R.I3.checked++; const exp=+st[last].good||0, gq=+b.goodQty, split=splitJob(j);
+    if(split?gq>exp:gq!==exp) bad('I3',wh(b.job,b.idx,'',last),`gun count ${gq}, ${last} says ${exp} good`,'The next step would start with the wrong number of guns'); });
+  // I4 and I12
+  const sumDef = {}; defs.forEach(d=>{ const k=[d.job,d.box,d.flat||'',d.stage].join('|'); sumDef[k]=(sumDef[k]||0)+(+d.qty_bad||0); });
+  Object.entries(sumDef).forEach(([k,tot])=>{ const [job,box,flat,stage]=k.split('|'); const o=flat?flatBy[flat]:boxBy[job+'-'+box], r=o&&(o.stages||{})[stage]; if(!r||r.state!=='done') return; R.I4.checked++;
+    if(tot>(+r.bad||0)) bad('I4',wh(job,box,flat,stage),`${tot} guns waiting for rework, step shows ${+r.bad||0} bad`,'Rework requests for guns the step does not count as bad'); });
+  defs.forEach(d=>{ R.I12.checked++; const o=d.flat?flatBy[d.flat]:boxBy[d.job+'-'+d.box], r=o&&(o.stages||{})[d.stage];
+    if(!o) bad('I12',wh(d.job,d.box,d.flat,d.stage),'The '+(d.flat?'flat':'box')+' for this rework request is not open or not found','Rework cannot be created from it, or its job was closed');
+    else if(!r||r.state!=='done') bad('I12',wh(d.job,d.box,d.flat,d.stage),'No finished step record for '+d.stage,'Rework request without a finished step behind it'); });
+  // I5
+  const reqBy = {}; waiting.forEach(s=>{ const k=[s.job,s.box,s.level==='flat'?s.flat:'',s.stage].join('|'); (reqBy[k]=reqBy[k]||[]).push(s); });
+  recs.forEach(x=>{ const h=+x.r.held||0; if(h<=0) return; const j=jobBy[x.job], k=[x.job,x.box,x.lvl==='flat'?x.flat:'',x.s].join('|'), rs=reqBy[k]||[]; R.I5.checked++;
+    if(rs.length>1) bad('I5',where_(x),`${rs.length} waiting requests for one step`,'Only one request can hold units on a step');
+    else if(rs.length===1 && (+rs[0].qty||0)!==h) bad('I5',where_(x),`step holds ${h}, request says ${rs[0].qty}`,'Counts disagree');
+    else if(!rs.length && !splitJob(j)) bad('I5',where_(x),`step holds ${h} guns, no waiting request and no split on the job`,'Held guns nobody can approve or dismiss'); });
+  waiting.forEach(s=>{ const o=s.level==='flat'?flatBy[s.flat]:boxBy[s.job+'-'+s.box], r=o&&(o.stages||{})[s.stage]; if(!o) return; R.I5.checked++;
+    if(!r||(+r.held||0)<=0) bad('I5',wh(s.job,s.box,s.level==='flat'?s.flat:'',s.stage),`request holds ${s.qty}, step record holds ${r?(+r.held||0):'(no record)'}`,'Request with no held guns behind it'); });
+  // I6 and I7
+  jobs.forEach(j=>{ if(!j.groups||!j.groups.length) return; const gs=j.groups.reduce((a,g)=>a+(+g.qty||0),0); R.I6.checked++;
+    if(gs!==(+j.total||0)) bad('I6','Job '+j.num,`groups add up to ${gs}, job quantity ${j.total}`,'Labels or counts for this job do not add up');
+    const bx=boxes.filter(b=>b.job===j.num); if(bx.length!==j.groups.length){ R.I7.skipped++; return; } R.I7.checked++;
+    const bs=bx.reduce((a,b)=>a+(+b.qty||0),0); if(bs!==gs) bad('I7','Job '+j.num,`boxes add up to ${bs}, groups ${gs}`,'A box and its group disagree'); });
+  flats.forEach(f=>{ const b=boxBy[f.job+'-'+f.box]; if(!b) return; R.I7.checked++; if((+f.qty||0)!==(+b.qty||0)) bad('I7',wh(f.job,f.box,f.part+' flat '+f.n+'/'+f.of,''),`flat quantity ${f.qty}, box quantity ${b.qty}`,'Flat and box disagree'); });
+  // I8
+  const openBy = {}; mmOpen.forEach(s=>{ (openBy[s.new_box]=openBy[s.new_box]||[]).push(s); });
+  boxes.filter(b=>b.mm_hold).forEach(b=>{ R.I8.checked++; const n=(openBy[b.id]||[]).length; if(n!==1) bad('I8',wh(b.job,b.idx,'',''),`locked mismatch box with ${n} open mismatch requests`,'The box cannot be closed from the planner list, or is closable twice'); });
+  mmOpen.forEach(s=>{ R.I8.checked++; const b=boxBy[s.new_box]; if(!b||!b.mm_hold) bad('I8',wh(s.job,s.new_label||s.box,'',''),b?'Mismatch request is open but its box is not locked':'Mismatch request is open but its box was not found','Open mismatch with nothing to close'); });
+  // I9
+  waiting.concat(defs).forEach(x=>{ R.I9.checked++; const j=jobBy[x.job]; const isReq=x.status!==undefined;
+    if(!j) bad('I9',wh(x.job,x.box,isReq?(x.level==='flat'?x.flat:''):x.flat,x.stage),(isReq?'Waiting request':'Waiting rework')+' for a job that is not open','Cannot be handled until the job is reopened or the request cleared');
+    else if(j.status==='stopped') bad('I9',wh(x.job,x.box,'',x.stage),(isReq?'Waiting request':'Waiting rework')+' on a stopped job','Should be cleared or the job reopened'); });
+  // I10 (totals over the range, per station: open jobs only, so SQDC may be higher, never lower)
+  const start = (()=>{ const d=new Date(); d.setDate(d.getDate()-(days-1)); return iso(d); })(), tot={};
+  recs.forEach(x=>{ const j=jobBy[x.job]; if(!j||!feedsCompanyNumbers(j)||!x.r.end_at) return; const dk=iso(new Date(x.r.end_at)); if(dk<start) return; const st=stationOf(x.s); const e=tot[st]||(tot[st]={g:0,b:0}); e.g+=(+x.r.good||0); e.b+=(+x.r.bad||0); });
+  const ds = {}; Object.values(daily).forEach(d=>{ Object.entries(d.st||{}).forEach(([st,v])=>{ const e=ds[st]||(ds[st]={g:0,b:0}); e.g+=(+v.g||0); e.b+=(+v.b||0); }); });
+  Object.entries(tot).forEach(([st,v])=>{ R.I10.checked++; const s=ds[st]||{g:0,b:0};
+    if(s.g<v.g) bad('I10',st+' · '+start+' to today',`SQDC good ${s.g}, finished steps show at least ${v.g}`,'SQDC is short for this station; some step summaries were not saved');
+    if(s.b<v.b) bad('I10',st+' · '+start+' to today',`SQDC bad ${s.b}, finished steps show at least ${v.b}`,'SQDC is short for this station'); });
+  // I11
+  const hd = {}, md = {}; waiting.forEach(s=>{ const dk=iso(new Date(s.at)); if(dk<start){ R.I11.skipped++; return; } const k=dk+'|'+slug(s.reason); hd[k]=(hd[k]||0)+(+s.qty||0); if(s.kind==='mismatch') md[dk]=(md[dk]||0)+(+s.qty||0); });
+  Object.entries(hd).forEach(([k,q])=>{ R.I11.checked++; const [dk,sl]=k.split('|'), v=(((daily[dk]||{}).held||{})[sl]||{}).u||0; if(v<q) bad('I11',dk+' · '+sl.replace(/_/g,' '),`SQDC held ${v}, waiting requests from that day hold ${q}`,'Held guns not shown in SQDC'); });
+  Object.entries(md).forEach(([dk,q])=>{ R.I11.checked++; const v=(((daily[dk]||{}).mm||{}).rep||{}).u||0; if(v<q) bad('I11',dk+' · parts mismatch',`SQDC mismatch ${v}, waiting mismatches from that day hold ${q}`,'Mismatch not shown in SQDC'); });
+  return R;
+}
+
+// ---------- reading the data ----------
+async function readAll(){
+  let n=0; const rd = async q => { const s=await getDocs(q); const a=[]; s.forEach(x=>a.push(x.data())); n+=a.length; return a; };
+  const start = (()=>{ const d=new Date(); d.setDate(d.getDate()-(DAYS-1)); return iso(d); })();
+  const [jobs,boxes,flats,waiting,mmOpen,defects,dly] = await Promise.all([
+    rd(query(collection(db,'jobs'),where('open','==',true))), rd(query(collection(db,'boxes'),where('open','==',true))), rd(query(collection(db,'flats'),where('open','==',true))),
+    rd(query(collection(db,'split_requests'),where('status','==','waiting'))), rd(query(collection(db,'split_requests'),where('mm_state','==','open'))),
+    rd(query(collection(db,'defects'),where('rework','==','waiting'))), rd(query(collection(db,'daily'),where('date','>=',start)))]);
+  const daily = {}; dly.forEach(d=>daily[d.date]=d);
+  return {D:{jobs,boxes,flats,waiting,mmOpen,defects,daily}, reads:n};
+}
+
+async function run(){
+  $('runBtn').disabled=true; $('note').textContent='Reading…'; const t0=Date.now();
+  try{
+    const {D,reads}=await readAll(); const R=runChecks(D,DAYS); LAST={R,reads,D,at:new Date()};
+    render(); $('note').textContent=`Read ${fmt(reads)} documents in ${((Date.now()-t0)/1000).toFixed(1)} seconds. Open jobs: ${D.jobs.length}, boxes: ${D.boxes.length}, flats: ${D.flats.length}, waiting requests: ${D.waiting.length}, waiting rework: ${D.defects.length}, SQDC days: ${Object.keys(D.daily).length}. Closed jobs are not read, so rules that compare with SQDC only look for numbers that are too low.`;
+  }catch(e){ console.error(e); $('note').textContent='Could not read the data: '+((e&&e.code)||e.message||'error')+'. Check your connection and try again.'; }
+  $('runBtn').disabled=false;
+}
+function render(){
+  if(!LAST) return; const R=LAST.R, all=[]; RULES.forEach(([id])=>R[id].problems.forEach(p=>all.push(p)));
+  const fails = RULES.filter(([id])=>R[id].problems.length).length;
+  $('intro').hidden=true; $('kpis').hidden=false; $('probCard').hidden=false; $('ruleCard').hidden=false; $('csvBtn').hidden=false;
+  $('kpis').innerHTML=`<div class="kpi"><div class="l">Rules checked</div><div class="v">${RULES.length}</div></div>
+   <div class="kpi"><div class="l">Passed</div><div class="v" style="color:var(--ok)">${RULES.length-fails}</div></div>
+   <div class="kpi"><div class="l">Problems found</div><div class="v" style="color:${all.length?'var(--bad)':'var(--ok)'}">${all.length}</div></div>
+   <div class="kpi"><div class="l">Documents read</div><div class="v">${fmt(LAST.reads)}</div></div>
+   <div class="kpi"><div class="l">Ran at</div><div class="v" style="font-size:1.05rem;padding-top:6px">${esc(LAST.at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</div></div>`;
+  $('probs').innerHTML = all.length ? `<tr><th>Rule</th><th>Where</th><th>What is wrong</th><th>Why it matters</th></tr>`+all.slice(0,500).map(p=>`<tr><td><span class="pill">${esc(p.rule)}</span> ${esc(RULES.find(r=>r[0]===p.rule)[1])}</td><td>${esc(p.where)}</td><td>${esc(p.what)}</td><td>${esc(p.why)}</td></tr>`).join('')+(all.length>500?`<tr><td colspan="4" class="who">Showing the first 500 of ${all.length}. Download for the full list.</td></tr>`:'')
+    : '<tr><td class="who">No problems found. Every rule that could be checked on the open jobs passed.</td></tr>';
+  $('rules').innerHTML=`<tr><th>Rule</th><th>What it checks</th><th class="n">Checked</th><th class="n">Skipped</th><th>Result</th></tr>`+RULES.map(([id,name,desc])=>{ const r=R[id], n=r.problems.length;
+    return `<tr><td>${esc(id)} ${esc(name)}</td><td class="who">${esc(desc)}</td><td class="n">${fmt(r.checked)}</td><td class="n">${r.skipped?fmt(r.skipped):'–'}</td><td>${n?`<span class="pill">${n} problem${n===1?'':'s'}</span>`:r.checked?'<span class="pill ok">Passed</span>':'<span class="pill sk">Nothing to check</span>'}</td></tr>`; }).join('');
+}
+function csv(){
+  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"', rows=[['Rule','Rule name','Where','What is wrong','Why it matters']];
+  RULES.forEach(([id,name])=>LAST.R[id].problems.forEach(p=>rows.push([id,name,p.where,p.what,p.why])));
+  const blob=new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='data-check-'+iso(new Date())+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('runBtn').addEventListener('click', run); $('csvBtn').addEventListener('click', csv);
+$('range').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; DAYS=+b.dataset.d; [...$('range').children].forEach(x=>x.classList.toggle('on',x===b)); });
+$('lgBtn').addEventListener('click', async()=>{ $('lgMsg').textContent=''; try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }catch(e){ $('lgMsg').textContent='That email or password did not work.'; } });
+const out=()=>signOut(auth); $('outBtn').addEventListener('click',out); $('naOut').addEventListener('click',out);
+onAuthStateChanged(auth, async u=>{
+  $('login').hidden=!!u; if(!u){ $('app').hidden=true; $('blocked').hidden=true; return; }
+  const em=String(u.email||'').toLowerCase(); let role='';
+  try{ const sd=await getDoc(doc(db,'staff',em)); role=sd.exists()?(sd.data().role||'operator'):''; }catch(e){}
+  if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; return; }
+  $('navBtns').innerHTML=navHtml('check',role); $('blocked').hidden=true; $('app').hidden=false;
+});
+window.__datacheck={runChecks,run,RULES,get last(){return LAST;}};
+</script>
+</body></html>

@@ -100,6 +100,7 @@ const NI = {
   count: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/><circle cx="9" cy="8" r="1.9"/><circle cx="14" cy="8" r="1.9"/><circle cx="8.5" cy="12" r="1.9"/><circle cx="10" cy="16" r="1.9"/><circle cx="15" cy="16" r="1.9"/></svg>',
   chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>',
   usage: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6"/></svg>',
+  chk: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
   flow: '<svg viewBox="0 0 24 24"><rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/><path d="M7.5 12h9M14 9.5l2.5 2.5-2.5 2.5"/></svg>'
 };
 const NAV_ITEMS = [   // page key, link, label, icon, who may see it
@@ -108,7 +109,8 @@ const NAV_ITEMS = [   // page key, link, label, icon, who may see it
   ['count', 'inventory_count.html', 'Count', NI.count, isLeadRole],
   ['sqdc', 'sqdc.html', 'SQDC', NI.chart, isAdminRole],
   ['vsm', 'vsm.html', 'Flow map', NI.flow, isAdminRole],
-  ['usage', 'usage.html', 'Usage', NI.usage, isAdminRole]
+  ['usage', 'usage.html', 'Usage', NI.usage, isAdminRole],
+  ['check', 'datacheck.html', 'Data check', NI.chk, isAdminRole]
 ];
 const NAV_CSS = '.hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper,#e8e6e1);text-decoration:none;}' +
   ' a.hnav svg{width:16px;height:16px;stroke:var(--safety,#f08a3a);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;} a.hnav:hover{border-color:var(--safety,#f08a3a);} a.hnav svg circle{fill:var(--safety,#f08a3a);stroke:none;}';
@@ -142,7 +144,7 @@ export const HOLD_REASONS = ['Out of stencils', 'Out of paint', 'Missing part', 
 const _PAGE = (location.pathname.split('/').pop() || 'index').replace(/\.html?$/i, '') || 'index';
 let _n = 0, _t = null, _opened = false, _fails = 0;
 const _day = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-function _count(n) { if (n > 0 && _fails < 3) { _n += n; if (!_t) _t = setTimeout(_flush, 300000); } }
+function _count(n) { if (n > 0 && _fails < 3) { _n += n; if (!_t) _t = setTimeout(_flush, 60000); } }
 async function _flush() {
   _t = null;
   const em = String((auth.currentUser && auth.currentUser.email) || '').toLowerCase();
