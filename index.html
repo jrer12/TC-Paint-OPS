@@ -82,6 +82,11 @@
   .ap-card.k-prototype{border-color:#7f77dd;} .ap-card.k-rma{border-color:#1d9e75;} .ap-kinfo{font-size:.78rem;color:var(--paper-dim);margin:4px 0;} .ap-kinfo b{color:var(--paper);}
   .ap-sum .clickable{cursor:pointer;} .ap-sum .clickable.on{border-color:var(--danger);} .ap-rwl td{vertical-align:top;} .ap-rwl .why{color:var(--safety);font-weight:700;} .ap-rwl .late{border:1px solid var(--danger);border-radius:4px;padding:0 5px;color:var(--danger);font-size:.7rem;white-space:nowrap;} .ap-blocked{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:.78rem;}
   .ap-blocked table{width:100%;border-collapse:collapse;} .ap-blocked td,.ap-blocked th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--steel-700);}
+  #edOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:310;padding:14px;} #edOv.on{display:flex;}
+  #edOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:480px;width:100%;max-height:92vh;overflow:auto;padding:16px;} #edOv h3{margin:0 0 4px;}
+  #edOv label,#edOv .ed-lbl{display:block;font-size:.74rem;color:var(--paper-dim);margin:8px 0 3px;} #edOv input[type=number],#edOv input[type=text],#edOv select,#edOv textarea{width:100%;box-sizing:border-box;} #edOv textarea{min-height:52px;}
+  .ed-segs{display:flex;border:1px solid var(--steel-600);border-radius:8px;overflow:hidden;} .ed-seg{flex:1;padding:9px 4px;font-weight:700;background:var(--steel-900);color:var(--paper-dim);border:0;cursor:pointer;} .ed-seg:disabled{opacity:.35;cursor:not-allowed;} .ed-seg.on{color:#fff;} .ed-seg.on.split{background:#b7791f;} .ed-seg.on.mismatch{background:#6d4fc9;} .ed-seg.on.rework{background:#c8353a;}
+  .ed-prev{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--steel-900);border:1px solid var(--steel-600);font-size:.78rem;min-height:1.4em;}
   #rwOv,#reOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #rwOv.on,#reOv.on{display:flex;}
   #rwOv .box,#reOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;}
   #rwOv h3,#reOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt,#reOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
@@ -2334,7 +2339,7 @@ function renderRework(){
   const tot=gs.reduce((n,g)=>n+g.qty,0);
   el.innerHTML=`<div class="rw-panel"><h3>Rework needed · ${tot} part${tot===1?'':'s'} · approve to create the rework job, or dismiss</h3>${gs.map(g=>`<div class="rw-row"><div class="rw-main"><b>${escH(g.design||g.sku)}</b> · <span class="code">${escH(g.sku)}</span> · ${escH(String(g.part).toUpperCase())} · <b>${g.qty}</b> gun${g.qty===1?'':'s'}
       <small>${g.items.map(d=>`JOB ${escH(d.job)} ${escH(d.stage)}: ${escH(d.reason)} (${d.qty_bad})`).join(' · ')}</small></div>
-      <button class="btn rw-btn" data-rwcreate="${escH(g.key)}">Approve: create rework job, flat &amp; label</button><button class="btn-ghost rw-btn" data-rwdismiss="${escH(g.key)}">Dismiss</button></div>`).join('')}
+      <button class="btn rw-btn" data-rwcreate="${escH(g.key)}">Approve: create rework job, flat &amp; label</button>${canEditReq()&&g.items.some(d=>!d.late)?`<button class="btn-ghost rw-btn" data-rwedit="${escH(g.key)}">Edit</button>`:''}<button class="btn-ghost rw-btn" data-rwdismiss="${escH(g.key)}">Dismiss</button></div>`).join('')}
     <div class="colornote" style="margin-top:6px;">Only parts of the same design and the same part name are combined. Manufacturer defects are not listed here because they go back to the manufacturer.</div></div>`;
 }
 const RW_STAGES=['Blast','Paint','Laser'];                           // rework starts at Disassembly or Blast; never degreased again
@@ -2390,36 +2395,112 @@ document.addEventListener('change', e=>{
 // ---------- units held back (split) and rework approvals ----------
 async function dismissRework(key){
   const g=rwGroups().find(x=>x.key===key); if(!g) return;
-  if(!confirm(`Dismiss ${g.qty} part${g.qty===1?'':'s'} (${g.design||g.sku}, ${g.part})?\n\nNo rework job will be created. This is logged with your name.`)) return;
-  const by=userEmail(), at=new Date().toISOString();
-  try{ await runTransaction(db, async tx=>{ const fresh=[]; for(const d of g.items){ const s=await tx.get(doc(db,'defects',d.id)); if(s.exists() && s.data().rework==='waiting') fresh.push(s.data()); }
-      fresh.forEach(d=>tx.set(doc(db,'defects',d.id),{...d, rework:'dismissed', dismissed_by:by, dismissed_at:at})); });
-    toast('Rework dismissed'); }
-  catch(e){ console.error(e); toast(e && e.code==='permission-denied' ? 'Only leads and admins can dismiss rework' : 'Could not dismiss. Try again.'); }
+  if(!confirm(`Dismiss ${g.qty} part${g.qty===1?'':'s'} (${g.design||g.sku}, ${g.part})?\n\nNo rework job will be created. The guns go back to GOOD at the step where they were reported, so they carry on as normal.\n\nThis is logged with your name.`)) return;
+  const by=userEmail(), at=new Date().toISOString(), increment=FSX.increment, days={};
+  try{ await runTransaction(db, async tx=>{
+      const C={jobs:{},boxes:{},flats:{},sibs:{}}, ld=async(col,id)=>{ if(!(id in C[col])){ const x=await tx.get(doc(db,col,id)); C[col][id]=x.exists()?x.data():null; } return C[col][id]; };
+      const fresh=[]; for(const d of g.items){ const s=await tx.get(doc(db,'defects',d.id)); if(s.exists() && s.data().rework==='waiting') fresh.push(s.data()); }
+      const recs={}, plan=[];                                         // step records changed in this dismissal, keyed by where they live
+      for(const d of fresh){
+        const bx=d.level==='box', boxId=d.job+'-'+d.box, job=(await ld('jobs',d.job))||{}, box=await ld('boxes',boxId);
+        let flat=null, sibs=[]; if(bx){ if(box){ if(!(boxId in C.sibs)){ C.sibs[boxId]=[]; for(let n=1;n<=(box.nFlats||0);n++){ const f=await ld('flats',boxId+'-'+n); if(f) C.sibs[boxId].push(f); } } sibs=C.sibs[boxId]; } } else flat=await ld('flats',d.flat);
+        const holder=bx?box:flat, ref=bx?['boxes',boxId]:['flats',d.flat], rk=ref.join('/')+'|'+d.stage;
+        if(!holder||!(holder.stages||{})[d.stage]||(holder.stages[d.stage].state!=='done')){ plan.push({d,skip:true}); continue; }
+        const r=recs[rk]||(recs[rk]={ref,bx,stage:d.stage,holder,sibs,job,rec:JSON.parse(JSON.stringify(holder.stages[d.stage])),k:0,flatDelta:{}});
+        const k=Math.min(+d.qty_bad||0, +r.rec.bad||0);
+        const later=bx?(d.stage==='Disassembly'?(sibs.some(f=>Object.keys(f.stages||{}).length)||!!(box.stages&&(box.stages.Assembly||box.stages.QC))):BOX_STEP_ORDER.slice(BOX_STEP_ORDER.indexOf(d.stage)+1).some(n=>box.stages&&box.stages[n])):((()=>{ const o=flat.route||[], i=o.indexOf(d.stage); return i>=0&&o.slice(i+1).some(n=>flat.stages&&flat.stages[n]); })()||!!(box&&box.stages&&box.stages.Assembly));
+        if(later) throw new Error('later');
+        r.rec.bad-=k; r.rec.good=(+r.rec.good||0)+k; r.k+=k;
+        if(bx&&d.stage==='Disassembly') sibs.filter(f=>f.part===d.part).forEach(f=>{ r.flatDelta[f.id]=(r.flatDelta[f.id]||0)+k; });
+        plan.push({d,r,k,job,sibs,bx,box,flat});
+      }
+      // reasons left on the step after the dismissed ones are removed
+      const gone=new Set(fresh.map(d=>d.id));
+      Object.values(recs).forEach(r=>{ let rs=String(r.rec.reason||'').split('; ').filter(Boolean);
+        plan.filter(x=>x.r===r).forEach(x=>{ const d=x.d; if(!(APP.defects||[]).some(o=>!gone.has(o.id)&&o.job===d.job&&String(o.box)===String(d.box)&&(o.flat||'')===(d.flat||'')&&o.stage===d.stage&&o.reason===d.reason)) rs=rs.filter(y=>y!==d.reason); });
+        r.rec.reason=rs.join('; '); if(!(+r.rec.bad>0)) r.rec.note=''; });
+      // writes
+      Object.values(recs).forEach(r=>{ const u={['stages.'+r.stage]:r.rec}; if(r.k){ if(r.bx&&r.stage==='Disassembly'){ /* box count unchanged; flats of the part get their guns back */ } else u.goodQty=r.rec.good; }
+        tx.update(doc(db,r.ref[0],r.ref[1]),u); Object.entries(r.flatDelta).forEach(([fid,k])=>{ const f=r.sibs.find(x=>x.id===fid); tx.update(doc(db,'flats',fid),{goodQty:Math.min(f.qty||0,(f.goodQty!=null?f.goodQty:f.qty||0)+k)}); }); });
+      fresh.forEach(d=>tx.set(doc(db,'defects',d.id),{...d, rework:'dismissed', dismissed_by:by, dismissed_at:at, returned_to_good:(plan.find(x=>x.d.id===d.id)||{}).k||0}));
+      // daily summaries (by the day the step was finished), only the difference
+      plan.filter(x=>!x.skip&&x.k>0).forEach(x=>{
+        const {d,r,k,job,sibs}=x, d0=new Date(d.at||at), dk=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-'+String(d0.getDate()).padStart(2,'0'), R=days[dk]=days[dk]||{};
+        const put=(p,v)=>{ if(!v) return; let o=R; p.slice(0,-1).forEach(q=>{ o=o[q]=o[q]||{}; }); const l=p[p.length-1]; o[l]=(o[l]||0)+v; }, setv=(p,v)=>{ let o=R; p.slice(0,-1).forEach(q=>{ o=o[q]=o[q]||{}; }); o[p[p.length-1]]=v; };
+        if(!feedsCompanyNumbers(job)){ put(['kinds',kindOf(job),'g'],k); put(['kinds',kindOf(job),'b'],-k); return; }
+        const stn=stationOf(d.stage), pk=edPkey(r.rec.by), fin=d.level==='box'&&BOX_STEP_ORDER[BOX_STEP_ORDER.length-1]===d.stage, sk=mmSlug(job.sku||d.sku||''), rk=mmSlug(d.reason);
+        put(['st',stn,'g'],k); put(['st',stn,'b'],-k);
+        setv(['ppl',pk,'name'],r.rec.byName||r.rec.by||''); put(['ppl',pk,'st',stn,'g'],k); put(['ppl',pk,'st',stn,'b'],-k);
+        setv(['sku',sk,'label'],job.sku||d.sku||''); setv(['sku',sk,'design'],job.design||d.design||''); put(['sku',sk,'bad'],-k); if(fin){ put(['sku',sk,'fin'],k); put(['fin'],k); }
+        if(stn==='Paint'){ put(['vs',edVs(d.stage),'g'],k); put(['vs',edVs(d.stage),'b'],-k); }
+        setv(['rsn',rk,'label'],d.reason); put(['rsn',rk,'n'],-k); put(['rsn',rk,'st',stn],-k);
+        edMakers(d.part,d.level==='box',sibs,r.rec,d.stage).forEach(m=>{ setv(['cz',m.station,edPkey(m.by),'name'],m.byName); put(['cz',m.station,edPkey(m.by),'n'],-k); });
+      }); });
+    const conv=o=>typeof o==='number'?increment(o):(o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([a,v])=>[a,conv(v)])):o);
+    let sumOk=true; for(const [dk,R] of Object.entries(days)){ try{ await setDoc(doc(db,'daily',dk),{date:dk,...conv(R)},{merge:true}); }catch(e){ sumOk=false; console.warn('daily summary skipped', e&&e.code); } }
+    toast(sumOk?'Rework dismissed. The guns are back in good.':'Rework dismissed and the guns are back in good, but the SQDC daily summary could not be updated. Tell an admin.'); }
+  catch(e){ console.error(e); toast(e.message==='later'?'A later step has already started on one of these, so they cannot go back to good. Ask a lead to deal with them.':(e && e.code==='permission-denied' ? 'Only leads and admins can dismiss rework' : 'Could not dismiss. Try again.')); }
 }
+
 function renderSplits(){
   const el=document.getElementById('apSplit'); if(!el) return;
   const all=(APP.splits||[]).filter(s=>s.status==='waiting').sort((x,y)=>String(x.at).localeCompare(String(y.at))), a=all.filter(s=>s.kind!=='mismatch'), mw=all.filter(s=>s.kind==='mismatch'), mo=(APP.mmOpen||[]).slice().sort((x,y)=>String(x.at).localeCompare(String(y.at)));
   if(!all.length && !mo.length){ el.innerHTML=''; return; }
   const ago=t=>{ const h=(Date.now()-Date.parse(t))/3600000; return h<1?Math.max(1,Math.round(h*60))+' min':h<48?h.toFixed(1)+' h':Math.round(h/24)+' days'; };
   const tot=a.reduce((n,s)=>n+(s.qty||0),0);
-  const mmInfo=s=>`<small>${s.mm_belongs?'Belongs to '+escH(s.mm_belongs)+' · ':''}${s.mm_note?'Note: '+escH(s.mm_note)+' · ':''}entered by ${escH(s.byName||s.by)} · ${ago(s.at)} ago</small>`;
+  const mmInfo=s=>`<small>${s.mm_belongs?'Belongs to '+escH(s.mm_belongs)+' · ':''}${s.mm_note?'Note: '+escH(s.mm_note)+' · ':''}entered by ${escH(s.byName||s.by)} · ${ago(s.at)} ago${(s.edits&&s.edits.length)?' · edited by '+escH(s.edits[s.edits.length-1].by):''}</small>`;
   el.innerHTML=(a.length?`<div class="sp-panel"><h3>Split waiting · ${tot} unit${tot===1?'':'s'} held back · approve to make a split label, or dismiss</h3>${a.map(s=>{
     const isBox=s.level==='box';
     return `<div class="sp-row"><div class="sp-main"><b>SPLIT WAITING</b> · Job ${escH(s.job)} · ${isBox?'Box '+escH(s.boxLabel):escH(String(s.part||'').toUpperCase())+' '+s.n+'/'+s.of} · <b>${s.qty}</b> of ${s.of_qty} ${isBox?'guns':'parts'} held at ${escH(s.stage)}
-      <small>${escH(s.reason)} · entered by ${escH(s.byName||s.by)} · waiting ${ago(s.at)}</small></div>
-      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create split ${isBox?'box':'flat'} &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`; }).join('')}</div>`:'')
+      <small>${escH(s.reason)} · entered by ${escH(s.byName||s.by)} · waiting ${ago(s.at)}${(s.edits&&s.edits.length)?' · edited by '+escH(s.edits[s.edits.length-1].by):''}</small></div>
+      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create split ${isBox?'box':'flat'} &amp; label</button>${canEditReq()?`<button class="btn-ghost" data-sped="${escH(s.id)}">Edit</button>`:''}<button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`; }).join('')}</div>`:'')
   +(mw.length?`<div class="sp-panel mm-panel"><h3><span class="mm-tag">MISMATCH</span> ${mw.length} parts mismatch${mw.length===1?'':'es'} waiting · approve to hold the guns in a MISMATCH box and print its label</h3>${mw.map(s=>`<div class="sp-row"><div class="sp-main"><b>MISMATCH WAITING</b> · Job ${escH(s.job)} · Box ${escH(s.boxLabel)} · ${escH(String(s.mm_part||'').toUpperCase())} · <b>${s.qty}</b> of ${s.of_qty} guns held at ${escH(s.stage)}${mmInfo(s)}</div>
-      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create MISMATCH box &amp; label</button><button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`).join('')}</div>`:'')
+      <button class="btn sp-btn" data-spok="${escH(s.id)}">Approve: create MISMATCH box &amp; label</button>${canEditReq()?`<button class="btn-ghost" data-sped="${escH(s.id)}">Edit</button>`:''}<button class="btn-ghost" data-spno="${escH(s.id)}">Dismiss</button></div>`).join('')}</div>`:'')
   +(mo.length?`<div class="sp-panel mm-panel"><h3><span class="mm-tag">MISMATCH</span> ${mo.length} open · close each one when the parts are sorted out</h3>${mo.map(s=>`<div class="sp-row"><div class="sp-main"><b>MISMATCH OPEN</b> · Job ${escH(s.job)} · box ${escH(s.new_label||'')} (from ${escH(s.boxLabel)}) · ${escH(String(s.mm_part||'').toUpperCase())} · <b>${s.qty}</b> gun${s.qty===1?'':'s'} held${mmInfo(s)}</div>
       <button class="btn sp-btn" data-mmsw="${escH(s.id)}">Close: parts swapped back</button><button class="btn-ghost" data-mmbad="${escH(s.id)}">Close: parts can't be found (bad guns)</button></div>`).join('')}</div>`:'');
 }
 async function dismissSplit(id){
   const s=(APP.splits||[]).find(x=>x.id===id); if(!s) return;
-  if(!confirm(`Dismiss without creating a split ${s.level==='box'?'box':'flat'}?\n\n${s.qty} ${s.level==='box'?'gun':'part'}${s.qty===1?'':'s'} held at ${s.stage} (job ${s.job}) will not be tracked anywhere. This is logged with your name.`)) return;
-  try{ await runTransaction(db, async tx=>{ const r=doc(db,'split_requests',id), x=await tx.get(r); if(!x.exists()||x.data().status!=='waiting') throw new Error('gone'); tx.set(r,{...x.data(), status:'dismissed', dismissed_by:userEmail(), dismissed_at:new Date().toISOString()}); });
-    toast('Split dismissed'); }
-  catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
+  const isBox=s.level==='box', one=s.qty===1;
+  if(!confirm(`Dismiss this request?\n\n${s.qty} ${isBox?'gun':'part'}${one?'':'s'} held at ${s.stage} (job ${s.job}) go back to GOOD at that step, so they carry on as normal. If they are really bad, cancel and use Edit to change the type to Rework.\n\nThis is logged with your name.`)) return;
+  const by=userEmail(), at=new Date().toISOString(), increment=FSX.increment; let ru=null, dk='';
+  try{
+    await runTransaction(db, async tx=>{
+      ru=null;
+      const r0=doc(db,'split_requests',id), x=await tx.get(r0); if(!x.exists()||x.data().status!=='waiting') throw new Error('gone'); const rec=x.data();
+      const bx=rec.level==='box', boxId=rec.job+'-'+rec.box, stage=rec.stage;
+      const js=await tx.get(doc(db,'jobs',rec.job)), job=js.exists()?js.data():{};
+      const bs=await tx.get(doc(db,'boxes',boxId)), box=bs.exists()?bs.data():{};
+      let flat=null; if(!bx){ const f=await tx.get(doc(db,'flats',rec.flat)); flat=f.exists()?f.data():null; }
+      const holder=bx?box:flat, r=holder?((holder.stages||{})[stage]||null):null;
+      const k=(r&&r.state==='done')?(+r.held||0):0;       // no step record found: just close the request
+      if(k>0){
+        const later=bx?BOX_STEP_ORDER.slice(BOX_STEP_ORDER.indexOf(stage)+1).some(n=>box.stages&&box.stages[n]):((()=>{ const o=flat.route||[], i=o.indexOf(stage); return i>=0&&o.slice(i+1).some(n=>flat.stages&&flat.stages[n]); })()||!!(box.stages&&box.stages.Assembly));
+        if(later) throw new Error('later');
+        const nr={...r, good:(+r.good||0)+k}; delete nr.held; delete nr.hold_reason;
+        tx.update(bx?doc(db,'boxes',boxId):doc(db,'flats',rec.flat), {['stages.'+stage]:nr, goodQty:nr.good});
+      }
+      tx.set(r0,{...rec, status:'dismissed', dismissed_by:by, dismissed_at:at, returned_to_good:k, edits:[...(rec.edits||[]),{at,by,from:{type:rec.kind==='mismatch'?'mismatch':'split',qty:rec.qty,reason:rec.reason||''},to:{type:'dismissed',qty:0}}]});
+      dk=(()=>{ const d=new Date(rec.at||at); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+      if(k>0){
+        const R={}, put=(p,v)=>{ if(!v) return; let o=R; p.slice(0,-1).forEach(q=>{ o=o[q]=o[q]||{}; }); const l=p[p.length-1]; o[l]=(o[l]||0)+v; }, setv=(p,v)=>{ let o=R; p.slice(0,-1).forEach(q=>{ o=o[q]=o[q]||{}; }); o[p[p.length-1]]=v; };
+        if(!feedsCompanyNumbers(job)) put(['kinds',kindOf(job),'g'],k);
+        else{
+          const stn=stationOf(stage), pk=edPkey(r.by), fin=bx&&BOX_STEP_ORDER[BOX_STEP_ORDER.length-1]===stage, sk=mmSlug(job.sku||rec.sku||''), lb=r.hold_reason||rec.reason||'', hk=mmSlug(lb);
+          put(['st',stn,'g'],k); put(['st',stn,'q'],k);
+          setv(['ppl',pk,'name'],r.byName||r.by||''); put(['ppl',pk,'st',stn,'g'],k);
+          if(fin){ setv(['sku',sk,'label'],job.sku||rec.sku||''); put(['sku',sk,'fin'],k); put(['fin'],k); }
+          if(stn==='Paint') put(['vs',edVs(stage),'g'],k);
+          setv(['held',hk,'label'],lb); put(['held',hk,'u'],-k); put(['held',hk,'n'],-1);
+          if(lb===MM_REASON){ put(['mm','rep','u'],-k); put(['mm','rep','n'],-1); }
+        }
+        const conv=o=>typeof o==='number'?increment(o):(o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([a,v])=>[a,conv(v)])):o);
+        ru=conv(R);
+      }
+    });
+    let sumOk=true; if(ru&&Object.keys(ru).length){ try{ await setDoc(doc(db,'daily',dk),{date:dk,...ru},{merge:true}); }catch(e){ sumOk=false; console.warn('daily summary skipped', e&&e.code); } }
+    toast(sumOk?'Dismissed. The guns are back in good.':'Dismissed and the guns are back in good, but the SQDC daily summary could not be updated. Tell an admin.'); }
+  catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':e.message==='later'?'A later step has already started, so these cannot go back to good. Use Approve, or Edit it into a rework.':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
 }
 let reState=null;
 function canEditRoute(j){                                           // only before anything is scanned on any flat
@@ -2495,6 +2576,171 @@ async function closeMismatch(id, how){
     toast(bad?'Closed. The guns are recorded as bad.':'Closed. The guns can go through Assembly.');
   }catch(e){ console.error(e); toast(e.message==='gone'?'Someone already closed this one':(e && e.code==='permission-denied'?'Only leads and admins can close mismatches':'Could not close it. Try again.')); }
 }
+// ---------- edit a waiting request (split, mismatch or rework) before it is approved ----------
+const MM_REASON='Parts mismatch', ED_SEED=['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs','Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly','Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Assembled Incorrectly'];
+const ED_MAKER_ST=['CNC','Degrease','Blast','Paint','Laser'], edPkey=e=>String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_'), edVs=s=>stationOf(s)==='Paint'&&/stencil/i.test(s)?'Stencil':stationOf(s);
+let edState=null, ED_REASONS=null;
+const canEditReq=()=>APP.role==='lead'||APP.role==='admin';
+async function edReasons(){
+  if(ED_REASONS) return ED_REASONS; let l=ED_SEED.slice();
+  try{ const s=await getDoc(doc(db,'settings','defect_reasons')); if(s.exists()&&Array.isArray(s.data().list)&&s.data().list.length) l=s.data().list.slice(); }catch(e){ console.warn('defect reasons not loaded', e); }
+  if(!l.some(x=>/assembled incorrectly/i.test(x))) l.push('Assembled Incorrectly');
+  return (ED_REASONS=l.filter(x=>!/manufacturer/i.test(x)));
+}
+function edRecOf(src,rec){                     // the finished-step record the request came from
+  const isBox=rec.level==='box'; const h=isBox?APP.boxes.find(b=>b.id===rec.job+'-'+rec.box):APP.flats.find(f=>f.id===rec.flat);
+  return h&&h.stages?h.stages[rec.stage]:null;
+}
+async function openEdit(src,id){
+  if(!canEditReq()){ toast('Only leads and admins can edit a request'); return; }
+  const rec=src==='rework'?(APP.defects||[]).find(d=>d.id===id&&d.rework==='waiting'):(APP.splits||[]).find(s=>s.id===id&&s.status==='waiting');
+  if(!rec){ toast('That request is no longer waiting'); return; }
+  if(src==='rework' && rec.late){ toast('Bad guns reported after a step can not be edited here'); return; }
+  const reasons=await edReasons(), isBox=rec.level==='box', r=edRecOf(src,rec)||{};
+  const parts=isBox?[...new Set(APP.flats.filter(f=>f.job===rec.job&&String(f.box)===String(rec.box)).map(f=>f.part).filter(Boolean))]:[];
+  const flat=!isBox?APP.flats.find(f=>f.id===rec.flat):null;
+  const type0=src==='rework'?'rework':(rec.kind==='mismatch'?'mismatch':'split');
+  const tot=(+r.good||0)+(+r.bad||0)+(+r.held||0);
+  edState={src,id,rec,isBox,stage:rec.stage,type0,type:type0,reasons,parts,tot,rGood:+r.good||0,rBad:+r.bad||0,rHeld:+r.held||0,
+    qty:src==='rework'?(rec.qty_bad||0):(rec.qty||0), holdReason:(src==='split'&&type0==='split'&&HOLD_REASONS.includes(rec.reason))?rec.reason:HOLD_REASONS[0],
+    mmPart:rec.mm_part||parts[0]||'', mmBel:rec.mm_belongs||'', mmNote:rec.mm_note||'',
+    rwReason:src==='rework'?(rec.reason||''):'', rwPart:src==='rework'?(rec.part||''):(isBox?(parts[0]||''):(flat?flat.part:(rec.part||''))), note:src==='rework'?(rec.note||''):''};
+  drawEdit();
+}
+function edLimits(){ const s=edState; return s.src==='rework'?{max:s.tot-(s.rHeld)}:{max:s.tot-s.rBad}; }
+function edOpts(type){ const s=edState, can={split:true, mismatch:s.isBox&&s.stage==='Assembly', rework:true};
+  if(s.src==='rework'){ can.split=!s.rec.late&&(s.rHeld===0)&&(!s.isBox||s.stage==='Assembly'||s.stage==='QC'); can.mismatch=can.split&&s.isBox&&s.stage==='Assembly'; }
+  return can[type]; }
+function edPreview(){
+  const s=edState, q=Math.floor(+s.qty||0), T=s.type, st=escH(s.stage), u=n=>n+' unit'+(n===1?'':'s');
+  const h0=s.src==='split'?s.rec.qty:0, d0=s.src==='rework'?s.rec.qty_bad:0;
+  const newHeld=(s.src==='split'?0:s.rHeld)+(T==='rework'?0:q), newBad=(s.rBad-d0)+(T==='rework'?q:0), newGood=s.tot-newHeld-newBad, dg=newGood-s.rGood;
+  const bits=[];
+  if(T===s.type0 && q===(s.src==='rework'?d0:h0)) bits.push('No units move.');
+  if(s.src==='split' && T==='rework') bits.push(`${u(h0)} held at ${st} ${q===h0?'move':'are released'}; ${u(q)} become bad. A rework request is created for a lead to approve. SQDC: held −${h0}, bad +${q}, first-pass yield drops.`);
+  else if(s.src==='rework' && T!=='rework') bits.push(`${u(d0)} bad at ${st} are taken off the rework list (closed as converted). ${u(q)} become held and a ${T==='mismatch'?'MISMATCH':'split'} request is created. SQDC: bad −${d0}, held +${q}.`);
+  else if(s.src==='split' && T!==s.type0) bits.push(`The request becomes ${T==='mismatch'?'a MISMATCH':'a split'}. SQDC counts it under ${T==='mismatch'?'Parts mismatches':'held units'} instead.`);
+  else if(s.src==='rework' && q!==d0) bits.push(`Bad count at ${st} goes from ${d0} to ${q}. SQDC and the step record are corrected.`);
+  if(dg>0) bits.push(`${u(dg)} go back to good at ${st}.`); else if(dg<0) bits.push(`${u(-dg)} come out of good at ${st}.`);
+  return bits.join(' ');
+}
+function drawEdit(){
+  const s=edState, el=document.getElementById('edOv'); if(!s) return; const rec=s.rec, lim=edLimits();
+  const seg=['split','mismatch','rework'].map(t=>{ const on=s.type===t, ok=edOpts(t), lbl=t==='split'?'Split':t==='mismatch'?'Mismatch':'Rework';
+    return `<button type="button" class="ed-seg ${on?'on '+t:''}" data-edtype="${t}" ${ok?'':'disabled'} title="${ok?'':t==='mismatch'?'Only guns held at Assembly can be a mismatch':'Not available for this request'}">${lbl}</button>`; }).join('');
+  const sel=(id,list,v)=>`<select id="${id}">${list.map(x=>`<option ${x===v?'selected':''}>${escH(x)}</option>`).join('')}${list.includes(v)||!v?'':`<option selected>${escH(v)}</option>`}</select>`;
+  let f=`<label>${s.type==='rework'?'Bad guns':'Guns held'} (of ${s.tot})</label><input type="number" id="edQty" min="1" max="${lim.max}" value="${escH(s.qty)}">`;
+  if(s.type==='split') f+=`<label>Reason held</label>${sel('edHold',HOLD_REASONS,s.holdReason)}`;
+  if(s.type==='mismatch') f+=`<label>Part that does not match</label>${sel('edMmPart',s.parts.length?s.parts:[s.mmPart||'(part)'],s.mmPart)}<label>Belongs to box (optional)</label><input type="text" id="edMmBel" value="${escH(s.mmBel)}"><label>Note</label><textarea id="edMmNote">${escH(s.mmNote)}</textarea>`;
+  if(s.type==='rework') f+=`<label>Defect reason (required)</label><select id="edRwReason"><option value="">Pick a reason…</option>${s.reasons.map(x=>`<option ${x===s.rwReason?'selected':''}>${escH(x)}</option>`).join('')}${(!s.rwReason||s.reasons.includes(s.rwReason))?'':`<option selected>${escH(s.rwReason)}</option>`}</select>`
+    +(s.isBox?`<label>Which part is bad</label>${sel('edRwPart',s.parts.length?s.parts:[s.rwPart||'(part)'],s.rwPart)}`:'')+`<label>Note</label><textarea id="edRwNote">${escH(s.note)}</textarea>`;
+  el.innerHTML=`<div class="box"><h3>Edit request</h3><div class="colornote" style="margin-bottom:8px">Job ${escH(rec.job)} · ${s.isBox?'Box '+escH(rec.boxLabel||rec.box):escH(String(rec.part||'').toUpperCase())+' flat'} · ${escH(s.stage)} · entered by ${escH(rec.byName||rec.by)}. Changes are logged with your name.</div>
+    <div class="ed-lbl">Type</div><div class="ed-segs">${seg}</div>${f}
+    <div class="ed-prev" id="edPrev">${edPreview()}</div><div class="colornote" id="edMsg" style="color:var(--danger)"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="edSave">Save changes</button><button class="btn-ghost" id="edCancel">Cancel</button></div></div>`;
+  el.classList.add('on');
+}
+function edRead(){ const s=edState; if(!s) return; const g=id=>document.getElementById(id);
+  if(g('edQty')) s.qty=g('edQty').value; if(g('edHold')) s.holdReason=g('edHold').value; if(g('edMmPart')) s.mmPart=g('edMmPart').value; if(g('edMmBel')) s.mmBel=g('edMmBel').value.trim(); if(g('edMmNote')) s.mmNote=g('edMmNote').value.trim();
+  if(g('edRwReason')) s.rwReason=g('edRwReason').value; if(g('edRwPart')) s.rwPart=g('edRwPart').value; if(g('edRwNote')) s.note=g('edRwNote').value.trim(); }
+document.getElementById('edOv').addEventListener('input',e=>{ if(!edState) return; edRead(); const p=document.getElementById('edPrev'); if(p) p.textContent=edPreview(); });
+document.getElementById('edOv').addEventListener('change',e=>{ if(!edState) return; edRead(); const p=document.getElementById('edPrev'); if(p) p.textContent=edPreview(); });
+document.getElementById('edOv').addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t||!edState) return;
+  if(t.id==='edCancel'){ document.getElementById('edOv').classList.remove('on'); edState=null; return; }
+  if(t.id==='edSave'){ edRead(); saveEdit(); return; }
+  if(t.dataset.edtype && !t.disabled){ edRead(); edState.type=t.dataset.edtype; if(edState.type==='mismatch'&&!edState.mmPart) edState.mmPart=edState.parts[0]||''; drawEdit(); }
+});
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-sped],[data-rwedit]'); if(!t) return;
+  if(t.dataset.sped) openEdit('split',t.dataset.sped);
+  else { const g=rwGroups().find(x=>x.key===t.dataset.rwedit); if(!g) return; const it=g.items.filter(d=>!d.late); if(!it.length){ toast('Bad guns reported after a step can not be edited here'); return; }
+    if(it.length===1) openEdit('rework',it[0].id); else { const k=prompt('Which one?\n'+it.map((d,i)=>`${i+1}. Job ${d.job} ${d.stage}: ${d.reason} (${d.qty_bad})`).join('\n')+'\n\nType the number:'); const i=parseInt(k,10)-1; if(it[i]) openEdit('rework',it[i].id); } } });
+function edMakers(part,isBox,sibs,r,stage){ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!ED_MAKER_ST.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
+  if(part==='(whole gun)') return out;
+  if(isBox) sibs.filter(f=>f.part===part).forEach(f=>Object.entries(f.stages||{}).forEach(([k,x])=>{ if(x&&x.state==='done') add(stationOf(k),x.by,x.byName); }));
+  else add(stationOf(stage), r.by, r.byName); return out; }
+async function saveEdit(){
+  const s=edState, msg=document.getElementById('edMsg'); if(!s) return;
+  const q=Math.floor(+s.qty||0), T=s.type;
+  if(q<1){ msg.textContent='Enter at least 1.'; return; }
+  if(T==='split'&&!HOLD_REASONS.includes(s.holdReason)){ msg.textContent='Pick why the units are held.'; return; }
+  if(T==='mismatch'&&!s.mmPart){ msg.textContent='Pick the part that does not match the box.'; return; }
+  if(T==='rework'&&!s.rwReason){ msg.textContent='Pick a defect reason.'; return; }
+  if(T==='rework'&&s.isBox&&!s.rwPart){ msg.textContent='Pick which part is bad.'; return; }
+  const by=userEmail(), at=new Date().toISOString(), increment=FSX.increment; let ru=null, dk='', fed=true;
+  msg.textContent='Saving…'; const save=document.getElementById('edSave'); if(save) save.disabled=true;
+  try{
+    await runTransaction(db, async tx=>{
+      ru=null;
+      const srcRef=doc(db, s.src==='rework'?'defects':'split_requests', s.id), ss=await tx.get(srcRef);
+      if(!ss.exists()) throw new Error('gone'); const rec=ss.data();
+      if(s.src==='rework'?rec.rework!=='waiting':rec.status!=='waiting') throw new Error('gone');
+      if(s.src==='rework'&&rec.late) throw new Error('late');
+      const isBox=rec.level==='box', stage=rec.stage, boxId=rec.job+'-'+rec.box;
+      const js=await tx.get(doc(db,'jobs',rec.job)), job=js.exists()?js.data():{};
+      const bs=await tx.get(doc(db,'boxes',boxId)); if(!bs.exists()) throw new Error('nobox'); const box=bs.data();
+      let flat=null; const sibs=[];
+      if(isBox){ for(let n=1;n<=(box.nFlats||0);n++){ const x=await tx.get(doc(db,'flats',boxId+'-'+n)); if(x.exists()) sibs.push(x.data()); } }
+      else { const x=await tx.get(doc(db,'flats',rec.flat)); if(!x.exists()) throw new Error('noflat'); flat=x.data(); }
+      const holder=isBox?box:flat, r=(holder.stages||{})[stage]; if(!r||r.state!=='done') throw new Error('norec');
+      const oldGood=+r.good||0, oldBad=+r.bad||0, oldHeld=+r.held||0, tot=oldGood+oldBad+oldHeld;
+      const h0=s.src==='split'?(+rec.qty||0):0, d0=s.src==='rework'?(+rec.qty_bad||0):0;
+      if(s.src==='rework'&&T!=='rework'&&oldHeld>0) throw new Error('heldalready');
+      if(T!=='rework'&&!(!isBox||stage==='Assembly'||stage==='QC')) throw new Error('nohold');
+      if(T==='mismatch'&&!(isBox&&stage==='Assembly')) throw new Error('nomm');
+      const newHeld=(s.src==='split'?0:oldHeld)+(T==='rework'?0:q), newBad=(oldBad-d0)+(T==='rework'?q:0), newGood=tot-newHeld-newBad;
+      if(newGood<0||newBad<0) throw new Error('toomany');
+      const dg=newGood-oldGood, db_=newBad-oldBad;
+      if(dg!==0||db_!==0){
+        if(isBox&&stage==='Disassembly') throw new Error('disasm');
+        const later=isBox?BOX_STEP_ORDER.slice(BOX_STEP_ORDER.indexOf(stage)+1).some(k=>box.stages&&box.stages[k]):((()=>{ const o=flat.route||[], i=o.indexOf(stage); return i>=0&&o.slice(i+1).some(k=>flat.stages&&flat.stages[k]); })()||!!(box.stages&&box.stages.Assembly));
+        if(later) throw new Error('later');
+      }
+      const nr={...r, good:newGood, bad:newBad};
+      if(newHeld>0){ nr.held=newHeld; nr.hold_reason=T==='mismatch'?MM_REASON:(T==='split'?s.holdReason:r.hold_reason); } else { delete nr.held; delete nr.hold_reason; }
+      let rs=String(nr.reason||'').split('; ').filter(Boolean);
+      if(s.src==='rework'&&rec.reason&&!(APP.defects||[]).some(x=>x.id!==rec.id&&x.job===rec.job&&String(x.box)===String(rec.box)&&(x.flat||'')===(rec.flat||'')&&x.stage===rec.stage&&x.at===rec.at&&x.reason===rec.reason)) rs=rs.filter(x=>x!==rec.reason);
+      if(T==='rework'&&!rs.includes(s.rwReason)) rs.push(s.rwReason);
+      nr.reason=rs.join('; '); if(T==='rework') nr.note=s.note||''; if(newBad===0) nr.note='';
+      const upd={['stages.'+stage]:nr}; if(dg!==0) upd.goodQty=newGood;
+      tx.update(isBox?doc(db,'boxes',boxId):doc(db,'flats',rec.flat), upd);
+      const newPart=T==='rework'?(isBox?s.rwPart:flat.part):'', oldReason=s.src==='split'?r.hold_reason:rec.reason;
+      const log={at, by, from:{type:s.type0, qty:s.src==='rework'?d0:h0, ...(s.src==='rework'?{reason:rec.reason||'',part:rec.part||''}:{reason:rec.reason||'', ...(rec.kind==='mismatch'?{mm_part:rec.mm_part||'',mm_belongs:rec.mm_belongs||'',mm_note:rec.mm_note||''}:{})})},
+        to:{type:T, qty:q, ...(T==='rework'?{reason:s.rwReason,part:newPart}:T==='mismatch'?{reason:MM_REASON,mm_part:s.mmPart,mm_belongs:s.mmBel,mm_note:s.mmNote}:{reason:s.holdReason})}};
+      const edits=[...(rec.edits||[]), log];
+      const mkReq=(id)=>({id, status:'waiting', at:rec.at, by, byName:rec.byName||rec.by, orig_by:rec.by, job:rec.job, box:rec.box, boxLabel:rec.boxLabel||box.label, level:rec.level, flat:isBox?'':rec.flat, n:isBox?0:flat.n, of:isBox?box.nFlats:flat.of, part:isBox?'':flat.part, stage, qty:q, of_qty:tot, reason:T==='mismatch'?MM_REASON:s.holdReason, start_at:r.start_at||'', design:rec.design||'', sku:rec.sku||'', jkind:kindOf(job), edits, converted_from:rec.id,
+        ...(T==='mismatch'?{kind:'mismatch',mm_part:s.mmPart,mm_belongs:s.mmBel,mm_note:s.mmNote}:{})});
+      const mkDef=(id)=>({id, at:rec.at, by, byName:rec.byName||rec.by, orig_by:rec.by, made_by:edMakers(newPart,isBox,sibs,r,stage), job:rec.job, box:rec.box, boxLabel:rec.boxLabel||box.label, flat:isBox?'':rec.flat, part:newPart, sku:rec.sku||'', design:rec.design||'', stage, level:rec.level, qty_bad:q, qty_good:newGood, reason:s.rwReason, note:s.note||'', rework:'waiting', converted_from:rec.id, edits});
+      if(s.src==='split'&&T!=='rework'){
+        const nq={...rec, qty:q, reason:T==='mismatch'?MM_REASON:s.holdReason, edits};
+        if(T==='mismatch'){ nq.kind='mismatch'; nq.mm_part=s.mmPart; nq.mm_belongs=s.mmBel; nq.mm_note=s.mmNote; } else { delete nq.kind; delete nq.mm_part; delete nq.mm_belongs; delete nq.mm_note; }
+        tx.set(srcRef,nq);
+      }else if(s.src==='split'){ const did='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); tx.set(doc(db,'defects',did),mkDef(did)); tx.set(srcRef,{...rec,status:'converted',converted_to:did,converted_by:by,converted_at:at,edits}); }
+      else if(T==='rework'){ tx.set(srcRef,{...rec, qty_bad:q, qty_good:newGood, reason:s.rwReason, part:newPart, note:s.note||'', made_by:edMakers(newPart,isBox,sibs,r,stage), edits}); }
+      else { const sid='S'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); tx.set(doc(db,'split_requests',sid),mkReq(sid)); tx.set(srcRef,{...rec,rework:'converted',converted_to:sid,converted_by:by,converted_at:at,edits}); }
+      // daily summary (SQDC): only the difference is written
+      dk=(()=>{ const d=new Date(rec.at||at); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+      fed=feedsCompanyNumbers(job); const R={}; const put=(p,v)=>{ if(!v) return; let o=R; p.slice(0,-1).forEach(k=>{ o=o[k]=o[k]||{}; }); const l=p[p.length-1]; o[l]=(o[l]||0)+v; }, setv=(p,v)=>{ let o=R; p.slice(0,-1).forEach(k=>{ o=o[k]=o[k]||{}; }); o[p[p.length-1]]=v; };
+      if(!fed){ put(['kinds',kindOf(job),'g'],dg); put(['kinds',kindOf(job),'b'],db_); }
+      else{
+        const stn=stationOf(stage), pk=edPkey(r.by), finalStep=isBox&&BOX_STEP_ORDER[BOX_STEP_ORDER.length-1]===stage, sk=mmSlug(job.sku||rec.sku||'');
+        put(['st',stn,'g'],dg); put(['st',stn,'b'],db_); put(['st',stn,'q'],dg+db_);
+        if(dg||db_){ setv(['ppl',pk,'name'],r.byName||r.by||''); put(['ppl',pk,'st',stn,'g'],dg); put(['ppl',pk,'st',stn,'b'],db_);
+          setv(['sku',sk,'label'],job.sku||rec.sku||''); setv(['sku',sk,'design'],job.design||rec.design||''); put(['sku',sk,'bad'],db_); if(finalStep){ put(['sku',sk,'fin'],dg); put(['fin'],dg); }
+          if(stn==='Paint'){ put(['vs',edVs(stage),'g'],dg); put(['vs',edVs(stage),'b'],db_); } }
+        if(oldHeld>0&&s.src==='split'){ const k=mmSlug(r.hold_reason); setv(['held',k,'label'],r.hold_reason); put(['held',k,'u'],-oldHeld); put(['held',k,'n'],-1); if(r.hold_reason===MM_REASON){ put(['mm','rep','u'],-oldHeld); put(['mm','rep','n'],-1); } }
+        if(T!=='rework'){ const lb=T==='mismatch'?MM_REASON:s.holdReason, k=mmSlug(lb); setv(['held',k,'label'],lb); put(['held',k,'u'],q); put(['held',k,'n'],1); if(T==='mismatch'){ put(['mm','rep','u'],q); put(['mm','rep','n'],1); } }
+        if(s.src==='rework'&&d0){ const k=mmSlug(rec.reason); setv(['rsn',k,'label'],rec.reason); put(['rsn',k,'n'],-d0); put(['rsn',k,'st',stn],-d0); edMakers(rec.part,isBox,sibs,r,stage).forEach(m=>{ setv(['cz',m.station,edPkey(m.by),'name'],m.byName); put(['cz',m.station,edPkey(m.by),'n'],-d0); }); }
+        if(T==='rework'){ const k=mmSlug(s.rwReason); setv(['rsn',k,'label'],s.rwReason); put(['rsn',k,'n'],q); put(['rsn',k,'st',stn],q); edMakers(newPart,isBox,sibs,r,stage).forEach(m=>{ setv(['cz',m.station,edPkey(m.by),'name'],m.byName); put(['cz',m.station,edPkey(m.by),'n'],q); }); }
+      }
+      const conv=o=>typeof o==='number'?increment(o):(o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,conv(v)])):o);
+      ru=conv(R);
+    });
+    if(ru&&Object.keys(ru).length){ try{ await setDoc(doc(db,'daily',dk),{date:dk,...ru},{merge:true}); }catch(e){ console.warn('daily summary skipped', e&&e.code); toast('Saved, but the daily summary could not be updated'); } }
+    document.getElementById('edOv').classList.remove('on'); edState=null; toast('Request updated');
+  }catch(e){ console.error(e); const m={gone:'Someone already handled this request.',late:'Bad guns reported after a step can not be edited here.',nobox:'The box for this request was not found.',noflat:'The flat for this request was not found.',norec:'The step record was not found.',heldalready:'Another request is already holding units on this step, so this one can not become a split.',nohold:'Units can only be held at a flat step, Assembly or QC.',nomm:'Only guns held at Assembly can be a mismatch.',toomany:'That is more than the guns on this step.',disasm:'Counts at Disassembly can not be changed here. Change the reason or note, or dismiss and re-enter.',later:'A later step has already started on this unit, so the count can not change now.'}[e&&e.message];
+    msg.textContent=m||((e&&e.code==='permission-denied')?'Only leads and admins can edit a request.':'Could not save. Try again.'); if(save) save.disabled=false; }
+}
 const BOX_STEP_ORDER=['Disassembly','Assembly','QC'];
 async function approveSplit(id){
   const btn=document.querySelector(`[data-spok="${CSS.escape(id)}"]`); if(btn) btn.disabled=true;
@@ -2558,6 +2804,7 @@ async function makeRework(){
     const num=await runTransaction(db, async tx=>{
       const cref=doc(db,'counters','rework'), cs=await tx.get(cref);
       const fresh=[]; for(const d of sel){ const ds=await tx.get(doc(db,'defects',d.id)); if(!ds.exists()||ds.data().rework!=='waiting') throw new Error('claimed'); fresh.push(ds.data()); }
+      if(fresh.some((d,i)=>(+d.qty_bad||0)!==(+sel[i].qty_bad||0)||d.part!==sel[i].part)) throw new Error('changed');      // someone edited a count while this window was open
       const n=(cs.exists()?cs.data().n:0)+1, num='R'+padJob(n), group={idx:1,label:'RW',qty,cases:[]};
       tx.set(cref,{n});
       tx.set(doc(db,'jobs',num),{num, kind:'rework', sku:g0.sku, mod_sku:oj.mod_sku||g0.sku, design:g0.design||oj.design||'', mfr:oj.mfr||'', model:oj.model||'', type:oj.type||'', total:qty, parts:[partName], partRoutes:{[partName]:route}, boxStages, groups:[group], origJobs:orig, origDefects:sel.map(d=>d.id), open:true, created_by:by, created_at:at});
@@ -2571,7 +2818,7 @@ async function makeRework(){
     logReworkPaint({num, sku:g0.sku, parts:[partName], total:qty}, orig, by, at);
     document.querySelector('.tabbtn[data-tab="jobs"]').click();
     showLabels({num, kind:'rework', sku:g0.sku, design:g0.design||oj.design||'', parts:[partName], origJobs:orig, groups:[{idx:1,label:'RW',qty,cases:[]}]});
-  }catch(err){ console.error(err); btn.disabled=false; msg.textContent = err.message==='claimed' ? 'Someone already made a rework flat for one of these. Close this and look again.' : (err.code==='permission-denied' ? 'Only leads and admins can create rework flats.' : 'Could not create it. Check your connection and try again.'); }
+  }catch(err){ console.error(err); btn.disabled=false; msg.textContent = err.message==='changed' ? 'A count on this list was just changed by someone else. Close this and look again.' : err.message==='claimed' ? 'One of these was already handled or changed by someone else. Close this and look again.' : (err.code==='permission-denied' ? 'Only leads and admins can create rework flats.' : 'Could not create it. Check your connection and try again.'); }
 }
 
 function apProgressHtml(gr){
@@ -3447,6 +3694,7 @@ boot();
 <div id="labelSheet"></div>
 <div id="rwOv"></div>
 <div id="reOv"></div>
+<div id="edOv"></div>
 <div id="apLightbox"><img alt=""><div></div></div>
 </body>
 </html>
