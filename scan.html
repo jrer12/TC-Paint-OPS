@@ -17,7 +17,7 @@
   *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
   body{padding:env(safe-area-inset-top) 0 40px;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;} button,a{touch-action:manipulation;}
   .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
-  #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:nowrap;} #navRow a.hnav{flex:1;padding:9px 6px;}
+  #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:wrap;} #navRow a.hnav{flex:1 1 30%;min-width:0;box-sizing:border-box;padding:9px 6px;}
 
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
   .top a#homeLink{color:var(--paper);text-decoration:none;font-size:1.15rem;font-weight:700;padding:6px 0;} .top .right{display:flex;align-items:center;gap:10px;}
@@ -27,8 +27,11 @@
   #menu .nm{font-weight:700;} #menu button{width:100%;min-height:48px;margin-top:8px;background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:10px;font-size:1rem;}
   #app{position:relative;}
   .stbox.inline .stin{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
-  .stbox.sheetmode{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center;z-index:55;} .stbox.sheetmode.open{display:flex;}
-  .stbox.sheetmode .stin{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));}
+  .stbox.sheetmode{position:fixed;inset:0;background:transparent;display:none;align-items:flex-start;justify-content:center;z-index:55;} .stbox.sheetmode.open{display:flex;}
+  .stbox.sheetmode .stin{position:relative;width:100%;max-width:640px;padding:0 14px;box-sizing:border-box;background:none;border:none;margin:0;pointer-events:none;}
+  .stbox.sheetmode .stin .dim:first-child{display:none;} .stbox.sheetmode .stin>.dim:last-child{display:none;}
+  .stbox.sheetmode .chips{pointer-events:auto;position:absolute;right:14px;top:70px;flex-direction:column;flex-wrap:nowrap;gap:4px;margin:0;width:230px;max-height:calc(100vh - 90px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.55);}
+  .stbox.sheetmode .chip{border-radius:10px;text-align:left;width:100%;min-height:42px;padding:8px 14px;}
   h2{font-size:1.1rem;margin:14px 0 6px;} .dim{color:var(--dim);font-size:.9rem;}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
   .code{font-family:var(--mono);color:var(--safety);}
@@ -278,7 +281,7 @@ function renderStations(){
   const pill=$('stPill'), box=$('stBox'); pill.hidden=!station; pill.textContent=station?station+' ▾':'';       // once a station is set it shrinks to a pill in the header
   box.classList.toggle('inline',!station); box.classList.toggle('sheetmode',!!station); if(!station) box.classList.remove('open');
 }
-$('stPill').addEventListener('click',()=>{ $('stBox').classList.add('open'); });
+$('stPill').addEventListener('click',()=>{ const r=$('stPill').getBoundingClientRect(); $('stationChips').style.top=Math.round(r.bottom+6)+'px'; $('stBox').classList.toggle('open'); });
 $('stBox').addEventListener('click', e=>{ if(e.target===$('stBox')) $('stBox').classList.remove('open'); });
 $('stationChips').addEventListener('click', e=>{
   const b=e.target.closest('[data-st]'); if(!b) return; station=b.dataset.st; try{ localStorage.setItem('tc_station',station); }catch(err){}
