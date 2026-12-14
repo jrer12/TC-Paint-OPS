@@ -79,6 +79,8 @@ function runChecks(D, days){
   const jobBy = {}; jobs.forEach(j=>jobBy[j.num]=j);
   const boxBy = {}; boxes.forEach(b=>boxBy[b.id]=b);
   const flatBy = {}; flats.forEach(f=>flatBy[f.id]=f);
+  const ex = D.extra || {};      // closed jobs, boxes and flats that a waiting request still points to (looked up one by one)
+  (ex.jobs||[]).forEach(j=>{ if(!jobBy[j.num]) jobBy[j.num]=j; }); (ex.boxes||[]).forEach(b=>{ if(!boxBy[b.id]) boxBy[b.id]=b; }); (ex.flats||[]).forEach(f=>{ if(!flatBy[f.id]) flatBy[f.id]=f; });
   const flatsOf = {}; flats.forEach(f=>{ (flatsOf[f.job+'-'+f.box]=flatsOf[f.job+'-'+f.box]||[]).push(f); });
   const splitJob = j => !!(j && (j.groups||[]).some(g=>g.split_of!=null));
   const R = {}; RULES.forEach(([id])=>R[id]={checked:0, skipped:0, problems:[]});
@@ -108,7 +110,7 @@ function runChecks(D, days){
   Object.entries(sumDef).forEach(([k,tot])=>{ const [job,box,flat,stage]=k.split('|'); const o=flat?flatBy[flat]:boxBy[job+'-'+box], r=o&&(o.stages||{})[stage]; if(!r||r.state!=='done') return; R.I4.checked++;
     if(tot>(+r.bad||0)) bad('I4',wh(job,box,flat,stage),`${tot} guns waiting for rework, step shows ${+r.bad||0} bad`,'Rework requests for guns the step does not count as bad'); });
   defs.forEach(d=>{ R.I12.checked++; const o=d.flat?flatBy[d.flat]:boxBy[d.job+'-'+d.box], r=o&&(o.stages||{})[d.stage];
-    if(!o) bad('I12',wh(d.job,d.box,d.flat,d.stage),'The '+(d.flat?'flat':'box')+' for this rework request is not open or not found','Rework cannot be created from it, or its job was closed');
+    if(!o) bad('I12',wh(d.job,d.box,d.flat,d.stage),'The '+(d.flat?'flat':'box')+' for this rework request was not found','Rework cannot be created from it');
     else if(!r||r.state!=='done') bad('I12',wh(d.job,d.box,d.flat,d.stage),'No finished step record for '+d.stage,'Rework request without a finished step behind it'); });
   // I5
   const reqBy = {}; waiting.forEach(s=>{ const k=[s.job,s.box,s.level==='flat'?s.flat:'',s.stage].join('|'); (reqBy[k]=reqBy[k]||[]).push(s); });
@@ -130,7 +132,8 @@ function runChecks(D, days){
   mmOpen.forEach(s=>{ R.I8.checked++; const b=boxBy[s.new_box]; if(!b||!b.mm_hold) bad('I8',wh(s.job,s.new_label||s.box,'',''),b?'Mismatch request is open but its box is not locked':'Mismatch request is open but its box was not found','Open mismatch with nothing to close'); });
   // I9
   waiting.concat(defs).forEach(x=>{ R.I9.checked++; const j=jobBy[x.job]; const isReq=x.status!==undefined;
-    if(!j) bad('I9',wh(x.job,x.box,isReq?(x.level==='flat'?x.flat:''):x.flat,x.stage),(isReq?'Waiting request':'Waiting rework')+' for a job that is not open','Cannot be handled until the job is reopened or the request cleared');
+    if(!j) bad('I9',wh(x.job,x.box,isReq?(x.level==='flat'?x.flat:''):x.flat,x.stage),(isReq?'Waiting request':'Waiting rework')+' for a job that was not found','Cannot be handled until the job is restored or the request cleared');
+    else if(isReq && j.open===false) bad('I9',wh(x.job,x.box,'',x.stage),'Waiting request on a job that is already closed','A closed job with a waiting split or mismatch cannot be finished from the planner');
     else if(j.status==='stopped') bad('I9',wh(x.job,x.box,'',x.stage),(isReq?'Waiting request':'Waiting rework')+' on a stopped job','Should be cleared or the job reopened'); });
   // I10 (totals over the range, per station: open jobs only, so SQDC may be higher, never lower)
   const start = (()=>{ const d=new Date(); d.setDate(d.getDate()-(days-1)); return iso(d); })(), tot={};
@@ -155,7 +158,16 @@ async function readAll(){
     rd(query(collection(db,'split_requests'),where('status','==','waiting'))), rd(query(collection(db,'split_requests'),where('mm_state','==','open'))),
     rd(query(collection(db,'defects'),where('rework','==','waiting'))), rd(query(collection(db,'daily'),where('date','>=',start)))]);
   const daily = {}; dly.forEach(d=>daily[d.date]=d);
-  return {D:{jobs,boxes,flats,waiting,mmOpen,defects,daily}, reads:n};
+  // a waiting request can point at a job that has already closed (the last step reported bad guns); fetch just those records
+  const have={j:new Set(jobs.map(x=>x.num)), b:new Set(boxes.map(x=>x.id)), f:new Set(flats.map(x=>x.id))}, need={j:new Set(), b:new Set(), f:new Set()};
+  waiting.concat(mmOpen,defects).forEach(x=>{ if(!x||!x.job) return; if(!have.j.has(x.job)) need.j.add(x.job);
+    if(x.flat){ if(!have.f.has(x.flat)) need.f.add(x.flat); } else if(x.box!=null && !have.b.has(x.job+'-'+x.box)) need.b.add(x.job+'-'+x.box); });
+  const one = async (col,id) => { try{ const sn=await getDoc(doc(db,col,id)); n++; return sn.exists()?sn.data():null; }catch(e){ return null; } };
+  const extra={jobs:[],boxes:[],flats:[]};
+  for(const id of need.j){ const o=await one('jobs',id); if(o) extra.jobs.push(o); }
+  for(const id of need.b){ const o=await one('boxes',id); if(o) extra.boxes.push(o); }
+  for(const id of need.f){ const o=await one('flats',id); if(o) extra.flats.push(o); }
+  return {D:{jobs,boxes,flats,waiting,mmOpen,defects,daily,extra}, reads:n};
 }
 
 async function run(){
