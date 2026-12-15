@@ -80,7 +80,7 @@ const usd = n => '$'+n2(n);
 const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const stationOf = s => String(s).split(':')[0].trim();
 const COLS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];   // every station; anything else is added up as Other
-const PART_ML = {frame:5, slide:3, barrel:2, mag_base_plate:2, small_parts:2};   // the same built-in amounts the planner uses; custom parts come from settings/parts
+const PART_EST = {frame:10, slide:7.5, barrel:2.5, mag_base_plate:1.5, small_parts:3}, PART_ML = {...PART_EST};   // the planner's estimates (two coats, 50% overspray); measured amounts and custom parts come from settings/parts
 const CAP_SEC = 21600, BULK_GAP_CAP = 5400;                             // one step counts at most 6 hours; one bulk report at most 1.5 hours
 
 let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}, minStep:2, defMin:{}}, LAST = null, BOMC = {};
@@ -146,7 +146,7 @@ function summarize(jobCosts, withRework){
 async function readAll(from, to){
   let reads=0; const snapDocs=async q=>{ const sn=await getDocs(q); reads+=Math.max(1,sn.size||0); const a=[]; sn.forEach(d=>a.push(d.data())); return a; };
   try{ const sh=await getDoc(doc(db,'settings','shift')); reads++; if(sh.exists()) SHIFT=shiftFromDoc(sh.data(), SHIFT); }catch(e){}
-  try{ const pd=await getDoc(doc(db,'settings','parts')); reads++; if(pd.exists()) (pd.data().list||[]).forEach(p=>{ if(p&&p.key&&!(p.key in PART_ML)) PART_ML[p.key]=+p.ml>0?+p.ml:0; }); }catch(e){}
+  try{ const pd=await getDoc(doc(db,'settings','parts')); reads++; if(pd.exists()) (pd.data().list||[]).forEach(p=>{ if(p&&p.key&&!(p.key in PART_EST)) PART_ML[p.key]=+p.ml>0?+p.ml:0; }); const act=pd.data().actuals||{}; Object.keys(PART_ML).forEach(k=>{ if(+act[k]>0) PART_ML[k]=+act[k]; }); }catch(e){}
   const fromIso=from+'T00:00:00.000', toIso=to+'T23:59:59.999';
   const jobs=(await snapDocs(query(collection(db,'jobs'), where('ended_at','>=',new Date(fromIso).toISOString()), where('ended_at','<=',new Date(toIso).toISOString()))))
      .filter(j=>j.open===false && j.status!=='stopped' && feedsCompanyNumbers(j));
