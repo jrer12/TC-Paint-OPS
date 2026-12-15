@@ -200,7 +200,7 @@ function statusOf(i, L, flat, box, sibs){
   return 'ready';
 }
 const effQtyView = (flat, box, sibs) => boxId ? Math.min(gq(box), ...sibs.map(gq)) : gq(flat);
-function whyLocked(i, L, flat, box, sibs){
+function whyLocked0(i, L, flat, box, sibs){
   if(box && box.mm_hold && L[i].level==='box') return 'Held for a parts mismatch. A lead has to close it in the planner.';
   for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box);
     if(!(p && p.state==='done')) return p && p.state==='in_progress' ? `${L[k].stage} is still in progress (${p.byName||p.by}).` : `${L[k].stage} has not been logged.`; }
@@ -208,6 +208,7 @@ function whyLocked(i, L, flat, box, sibs){
     if(f){ const nx=(f.route||[]).find(s=>(rec(f,s)||{}).state!=='done'); return `Flat ${f.n}/${f.of} (${f.part}) still has ${nx} to do.`; } }
   return 'Not ready.';
 }
+const whyLocked = (i, L, flat, box, sibs) => (flat && flat.__pool) ? poolWhy(i) : whyLocked0(i, L, flat, box, sibs);
 const gq = o => o.goodQty!=null ? o.goodQty : o.qty;
 const effQty = (it, flat, box, sibs) => it.level==='box' ? (it.stage==='Assembly' ? Math.min(gq(box), ...(sibs||[]).map(gq)) : gq(box)) : gq(flat);
 const pseudoFlat = box => ({id:box.id+'-box', job:box.job, box:box.idx, boxLabel:box.label, n:0, of:box.nFlats, part:'', qty:box.qty, route:[], stages:{}});
@@ -294,11 +295,12 @@ function start(){
   if(!flatId && !boxId){ homeStart(); return; }
   const m=boxId ? /^(R?\d{5})-(\d+)$/.exec(boxId) : /^(R?\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
   const job=m[1], boxIdx=+m[2];
-  ctx={flat:null, box:null, sibs:[], bom:null, job:null}; $('view').innerHTML='<div class="dim">Loading flat…</div>';
+  ctx={flat:null, box:null, sibs:[], bom:null, job:null, pool:null}; $('view').innerHTML='<div class="dim">Loading flat…</div>';
   const err=e=>{ console.error(e); $('view').innerHTML='<div class="banner bad">Could not load this flat. '+esc(e.code==='permission-denied'?'You do not have access.':'Check your connection.')+'</div>'; };
   unsubs.push(onSnapshot(doc(db,'boxes',job+'-'+boxIdx), s=>{ ctx.box = s.exists()?s.data():null; if(boxId) ctx.flat = ctx.box?pseudoFlat(ctx.box):null; render(); }, err));
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('job','==',job), where('box','==',boxIdx)), s=>{
     const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; if(!boxId) ctx.flat=a.find(f=>f.id===flatId)||null;
+    if(ctx.flat && ctx.flat.pool_id && !ctx.pool) watchPool(err);
     render(); }, err));
   const gotJob=jd=>{ ctx.job=jd; render();
     if(jd.sku){ const cb=cget('bom_'+jd.sku, 30*60*1000); if(cb){ ctx.bom=cb; render(); }
@@ -308,6 +310,104 @@ function start(){
 let myWork={flats:[],boxes:[]};
 setInterval(()=>{ if(me && !flatId && !boxId && !$('sheetHost').firstChild) render(); }, 30000);      // keeps the running timers fresh
 let finished=null;      // set after Finish: a green confirmation shows above the step list, so the next step on this flat can be started without re-scanning
+
+// ---------- shared flats: one flat for the same part in several boxes (parts without serial numbers) ----------
+// Each box still has its own flat record. The shared label's QR opens the first one; this page then loads every box's flat for the pool and
+// starts, releases and finishes them together. Bad parts come off the last box first.
+const stripBoxSteps = box => ({...box, boxStages:{disassembly:(box.boxStages||{}).disassembly!==false, assembly:false, qc:false}});
+function watchPool(err){
+  const f=ctx.flat; if(!f || !f.pool_id || !f.pool) return;
+  const P=ctx.pool={id:f.pool_id, ids:f.pool.members||[], flats:[], boxes:{}, ready:false, vflat:null, vbox:null};
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('pool_id','==',f.pool_id)), s=>{
+    const a=[]; s.forEach(d=>{ const x=d.data(); if(P.ids.includes(x.id)) a.push(x); }); a.sort((x,y)=>P.ids.indexOf(x.id)-P.ids.indexOf(y.id)); P.flats=a; buildPoolView(); render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db,'boxes'), where('job','==',f.job)), s=>{ const m={}; s.forEach(d=>{ const x=d.data(); m[x.idx]=x; }); P.boxes=m; buildPoolView(); render(); }, err));
+}
+function poolMembers(){ const P=ctx.pool; return P ? P.flats.map(f=>({flat:f, box:P.boxes[f.box]})) : []; }
+function buildPoolView(){
+  const P=ctx.pool; if(!P) return; const mem=poolMembers();
+  P.ready = mem.length===P.ids.length && mem.every(m=>m.box);
+  if(!P.ready){ P.vflat=P.vbox=null; return; }
+  const head=mem[0].flat, hb=mem[0].box, stages={}, bstages={};
+  (head.route||[]).forEach(st=>{ const recs=mem.map(m=>rec(m.flat,st)); const first=recs[0];
+    if(recs.every(r=>r&&r.state==='done')) stages[st]={...first, state:'done', good:recs.reduce((n,r)=>n+(+r.good||0),0), bad:recs.reduce((n,r)=>n+(+r.bad||0),0), end_at:recs.map(r=>r.end_at).sort().pop()};
+    else { const act=recs.find(r=>r&&r.state==='in_progress'); if(act) stages[st]=act; else if(first) stages[st]=first; } });
+  const dis=mem.map(m=>rec(m.box,'Disassembly')); if(dis.every(r=>r&&r.state==='done')) bstages.Disassembly=dis[0]; else { const a=dis.find(r=>r&&r.state==='in_progress'); if(a) bstages.Disassembly=a; }
+  P.vflat={...head, __pool:true, boxLabel:head.pool.range, n:head.pool.idx, of:head.pool.of, qty:mem.reduce((n,m)=>n+(+m.flat.qty||0),0), goodQty:mem.reduce((n,m)=>n+gq(m.flat),0), stages};
+  P.vbox={...stripBoxSteps(hb), stages:bstages, stopped:mem.some(m=>m.box.stopped), mm_hold:false};
+}
+function poolWhy(i){
+  const P=ctx.pool; for(const m of poolMembers()){ const L=ladder(m.flat,stripBoxSteps(m.box)), st=statusOf(i,L,m.flat,stripBoxSteps(m.box),[]); if(st==='locked') return 'Box '+m.box.label+': '+whyLocked0(i,L,m.flat,stripBoxSteps(m.box),[]); }
+  return 'Not ready.';
+}
+function poolAlloc(bad){          // bad parts come off the last box first
+  const out=[]; let left=bad; poolMembers().slice().reverse().forEach(m=>{ if(left<=0) return; const take=Math.min(left,gq(m.flat)); if(take>0){ out.push({label:m.box.label, n:take}); left-=take; } }); return out;
+}
+async function loadPoolFresh(tx){
+  const hs=await tx.get(doc(db,'flats',flatId)); if(!hs.exists()) throw new Error('Flat not found'); const head=hs.data();
+  if(!head.pool_id || !head.pool) throw new Error('This flat is not a shared flat');
+  const mem=[], boxes={};
+  for(const id of head.pool.members){ const fs=id===head.id?hs:await tx.get(doc(db,'flats',id)); if(!fs.exists()) throw new Error('A flat in this shared flat is missing. See a lead.');
+    const f=fs.data(), bid=f.job+'-'+f.box; if(!(bid in boxes)){ const bs=await tx.get(doc(db,'boxes',bid)); if(!bs.exists()) throw new Error('Box not found'); boxes[bid]=bs.data(); if(boxes[bid].stopped) throw new Error('This job was stopped. See a lead.'); }
+    mem.push({fr:doc(db,'flats',id), flat:f, box:boxes[bid]}); }
+  return mem;
+}
+async function poolStart(stage, override){
+  if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null; const mem=await loadPoolFresh(tx); const r={state:'in_progress', by:me.email, byName:me.name, start_at:new Date().toISOString()}; if(override) r.override={by:me.email, reason:override};
+    const ends=[];
+    for(const m of mem){ const vb=stripBoxSteps(m.box), L=ladder(m.flat,vb), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('This flat has no '+stage+' step');
+      if(L[i].level!=='flat') throw new Error('Scan the box label for '+stage); const s=statusOf(i,L,m.flat,vb,[]); if(s!=='ready' && !(override && isAdmin() && s==='locked')) throw new Error(s==='locked'?'Box '+m.box.label+': '+whyLocked0(i,L,m.flat,vb,[]):'Already started');
+      Object.values(m.flat.stages||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); }); Object.values(m.box.stages||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); }); }
+    for(const m of mem){ const prev=rec(m.flat,stage), rr={...r}; if(prev && prev.history) rr.history=prev.history; tx.update(m.fr,{['stages.'+stage]:rr, cur:stage, curBy:me.email, status:'in_progress'}); }
+    const head=mem[0].flat; evSet(tx, override?'override':'start', head, stage, (override||'')+(override?' · ':'')+'shared flat '+head.pool.idx+'/'+head.pool.of+', boxes '+head.pool.range);
+    const st=stationOf(stage); ru={};
+    if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400){ const ws=Math.round(workSec(last,Date.parse(r.start_at))); ru.wait={[st]:{sec:inc(ws), n:inc(1)}}; if(st==='Paint') ru.vw={[vsKey(stage)]:{sec:inc(ws), n:inc(1)}}; } }
+    if(override) ru.ovr={[st]:inc(1)};
+  });
+  if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
+}
+async function poolRelease(stage, why){
+  await runTransaction(db, async tx=>{
+    const mem=await loadPoolFresh(tx); const r0=rec(mem[0].flat,stage);
+    for(const m of mem){ const r=rec(m.flat,stage); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+      if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can release this step'); }
+    const now=new Date().toISOString();
+    for(const m of mem){ const r=rec(m.flat,stage); tx.update(m.fr,{['stages.'+stage]:{state:'released', history:[...(r.history||[]), {by:r.by, byName:r.byName||'', start_at:r.start_at, released_at:now, released_by:me.email, why:why||''}]}, cur:null, curBy:null}); }
+    evSet(tx,'release',mem[0].flat,stage,(why||'')+(r0.by!==me.email?' (released by lead, started by '+(r0.byName||r0.by)+')':'')+' · shared flat');
+  });
+  if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
+}
+async function poolFinish(stage, good, bad, reason, note){
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null; const mem=await loadPoolFresh(tx);
+    for(const m of mem){ const r=rec(m.flat,stage); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress'); if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step'); }
+    const qtys=mem.map(m=>gq(m.flat)), qty=qtys.reduce((a,b)=>a+b,0);
+    if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
+    if(bad>0 && !reason) throw new Error('Pick a defect reason');
+    const per=mem.map(()=>0); { let left=bad; for(let k=mem.length-1;k>=0 && left>0;k--){ per[k]=Math.min(left,qtys[k]); left-=per[k]; } }      // bad parts come off the last box first
+    const now=new Date().toISOString(), r0=rec(mem[0].flat,stage), st=stationOf(stage), pk=pkey(r0.by), pname=r0.byName||r0.by||'';
+    const secRaw=r0.start_at?(Date.parse(now)-Date.parse(r0.start_at))/1000:0, sec=Math.max(0,Math.min(r0.start_at?(()=>{ const w=workSec(Date.parse(r0.start_at),Date.parse(now)); return w>0?w:(secRaw>0&&secRaw<21600?secRaw:0); })():0,21600));
+    mem.forEach((m,k)=>{ const r=rec(m.flat,stage), g=qtys[k]-per[k], b=per[k];
+      const done={...r, state:'done', end_at:now, good:g, bad:b, reason:b>0?reason:'', note:b>0?(note||''):'', finished_by:me.email, pool_id:m.flat.pool_id};
+      const last=(m.flat.route||[]).every(x=>x===stage || (rec(m.flat,x)||{}).state==='done');
+      tx.update(m.fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:g, status:last?'done':'in_progress'});
+      if(b>0){ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+        tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:[{station:st,by:r.by,byName:r.byName||r.by}].filter(x=>MAKER_STATIONS.includes(x.station)), job:m.flat.job, box:m.flat.box, boxLabel:m.flat.boxLabel||m.box.label, flat:m.flat.id, part:m.flat.part,
+          sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:'flat', qty_bad:b, qty_good:g, reason, note:note||'', pool_id:m.flat.pool_id, rework:(reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); } });
+    const skuCode=(ctx.job||{}).sku||'', cz={}; if(bad>0 && MAKER_STATIONS.includes(st)){ cz[st]={[pk]:{name:pname, n:inc(bad)}}; }
+    ru={st:{[st]:{g:inc(good),b:inc(bad),n:inc(1),q:inc(good+bad),sec:inc(Math.round(sec))}}, ppl:{[pk]:{name:pname, st:{[st]:{g:inc(good),b:inc(bad),n:inc(1)}}}}, sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(bad), fin:inc(0)}}};
+    if(bad>0) ru.rsn={[slug(reason)]:{label:reason, n:inc(bad), st:{[st]:inc(bad)}}};
+    if(Object.keys(cz).length) ru.cz=cz;
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};
+    else if(st==='Paint') ru.vs={[vsKey(stage)]:{g:inc(good), b:inc(bad), n:inc(1), sec:inc(Math.round(sec))}};
+    evSet(tx,'finish',mem[0].flat,stage,`good ${good} bad ${bad} · shared flat ${mem[0].flat.pool.idx}/${mem[0].flat.pool.of}, boxes ${mem[0].flat.pool.range}${bad?' · '+reason:''}`);
+  });
+  if(ru) rollup(ru);
+  myDayWrite(stage, good, bad);
+}
 function homeStart(){
   $('view').innerHTML=''; loadMyDay();
   unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
@@ -323,17 +423,19 @@ function render(){
     setDock(null);
     const run=(o)=>{ const r=o&&o.stages&&o.cur?o.stages[o.cur]:null; return r&&r.start_at?r:null; };
     const tm=r=>{ if(!r) return ''; const m=Math.round(workSec(Date.parse(r.start_at),Date.now())/60); return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' working'; };
-    const items=[...myWork.flats.map(f=>`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(String(f.part).toUpperCase())}</b><span class="tm">${tm(run(f))}</span></div><div class="dim">${esc(f.cur)}</div><div class="dim">JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}</div></a><a class="big fin" href="?f=${esc(f.id)}&fin=1">Finish ${esc(f.cur)}</a></div>`),
+    const seenPool=new Set(), wipFlats=myWork.flats.filter(f=>{ if(!f.pool_id) return true; if(seenPool.has(f.pool_id)) return false; seenPool.add(f.pool_id); return true; });
+    const items=[...wipFlats.map(f=>`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(String(f.part).toUpperCase())}</b><span class="tm">${tm(run(f))}</span></div><div class="dim">${esc(f.cur)}</div><div class="dim">${f.pool_id?`JOB ${esc(f.job)} · BOXES ${esc(f.pool.range)} · SHARED FLAT ${f.pool.idx}/${f.pool.of}`:`JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}`}</div></a><a class="big fin" href="?f=${esc(f.id)}&fin=1">Finish ${esc(f.cur)}</a></div>`),
       ...myWork.boxes.map(b=>`<div class="card wip"><a href="?b=${esc(b.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">Whole box ${esc(b.label)}</b><span class="tm">${tm(run(b))}</span></div><div class="dim">${esc(b.cur)}</div><div class="dim">JOB ${esc(b.job)}</div></a><a class="big fin" href="?b=${esc(b.id)}&fin=1">Finish ${esc(b.cur)}</a></div>`)];
     $('view').innerHTML = `<h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet. Press Scan next flat and point the camera at the QR code on a flat label.</div>'}${dayHtml()}`;
     return;
   }
-  const {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
+  let {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
+  if(ctx.pool){ if(!ctx.pool.ready){ $('view').innerHTML='<div class="dim">Loading the shared flat…</div>'; setDock(null); return; } flat=ctx.pool.vflat; box=ctx.pool.vbox; sibs=[]; }
   if(box.stopped){ setDock(null); const jb0=ctx.job||{};
     $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
       <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jobWord(jb0)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
   const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
-  { let act=null; for(let i=0;i<L.length && !act;i++){ const r=recOf(L[i],flat,box);
+  { let act=null; for(let i=0;i<L.length && !act;i++){ const r=recOf(L[i],flat,box); if(flat.__pool && L[i].level==='box') continue;
       if(st[i]==='active' && (r.by===me.email || isLead())) act=`<button class="big" data-finish="${esc(L[i].stage)}" data-level="${L[i].level}">Finish ${esc(L[i].stage)}</button>`;
       else if(st[i]==='ready' && (isLead() || stationOf(L[i].stage)===station)) act=`<button class="big" data-start="${esc(L[i].stage)}" data-level="${L[i].level}">Start ${esc(L[i].stage)}</button>`; }
     setDock(act); }
@@ -359,11 +461,12 @@ function render(){
   $('view').innerHTML = `
     ${banner}
     ${boxId&&box.mm_hold?`<div class="banner" style="background:#231d3a;border:1px solid #5b46a8;color:#d9d0ff;font-weight:700">MISMATCH · held until a lead closes it<div class="why">${esc(box.mm_part||'')}${box.mm_belongs?' · belongs to '+esc(box.mm_belongs):''}${box.mm_note?' · '+esc(box.mm_note):''}</div></div>`:''}
+    ${flat.__pool?`<div class="banner" style="background:#2a2420;border:1px solid #6b4a1e;color:#e9c98f">Shared flat · one start and one finish covers boxes ${esc(flat.boxLabel)}<div class="why">Bad parts are taken off the last box first.</div></div>`:''}
     ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
     ${jb.kind==='prototype'?`<div class="banner" style="background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;font-weight:700">PROTOTYPE · not a production job<div class="why">${esc(jb.proto_name||'')}${jb.colors?' · colors: '+esc(jb.colors):''}</div></div>`:''}
     ${jb.kind==='rma'?`<div class="banner" style="background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;font-weight:700">RMA ${esc(jb.rma_no||'')} · SN ${esc(jb.serial||'')} · ${esc(jb.reason||'')}<div class="why">${jb.work==='repair'?'REPAIR: '+esc(jb.repair||'see a lead for the repair needed'):'REPAINT · match '+esc(jb.color||'the unit')}${jb.notes?' · '+esc(jb.notes):''}</div></div>`:''}
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
-      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>FLAT ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} parts${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>${flat.__pool?'BOXES':'BOX'} ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>${flat.__pool?'SHARED FLAT':'FLAT'} ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} parts${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
     ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}</div>`:''}
     <h2>Steps</h2>
     ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
@@ -387,6 +490,7 @@ function stepHtml(it,i,s,L,flat,box,sibs){
     if(r.by===me.email || isLead()) btn=`<button class="big alt rel" data-release="${esc(it.stage)}" style="min-height:48px;font-size:.95rem">Release — hand back so someone else can start</button>`; }
   else if(s==='ready'){
     if(!isLead() && stationOf(it.stage)!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(stationOf(it.stage))}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
+    else if(flat.__pool && it.level==='box'){ line='Done on each box. Scan the box label for this step.'; }
     else { line='Ready to start — use the button at the bottom'; } }
   else line=esc(whyLocked(i,L,flat,box,sibs));
   return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
@@ -416,6 +520,7 @@ async function loadFresh(tx){
   return {fr, br, flat, box, sibs};
 }
 async function doStart(stage, override){
+  if(ctx.pool) return poolStart(stage, override);
   if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
   let ru=null;
   await runTransaction(db, async tx=>{
@@ -438,6 +543,7 @@ async function doStart(stage, override){
   if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
 }
 async function doRelease(stage, why){        // hands an in-progress step back to "ready"; the earlier start stays in the history
+  if(ctx.pool) return poolRelease(stage, why);
   await runTransaction(db, async tx=>{
     const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
     const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
@@ -451,6 +557,7 @@ async function doRelease(stage, why){        // hands an in-progress step back t
 }
 async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy, mm){
   held=+held||0;
+  if(ctx.pool){ if(held>0) throw new Error('Parts on a shared flat cannot be held. Finish the good ones, or release the step.'); return poolFinish(stage, good, bad, reason, note); }
   let ru=null;
   await runTransaction(db, async tx=>{
     ru=null;
@@ -588,7 +695,7 @@ function openLate(stage){
   });
 }
 function openFinish(stage, level){
-  const {flat,box,sibs}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box,sibs), isBox=it.level==='box';
+  const V=ctx.pool?{flat:ctx.pool.vflat, box:ctx.pool.vbox, sibs:[]}:ctx, {flat,box,sibs}=V, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box,sibs), isBox=it.level==='box';
   const parts=(ctx.job&&ctx.job.parts)||[];
   let lines=[{qty:0,part:'',reason:''}];
   $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
@@ -600,13 +707,14 @@ function openFinish(stage, level){
       <div id="fnMm" hidden><label>Which part doesn't match the box?<select id="fnMmPart"><option value="">— choose —</option>${[...new Set((ctx.sibs||[]).map(f=>f.part))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
         <label>Belongs to box (if you know)<input type="text" id="fnMmBel" maxlength="40" placeholder="Box number or job"></label>
         <label>Note (serial numbers, where you found them)<input type="text" id="fnMmNote" maxlength="200"></label></div></div>
+    <div id="fnPool" class="dim" hidden style="margin-top:8px"></div>
     <div id="fnDef" hidden>
       ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
         :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
       <label>Note (optional)<input type="text" id="fnNote" maxlength="140"></label></div>
     <div class="msg" id="fnMsg"></div>
     <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
-  const g=$('fnGood'), b=$('fnBad'), h=$('fnHeld'), canHold=!isBox || stage==='Assembly' || stage==='QC'; if(!canHold){ h.closest('.stp').previousElementSibling.hidden=true; h.closest('.stp').hidden=true; }
+  const g=$('fnGood'), b=$('fnBad'), h=$('fnHeld'), canHold=!ctx.pool && (!isBox || stage==='Assembly' || stage==='QC'); if(!canHold){ h.closest('.stp').previousElementSibling.hidden=true; h.closest('.stp').hidden=true; }
   const drawLines=()=>{ if(!isBox) return; $('fnLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0">
       <label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"><button type="button" data-stp="1" aria-label="One more">+</button></div>
       <div><label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
@@ -616,7 +724,7 @@ function openFinish(stage, level){
   const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0), hv=canHold?Math.max(0,+h.value||0):0;
     hv=Math.min(hv,qty);
     if(from==='bad'){ bv=Math.min(bv,qty-hv); gv=qty-hv-bv; } else if(from==='good'){ gv=Math.min(gv,qty-hv); bv=qty-hv-gv; } else { bv=Math.min(bv,qty-hv); gv=qty-hv-bv; }
-    g.value=gv; b.value=bv; h.value=hv; $('fnDef').hidden = bv===0; $('fnHold').hidden = hv===0; $('fnHoldT').textContent=hv+' held, not bad';
+    g.value=gv; b.value=bv; h.value=hv; $('fnDef').hidden = bv===0; $('fnHold').hidden = hv===0; if(ctx.pool){ const al=bv>0?poolAlloc(bv):[]; $('fnPool').hidden=!al.length; $('fnPool').textContent=al.length?'Bad parts come off the last box first: '+al.map(x=>'box '+x.label+' will be '+x.n+' short').join(', ')+' until rework comes back.':''; } $('fnHoldT').textContent=hv+' held, not bad';
     $('fnSave').innerHTML = hv>0 ? `Finish ${gv+bv} &middot; send ${hv} to a lead` : 'Save &amp; finish';
     if(isBox && lines.length===1){ lines[0].qty=bv; drawLines(); } };
   g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad')); h.addEventListener('input',()=>sync('held'));

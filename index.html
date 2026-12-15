@@ -168,6 +168,29 @@
   .code{font-family:var(--mono);color:var(--safety);}
   .table-scroll{max-height:640px;overflow-y:auto;border:1px solid var(--steel-800);border-radius:4px;}
 
+  #tab-schedule .table-scroll{overflow-x:hidden;max-height:none;}
+  table.plan{table-layout:fixed;width:100%;font-size:.8rem;}
+  table.plan th,table.plan td{overflow-wrap:anywhere;word-break:normal;}
+  table.plan thead th{white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.2;vertical-align:bottom;letter-spacing:.02em;font-size:.62rem;padding-left:4px;padding-right:4px;}
+  table.plan tbody td{padding-left:4px;padding-right:4px;}
+  table.plan .btn{width:100%;padding:6px 4px;font-size:.74rem;}
+  table.plan .colors-cell{max-width:none;}
+  table.plan .colors-cell .code{white-space:nowrap;}
+  table.plan .colors-cell .c-row{display:block;line-height:1.35;}
+  table.plan .colors-cell .dot{display:inline-block;margin-right:4px;}
+  table.plan select,table.plan input{min-width:0;}
+  table.plan tbody td{padding:9px 6px;vertical-align:middle;}
+  table.plan tbody tr:nth-child(even){background:rgba(255,255,255,.015);}
+  table.plan select{width:100%;max-width:100%;font-size:.76rem;padding:4px 4px;text-overflow:ellipsis;}
+  table.plan .qty-input{width:100%;max-width:64px;}
+  table.plan .pl-design{font-weight:600;color:var(--paper);}
+  table.plan .pl-sub{color:var(--paper-dim);font-size:.7rem;margin-top:2px;}
+  table.plan .pl-todo{font-weight:700;color:var(--paper);}
+  .pchips{display:flex;flex-wrap:wrap;gap:4px;}
+  .pchip{font-size:.68rem;color:var(--paper);border:1px solid var(--safety);background:rgba(232,89,12,.12);border-radius:10px;padding:1px 7px;white-space:nowrap;}
+  .pchip.none{border-color:var(--steel-700);background:none;color:var(--paper-dim);}
+  .bomparts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px;}
+  .bomparts label{display:flex;align-items:center;gap:5px;font-size:.78rem;color:var(--paper);background:var(--steel-800);border:1px solid var(--steel-700);border-radius:12px;padding:3px 10px;cursor:pointer;}
   .part-checks{display:flex;flex-wrap:wrap;gap:5px;max-width:150px;}
   .part-checks label{display:flex;align-items:center;gap:3px;font-size:.68rem;color:var(--paper-dim);white-space:nowrap;
     background:var(--steel-800);border:1px solid var(--steel-700);border-radius:10px;padding:1px 6px 1px 4px;cursor:pointer;}
@@ -361,18 +384,18 @@
       </div>
 
       <div class="table-scroll">
-        <table>
+        <table class="plan">
+          <colgroup><col style="width:3%"><col style="width:4.5%"><col style="width:11%"><col style="width:10%"><col style="width:10%"><col style="width:5.5%"><col style="width:5%"><col style="width:5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8.5%"><col style="width:15%"><col style="width:5.5%"><col style="width:7.5%"></colgroup>
           <thead>
             <tr>
-              <th class="no-print" style="width:20px;">Use</th>
-              <th>Month</th><th>Mfr / Model</th><th>Design</th><th>MOD SKU</th>
-              <th>Matched BOM card</th><th>Type</th>
+              <th class="no-print" title="Include this row in the paint totals">Use</th>
+              <th>Month</th><th>Design</th><th>MOD SKU</th>
+              <th>BOM card</th>
               <th style="text-align:right;" title="On the schedule">Ordered</th><th style="text-align:right;" title="Finished: schedule figure plus scans">Done</th><th style="text-align:right;" title="Released into jobs and not finished yet">In jobs</th><th style="text-align:right;" title="Ordered minus done minus in jobs">To release</th>
-              <th style="text-align:right;">Qty</th>
-              <th>Parts painted</th>
-              <th>Colors (est.)</th>
-              <th style="text-align:right;">mL / unit</th>
-              <th style="text-align:right;">Gal (row)</th><th class="no-print"></th>
+              <th style="text-align:right;" title="Quantity used for the paint estimate">Plan qty</th>
+              <th title="Set on the BOM card in the BOM Library">Parts painted</th>
+              <th>Colors</th>
+              <th style="text-align:right;" title="Total mL for the plan qty, and mL per unit">Paint (mL)</th><th class="no-print"></th>
             </tr>
           </thead>
           <tbody id="schedBody"></tbody>
@@ -380,22 +403,6 @@
       </div>
     </div>
 
-
-    <div class="panel">
-      <h2>Combined paint list</h2>
-      <div class="totals" id="totalsRow"></div>
-      <table>
-        <thead>
-          <tr><th>Color</th><th style="text-align:right;">Units using it</th><th style="text-align:right;">Est. gal</th><th>Notes</th></tr>
-        </thead>
-        <tbody id="aggBody"></tbody>
-      </table>
-      <div class="actions-row no-print">
-        <button class="btn-ghost" id="copyBtn">Copy as text</button>
-        <button class="btn-ghost" id="printBtn">Print / save PDF</button>
-        <button class="btn" id="exportBtn">Export to Excel</button>
-      </div>
-    </div>
 
     <div class="panel footnote">
       <strong>How this is calculated:</strong> parts checkboxes default from FRAMES/SLIDES/CONTROLS flags and comments, using <code>Frame 5mL, Slide 3mL, Barrel 2mL, Mag Base Plate 2mL, Small Parts 2mL</code>. Colors named to a specific part in the BOM description claim that part's mL; unassigned colors split what's left.
@@ -459,6 +466,13 @@
   </div>
 
   <div class="tabpage" id="tab-inventory">
+
+    <div class="totals" id="planTotalsRow"></div>
+    <div class="actions-row no-print" style="margin:0 0 12px;">
+      <button class="btn-ghost" id="copyBtn">Copy paint list as text</button>
+      <button class="btn-ghost" id="printBtn">Print / save PDF</button>
+      <button class="btn" id="exportBtn">Export to Excel</button>
+    </div>
 
     <div class="panel">
       <h2>Current stock &amp; reorder alerts <span class="h2sub" id="invVisibleCount"></span></h2>
@@ -1193,6 +1207,8 @@ function defaultParts(row){
 function rsKey(row){ return row.uid || (row.month+'||'+row.mod_sku); }
 
 let rowState = [];
+// The parts painted come from the BOM card (set in the BOM Library). Cards without a parts list keep the schedule-row defaults.
+function applyCardParts(rs){ const c=rs.matchedSku && APP.bomBySku && APP.bomBySku[rs.matchedSku]; if(c && Array.isArray(c.parts)) rs.parts=new Set(c.parts.filter(p=>PART_LABELS[p])); else if(c===undefined||c===null||!Array.isArray((c||{}).parts)){ /* keep */ } }
 function buildRowStates(){
   rowState = APP.schedule.map((row, idx)=>{
     const key = rsKey(row);
@@ -1205,6 +1221,7 @@ function buildRowStates(){
       qtyOverride: saved && saved.qtyOverride!==undefined ? saved.qtyOverride : null,
     };
   });
+  rowState.forEach(applyCardParts);
 }
 function persistRowState(rs){
   APP.rowStateMap[rs.key] = { include: rs.include, matchedSku: rs.matchedSku, parts:[...rs.parts], qtyOverride: rs.qtyOverride };
@@ -1564,6 +1581,7 @@ function openBomEditor(sku){
   const base = sku ? APP.bomBySku[sku] : null;
   const card = base ? JSON.parse(JSON.stringify(base)) : {sku:'',design:'',mfr:'',model:'',caliber:'',description:'',paint_gal:0,colors:[]};
   if(!card.colors) card.colors=[];
+  if(sku && !Array.isArray(card.parts)){ const u=new Set(); rowState.filter(r=>r.matchedSku===sku).forEach(r=>r.parts.forEach(x=>u.add(x))); card.parts=Object.keys(PART_LABELS).filter(k=>u.has(k)); }
   bomEdit={orig:sku||null, card};
   renderBomEditor();
   const p=document.getElementById('bomEditorPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
@@ -1595,6 +1613,8 @@ function renderBomEditor(){
       <label>Design name<input type="text" data-f="design" value="${escH(c.design||'')}"></label>
       <label>Caliber<input type="text" data-f="caliber" value="${escH(c.caliber||'')}"></label>
     </div>
+    <label style="font-size:.7rem;color:var(--paper-dim);text-transform:uppercase;letter-spacing:.04em;">Parts painted <span class="colornote" style="text-transform:none;">(this is what the Build Plan shows and uses for paint estimates)</span></label>
+    <div class="bomparts">${Object.entries(PART_LABELS).map(([k,l])=>`<label><input type="checkbox" data-bp="${k}" ${(c.parts||[]).includes(k)?'checked':''}> ${l}</label>`).join('')}</div>
     <label style="font-size:.7rem;color:var(--paper-dim);text-transform:uppercase;letter-spacing:.04em;">Description / process steps</label>
     <textarea class="bomdesc" data-f="description">${escH(c.description||'')}</textarea>
     <div class="toolbar" style="margin-top:10px;">
@@ -1650,6 +1670,7 @@ document.getElementById('bomLibBody').addEventListener('click', e=>{
   p.addEventListener('input', e=>{
     if(!bomEdit) return;
     const t=e.target, c=bomEdit.card;
+    if(t.dataset.bp){ const set=new Set(c.parts||[]); if(t.checked) set.add(t.dataset.bp); else set.delete(t.dataset.bp); c.parts=Object.keys(PART_LABELS).filter(k=>set.has(k)); return; }
     if(t.dataset.f){ c[t.dataset.f]=t.value; return; }
     if(t.dataset.cf){
       const i=+t.closest('tr').dataset.ci, f=t.dataset.cf, col=c.colors[i];
@@ -1712,7 +1733,6 @@ function renderSchedule(){
     visible++;
     const r=rs.row, qty=computedQty(rs), checkedParts=rs.parts;
     const {totalML, colors} = rs.matchedSku ? colorAllocationForSku(rs.matchedSku, checkedParts) : {totalML:0,colors:[]};
-    const rowGal = (totalML/ML_PER_GAL)*qty;
 
     const tr = document.createElement('tr');
     if(!rs.include) tr.classList.add('excluded');
@@ -1722,23 +1742,21 @@ function renderSchedule(){
     incCb.addEventListener('change', ()=>{ rs.include=incCb.checked; persistRowState(rs); renderSchedule(); });
     tdInc.appendChild(incCb); tr.appendChild(tdInc);
 
-    const tdMonth=document.createElement('td'); tdMonth.textContent=r.month.replace(' 2026',''); tr.appendChild(tdMonth);
-    const tdMfr=document.createElement('td'); tdMfr.innerHTML=`${r.mfr||''}<div style="color:var(--paper-dim);font-size:.72rem;">${r.model||''}</div>`; tr.appendChild(tdMfr);
-    const tdDesign=document.createElement('td'); tdDesign.textContent=r.design||''; tr.appendChild(tdDesign);
-    const tdSku=document.createElement('td'); tdSku.innerHTML=`<span class="code">${r.mod_sku}</span>`; tr.appendChild(tdSku);
+    const tdMonth=document.createElement('td'); tdMonth.textContent=r.month.replace(/ \d{4}$/,''); tr.appendChild(tdMonth);
+    const tdDesign=document.createElement('td'); tdDesign.innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${escH([r.mfr,r.model].filter(Boolean).join(' '))}</div>`; tr.appendChild(tdDesign);
+    const tdSku=document.createElement('td'); tdSku.innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}`; tr.appendChild(tdSku);
 
     const tdMatch=document.createElement('td');
     const sel=document.createElement('select');
-    sel.innerHTML='<option value="">— no match —</option>'+APP.bom.map(b=>`<option value="${b.sku}">${b.sku}</option>`).join('');
+    sel.innerHTML='<option value="">— no match —</option>'+APP.bom.map(b=>`<option value="${escH(b.sku)}">${escH(b.sku)}</option>`).join('');
     sel.value=rs.matchedSku||'';
-    sel.addEventListener('change', ()=>{ rs.matchedSku=sel.value; persistRowState(rs); renderSchedule(); });
+    sel.addEventListener('change', ()=>{ rs.matchedSku=sel.value; applyCardParts(rs); persistRowState(rs); renderSchedule(); });
     tdMatch.appendChild(sel);
     if(!rs.matchedSku){ const w=document.createElement('div'); w.className='no-match'; w.textContent='pick a card'; tdMatch.appendChild(w); }
     tr.appendChild(tdMatch);
 
-    const tdType=document.createElement('td'); tdType.textContent=r.type||''; tdType.style.fontSize='.72rem'; tdType.style.color='var(--paper-dim)'; tr.appendChild(tdType);
-    const ps=PLAN[rsKey(r)]||{}; const mkN=(v,t)=>{ const td=document.createElement('td'); td.className='num'; td.textContent=v==null?'—':v; if(t) td.title=t; return td; };
-    tr.appendChild(mkN(ps.O)); tr.appendChild(mkN(ps.O==null?null:ps.D+ps.L)); tr.appendChild(mkN(ps.P||0)); tr.appendChild(mkN(ps.still));
+    const ps=PLAN[rsKey(r)]||{}; const mkN=(v,t,c)=>{ const td=document.createElement('td'); td.className='num'+(c?' '+c:''); td.textContent=v==null?'—':v; if(t) td.title=t; return td; };
+    tr.appendChild(mkN(ps.O)); tr.appendChild(mkN(ps.O==null?null:ps.D+ps.L)); tr.appendChild(mkN(ps.P||0)); tr.appendChild(mkN(ps.still,null,'pl-todo'));
 
     const tdQty=document.createElement('td'); tdQty.className='num';
     const qtyInput=document.createElement('input'); qtyInput.type='number'; qtyInput.className='qty-input'; qtyInput.min=0; qtyInput.value=qty;
@@ -1746,14 +1764,11 @@ function renderSchedule(){
     tdQty.appendChild(qtyInput); tr.appendChild(tdQty);
 
     const tdParts=document.createElement('td');
-    const pc=document.createElement('div'); pc.className='part-checks';
-    Object.keys(PART_LABELS).forEach(p=>{
-      const lbl=document.createElement('label'); if(checkedParts.has(p)) lbl.classList.add('on');
-      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=checkedParts.has(p);
-      cb.addEventListener('change', ()=>{ if(cb.checked) checkedParts.add(p); else checkedParts.delete(p); persistRowState(rs); renderSchedule(); });
-      lbl.appendChild(cb); lbl.appendChild(document.createTextNode(PART_LABELS[p])); pc.appendChild(lbl);
-    });
-    tdParts.appendChild(pc); tr.appendChild(tdParts);
+    { const pc=document.createElement('div'); pc.className='pchips'; const list=Object.keys(PART_LABELS).filter(p=>checkedParts.has(p));
+      if(!list.length){ pc.innerHTML='<span class="pchip none">none</span>'; } else list.forEach(p=>{ const c=document.createElement('span'); c.className='pchip'; c.textContent=PART_LABELS[p]; pc.appendChild(c); });
+      if(!rs.matchedSku) pc.title='Pick a BOM card first'; else pc.title='To change the parts painted, edit the BOM card in the BOM Library';
+      tdParts.appendChild(pc); }
+    tr.appendChild(tdParts);
 
     const tdColors=document.createElement('td');
     const cc=document.createElement('div'); cc.className='colors-cell';
@@ -1768,10 +1783,9 @@ function renderSchedule(){
     }); }
     tdColors.appendChild(cc); tr.appendChild(tdColors);
 
-    const tdMl=document.createElement('td'); tdMl.className='num'; tdMl.textContent=totalML.toFixed(1); tr.appendChild(tdMl);
-    const tdGal=document.createElement('td'); tdGal.className='num'; tdGal.textContent=rowGal.toFixed(2); tr.appendChild(tdGal);
+    const tdMl=document.createElement('td'); tdMl.className='num'; tdMl.style.whiteSpace='normal'; tdMl.title=totalML.toFixed(1)+' mL per unit × '+qty+' units'; tdMl.innerHTML=`<b>${Math.round(totalML*qty).toLocaleString()}</b> mL<div class="pl-sub">${totalML.toFixed(1)} mL/unit</div>`; tr.appendChild(tdMl);
 
-    const tdAct=document.createElement('td'); tdAct.className='no-print'; if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn-ghost'; mb.dataset.mkjob=rsKey(r); mb.textContent='Make job'; tdAct.appendChild(mb); } tr.appendChild(tdAct);
+    const tdAct=document.createElement('td'); tdAct.className='no-print'; if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.style.whiteSpace='nowrap'; mb.dataset.mkjob=rsKey(r); mb.textContent='Create job'; tdAct.appendChild(mb); } tr.appendChild(tdAct);
     body.appendChild(tr);
   });
   document.getElementById('visibleCount').textContent = `(${visible} shown)`;
@@ -1863,54 +1877,33 @@ function aggregateColors(){
 }
 
 function renderAggregate(){
-  const agg = aggregateColors();
-  const codes = Object.keys(agg).sort((a,b)=>agg[b].gal-agg[a].gal);
-  const body = document.getElementById('aggBody');
-  const totalGal = codes.reduce((s,c)=>s+agg[c].gal,0);
-  const totalUnits = activeDemandRows().reduce((s,rs)=>s+computedQty(rs),0);
-  document.getElementById('totalsRow').innerHTML = `
-    <div class="stat"><div class="n">${totalUnits}</div><div class="l">Units in plan</div></div>
-    <div class="stat"><div class="n">${totalGal.toFixed(2)}</div><div class="l">Total paint (gal)</div></div>
-    <div class="stat"><div class="n">${codes.length}</div><div class="l">Colors needed</div></div>
-  `;
-  if(codes.length===0){
-    body.innerHTML = '<tr><td colspan="4" style="color:var(--paper-dim);">Nothing in the plan yet — check some schedule rows or add a one-off build.</td></tr>';
-  } else {
-    body.innerHTML = codes.map(code=>{
-      const c=agg[code];
-      const flags=[c.splatter?'<span class="flag splatter">splatter</span>':'', c.mixed?'<span class="flag mixed">mixed</span>':''].join('');
-      return `<tr><td><span class="dot" style="background:${approxColor(c.name)};display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;"></span>
-        <span class="code">${code}</span> ${c.name||''}</td>
-        <td class="num">${c.units}</td><td class="num">${c.gal.toFixed(2)}</td><td>${flags}</td></tr>`;
-    }).join('');
-  }
   if(document.getElementById('tab-inventory').classList.contains('active')) renderInventory();
 }
 
 document.getElementById('printBtn').addEventListener('click', ()=>window.print());
 document.getElementById('copyBtn').addEventListener('click', ()=>{
   const agg=aggregateColors();
-  const codes=Object.keys(agg).sort((a,b)=>agg[b].gal-agg[a].gal);
+  const codes=Object.keys(agg).sort((a,b)=>agg[b].mlTotal-agg[a].mlTotal);
   let text='PAINT LIST — '+new Date().toLocaleDateString()+'\n'+'='.repeat(42)+'\n';
   codes.forEach(code=>{
     const c=agg[code];
     const flags=[c.splatter?'splatter':null, c.mixed?'mixed':null].filter(Boolean).join(', ');
-    text += `${code}  ${c.name||''}  —  ${c.gal.toFixed(2)} gal est.  (${c.units} units)${flags?'  ['+flags+']':''}\n`;
+    text += `${code}  ${c.name||''}  —  ${Math.round(c.mlTotal)} mL needed, ${Math.round(invCurrent(code))} mL in stock  (${c.units} units)${flags?'  ['+flags+']':''}\n`;
   });
   navigator.clipboard.writeText(text).then(()=>{ const t=document.getElementById('toast'); t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); });
 });
 document.getElementById('exportBtn').addEventListener('click', ()=>{
   const agg=aggregateColors();
-  const codes=Object.keys(agg).sort((a,b)=>agg[b].gal-agg[a].gal);
-  const paintSheet=[['Color Code','Name','Units Using It','Est. Gallons','Splatter','Mixed']];
-  codes.forEach(code=>{ const c=agg[code]; paintSheet.push([code,c.name||'',c.units,+c.gal.toFixed(3),c.splatter?'Y':'',c.mixed?'Y':'']); });
-  const schedSheet=[['Month','Mfr','Model','Design','MOD SKU','Matched BOM SKU','Type','Qty','Parts Painted','mL/unit','Gal (row)']];
+  const codes=Object.keys(agg).sort((a,b)=>agg[b].mlTotal-agg[a].mlTotal);
+  const paintSheet=[['Color Code','Name','Units Using It','Needed (mL)','In Stock (mL)','After Plan (mL)','Splatter','Mixed']];
+  codes.forEach(code=>{ const c=agg[code]; paintSheet.push([code,c.name||'',c.units,Math.round(c.mlTotal),Math.round(invCurrent(code)),Math.round(invCurrent(code)-c.mlTotal),c.splatter?'Y':'',c.mixed?'Y':'']); });
+  const schedSheet=[['Month','Mfr','Model','Design','MOD SKU','Matched BOM SKU','Type','Qty','Parts Painted','mL/unit','mL (row)']];
   rowState.forEach(rs=>{
     if(!rs.include) return;
     const qty=computedQty(rs);
     const {totalML} = rs.matchedSku ? colorAllocationForSku(rs.matchedSku, rs.parts) : {totalML:0};
     schedSheet.push([rs.row.month, rs.row.mfr, rs.row.model, rs.row.design, rs.row.mod_sku, rs.matchedSku||'',
-      rs.row.type||'', qty, [...rs.parts].map(p=>PART_LABELS[p]).join(', '), +totalML.toFixed(2), +((totalML/ML_PER_GAL)*qty).toFixed(3)]);
+      rs.row.type||'', qty, [...rs.parts].map(p=>PART_LABELS[p]).join(', '), +totalML.toFixed(2), +(totalML*qty).toFixed(1)]);
   });
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(paintSheet), 'Paint List');
@@ -2048,6 +2041,11 @@ function renderInventory(){
   const alertCodes = allInvCodes().filter(c=>statusFor(c)!=='ok').sort((a,b)=>invCurrent(a)-invCurrent(b));
   const outCount = alertCodes.filter(c=>statusFor(c)==='out').length;
   const reorderCount = alertCodes.length - outCount;
+  { const ag=aggregateColors(), cs=Object.keys(ag), totalML=cs.reduce((n,c)=>n+ag[c].mlTotal,0), totalUnits=activeDemandRows().reduce((n,rs)=>n+computedQty(rs),0);
+    document.getElementById('planTotalsRow').innerHTML=`
+    <div class="stat"><div class="n">${totalUnits}</div><div class="l">Units in plan</div></div>
+    <div class="stat"><div class="n">${Math.round(totalML).toLocaleString()}</div><div class="l">Total paint needed (mL)</div></div>
+    <div class="stat"><div class="n">${cs.length}</div><div class="l">Colors needed</div></div>`; }
   document.getElementById('invTotalsRow').innerHTML = `
     <div class="stat bad"><div class="n">${outCount}</div><div class="l">Out of stock</div></div>
     <div class="stat warn"><div class="n">${reorderCount}</div><div class="l">At reorder point</div></div>
@@ -2500,7 +2498,7 @@ async function dismissSplit(id){
     });
     let sumOk=true; if(ru&&Object.keys(ru).length){ try{ await setDoc(doc(db,'daily',dk),{date:dk,...ru},{merge:true}); }catch(e){ sumOk=false; console.warn('daily summary skipped', e&&e.code); } }
     toast(sumOk?'Dismissed. The guns are back in good.':'Dismissed and the guns are back in good, but the SQDC daily summary could not be updated. Tell an admin.'); }
-  catch(e){ console.error(e); toast(e.message==='gone'?'Someone already handled this one':e.message==='later'?'A later step has already started, so these cannot go back to good. Use Approve, or Edit it into a rework.':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
+  catch(e){ console.error(e); toast(e.message==='poolbusy'?'A shared flat for this box is being worked on. Try again when it is finished.':e.message==='gone'?'Someone already handled this one':e.message==='later'?'A later step has already started, so these cannot go back to good. Use Approve, or Edit it into a rework.':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
 }
 let reState=null;
 function canEditRoute(j){                                           // only before anything is scanned on any flat
@@ -2751,6 +2749,7 @@ async function approveSplit(id){
       const jr=doc(db,'jobs',req.job), js=await tx.get(jr); if(!js.exists()) throw new Error('nojob'); const job=js.data();
       const br=doc(db,'boxes',req.job+'-'+req.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('nobox'); const box=bs.data();
       const sibs=[]; for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',req.job+'-'+req.box+'-'+n)); if(s.exists()) sibs.push(s.data()); }
+      if(sibs.some(f=>f.pool_id && Object.values(f.stages||{}).some(x=>x&&x.state==='in_progress'))) throw new Error('poolbusy');      // a shared flat for this box is being worked on right now
       const groups=job.groups||[], newIdx=Math.max(0,...groups.map(g=>+g.idx||0),+box.idx||0)+1, held=req.qty, gqv=o=>o.goodQty!=null?o.goodQty:o.qty;
       const base=String(box.label||box.idx), used=groups.filter(g=>String(g.label).startsWith(base+'-S')).length, isMM=req.kind==='mismatch', sfx=isMM?'-M':'-S', used2=groups.filter(g=>String(g.label).startsWith(base+sfx)).length, label=base+sfx+(used2?used2+1:'');
       const bkeep={}; const bi=req.level==='box'?BOX_STEP_ORDER.indexOf(req.stage):1;
@@ -2762,7 +2761,7 @@ async function approveSplit(id){
         const isHeld=req.level==='flat' && f.id===req.flat, order=f.route||[], hi=order.indexOf(req.stage), kept={};
         Object.entries(f.stages||{}).forEach(([k,v])=>{ if(!v||v.state!=='done') return; if(isHeld && hi>=0 && order.indexOf(k)>=hi) return; kept[k]=JSON.parse(JSON.stringify(v)); });
         const cg=isHeld?held:Math.min(held,gqv(f));
-        fl.push({f, nf:{...f, id:nb(f.n), box:newIdx, boxLabel:label, qty:held, goodQty:cg, stages:kept, cur:null, curBy:null, status:'in_progress', open:true, split_of:f.id, created_by:by, created_at:at}});
+        fl.push({f, nf:{...stripPool(f), id:nb(f.n), box:newIdx, boxLabel:label, qty:held, goodQty:cg, stages:kept, cur:null, curBy:null, status:'in_progress', open:true, split_of:f.id, created_by:by, created_at:at}});
         tx.update(doc(db,'flats',f.id),{qty:Math.max(0,(f.qty||0)-held), ...(isHeld?{}:{goodQty:Math.max(0,gqv(f)-cg)})});
       });
       fl.forEach(x=>tx.set(doc(db,'flats',x.nf.id),x.nf));
@@ -2839,7 +2838,7 @@ function renderActiveProjects(){
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
     apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList(); const stk=stuckSteps(), stkRed=stk.some(x=>x.level==='red'); if(!stk.length) apStuckOpen=false; renderStuckList();
     document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad parts, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:''); }
-  if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Make job</b> on the Build Plan) and it shows up here.</div>'; return; }
+  if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Create job</b> on the Build Plan) and it shows up here.</div>'; return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
     const set=APP.activeProjects.find(x=>x.sku===gr.sku)||{}, p={...set, sku:gr.sku, mod:gr.mod};
@@ -2916,7 +2915,7 @@ document.getElementById('apList').addEventListener('click', e=>{
 const FLAT_STAGES = ['CNC','Degrease','Blast','Paint','Laser'];
 const PART_CHOICES = ['Frame','Slide','Barrel','Small parts','Mag baseplates'];
 applyParts(DEFAULT_CUSTOM_PARTS);
-const jb = { kind:'production', source:'', info:null, boxes:[], parts:[], routes:{}, disasm:true, assem:true, qc:true, customParts:[] };
+const jb = { kind:'production', source:'', info:null, boxes:[], parts:[], routes:{}, pool:{}, disasm:true, assem:true, qc:true, customParts:[] };
 const padJob = n => String(n).padStart(5,'0');
 const $v = id => (document.getElementById(id)||{}).value||'';
 const isRepairRma = () => jb.kind==='rma' && $v('jbRWork')==='repair';
@@ -2928,7 +2927,7 @@ function setJobKind(k){
   jb.kind=k; document.querySelectorAll('#jbTypes button').forEach(b=>b.classList.toggle('on',b.dataset.jbkind===k));
   document.getElementById('jbProtoBox').style.display=k==='prototype'?'':'none'; document.getElementById('jbRmaBox').style.display=k==='rma'?'':'none';
   document.getElementById('jbSrcLbl').textContent = k==='production'?'What are we running?':k==='prototype'?'Base it on a design (optional, copies its parts and steps)':'Which design is the unit? (optional, copies its parts and steps)';
-  jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; document.getElementById('jbRouteNote').textContent='';
+  jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent='';
   if(k==='rma'){ document.getElementById('jbTotal').value=1; if(!$v('jbRRecv')) document.getElementById('jbRRecv').value=new Date().toLocaleDateString('en-CA'); splitBoxes(); } else document.getElementById('jbTotal').value='';
   renderJobForm();
 }
@@ -2993,6 +2992,20 @@ function buildGroups(boxes){                                          // combine
     const cases=g.map((b,j)=>({label: many ? idx+String.fromCharCode(65+j) : String(idx), qty:+b.qty||0}));
     return {idx, label:cases.map(c=>c.label).join('/'), cases, qty:cases.reduce((s,c)=>s+c.qty,0)}; });
 }
+function buildPools(groups, cap){          // shared flats: consecutive boxes, up to cap parts per flat; a box that stands alone keeps its own flat
+  cap=+cap; if(!(cap>=2)) return [];
+  const chunks=[]; let cur=null;
+  groups.forEach(g=>{ if(cur && cur.qty+g.qty<=cap){ cur.boxes.push(g); cur.qty+=g.qty; } else { cur={boxes:[g], qty:g.qty}; chunks.push(cur); } });
+  const real=chunks.filter(c=>c.boxes.length>1);
+  return real.map((c,k)=>({idx:k+1, of:real.length, boxes:c.boxes.map(g=>g.idx), range:c.boxes[0].label+(c.boxes.length>1?'–'+c.boxes[c.boxes.length-1].label:''), qty:c.qty}));
+}
+function poolPreview(part){
+  const cap=jb.pool[part]; if(!cap) return '';
+  const groups=buildGroups(jb.boxes); if(!groups.length) return 'Add the boxes above to see the shared flats.';
+  const pl=buildPools(groups,cap); if(!pl.length) return 'No two boxes fit in '+cap+', so every box keeps its own flat.';
+  const alone=groups.length-pl.reduce((n,x)=>n+x.boxes.length,0), total=pl.length+alone;
+  return `<b>${total} flat${total===1?'':'s'}</b> instead of ${groups.length}: `+pl.slice(0,6).map(x=>`boxes ${escH(x.range)} (${x.qty})`).join(', ')+(pl.length>6?`, +${pl.length-6} more`:'')+(alone?`, ${alone} box${alone===1?'':'es'} on its own`:'');
+}
 function renderJobForm(){
   const info=jb.kind==='production' ? sourceInfo(jb.source) : kindInfo(); jb.info=info;
   document.getElementById('jbSource').value=jb.source;
@@ -3013,13 +3026,15 @@ function renderJobForm(){
   document.getElementById('jbParts').innerHTML = all.map(p=>`<label class="jb-chk"><input type="checkbox" data-jbpart="${escH(p)}" ${jb.parts.includes(p)?'checked':''}> ${escH(p)}</label>`).join('');
   document.getElementById('jbDisasm').checked=jb.disasm; document.getElementById('jbAssem').checked=jb.assem; document.getElementById('jbQc').checked=jb.qc&&jb.assem; document.getElementById('jbQc').disabled=!jb.assem;
   jb.parts.forEach(p=>{ if(jb.routes[p]) jb.routes[p]=fixRoute(jb.routes[p]); });
+  Object.keys(jb.pool).forEach(p=>{ if(!jb.parts.includes(p)) delete jb.pool[p]; });
   document.getElementById('jbRoutes').innerHTML = jb.parts.map((p,pi)=>{
     const r=jb.routes[p]||[], left=FLAT_STAGES.filter(s=>!r.some(x=>stationOf(x)===s)), hasBlast=r.some(x=>stationOf(x)==='Blast'), rcs=APP.paintRecipes||[];
     return `<div class="jb-partroute"><b>${escH(p)}</b> flat:
       ${r.map((s,i)=>{ const auto=s==='Degrease'&&hasBlast; return `<span class="jb-chip">${i+1}. ${escH(s)}${auto?' <span class="colornote" title="Added automatically before Blast">auto</span>':`<button data-jbmv="${pi}:${i}:-1" title="Move earlier">‹</button><button data-jbmv="${pi}:${i}:1" title="Move later">›</button><button data-jbrm="${pi}:${i}" title="Remove">×</button>`}</span>`; }).join(' ') || '<span class="colornote">no steps yet</span>'}
       <select data-jbaddstage="${pi}"><option value="">+ step…</option>${left.map(s=>`<option>${s}</option>`).join('')}</select>
       <select data-jbrecipe="${pi}" title="Replace the Paint steps with a saved recipe"><option value="">Paint recipe…</option>${rcs.map((rc,ri)=>`<option value="${ri}">${escH(rc.name)}</option>`).join('')}</select>
-      <input type="text" data-jbpname="${pi}" placeholder="paint step, e.g. Base coat" style="width:150px;"><button class="btn-ghost" data-jbpadd="${pi}">+ paint step</button></div>`;
+      <input type="text" data-jbpname="${pi}" placeholder="paint step, e.g. Base coat" style="width:150px;"><button class="btn-ghost" data-jbpadd="${pi}">+ paint step</button>
+      ${jb.kind==='production'?`<div class="jb-pool" style="margin-top:6px"><span class="colornote">Share flats across boxes (parts without serial numbers):</span> <input type="number" min="2" step="1" placeholder="enter qty" data-jbpool="${pi}" value="${jb.pool[p]||''}" style="width:90px"> parts per flat <span class="colornote">${poolPreview(p)}</span></div>`:''}</div>`;
   }).join('') || '<span class="colornote">Tick at least one part above.</span>';
   { const rep=isRepairRma(); ['jbFlatsSec','jbRoutes','rcDetails'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display=rep?'none':''; });
     const cw=document.getElementById('jbRColorWrap'), rw=document.getElementById('jbRRepairWrap'); if(cw) cw.style.display=rep?'none':''; if(rw) rw.style.display=rep?'':'none'; }
@@ -3030,14 +3045,14 @@ function pickSource(val){
   if(info){
     const saved=APP.skuRoutes[info.sku];
     if(saved && saved.parts && saved.parts.length){
-      jb.parts=saved.parts.slice(); jb.routes={}; jb.parts.forEach(p=>{ jb.routes[p]=((saved.partRoutes||{})[p]||defaultFlatRoute(info.type)).slice(); });
+      jb.parts=saved.parts.slice(); jb.routes={}; jb.parts.forEach(p=>{ jb.routes[p]=((saved.partRoutes||{})[p]||defaultFlatRoute(info.type)).slice(); }); jb.pool={}; Object.entries(saved.poolMax||{}).forEach(([p,q])=>{ if(jb.parts.includes(p) && +q>=2) jb.pool[p]=+q; });
       jb.disasm=saved.boxStages?saved.boxStages.disassembly!==false:true; jb.assem=saved.boxStages?saved.boxStages.assembly!==false:true; jb.qc=saved.boxStages&&saved.boxStages.qc!==undefined?saved.boxStages.qc===true:true;
       document.getElementById('jbRouteNote').textContent=`(parts and steps from the last job for ${info.sku})`;
     }else{
-      jb.parts=partsFromSource(info); jb.routes={}; jb.parts.forEach(p=>{ jb.routes[p]=defaultFlatRoute(info.type); }); jb.disasm=true; jb.assem=true; jb.qc=true;
+      jb.parts=partsFromSource(info); jb.pool={}; jb.routes={}; jb.parts.forEach(p=>{ jb.routes[p]=defaultFlatRoute(info.type); }); jb.disasm=true; jb.assem=true; jb.qc=true;
       document.getElementById('jbRouteNote').textContent=`(suggested from the BOM card and Type "${info.type||'none'}")`;
     }
-  }else{ jb.parts=[]; jb.routes={}; document.getElementById('jbRouteNote').textContent=''; }
+  }else{ jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent=''; }
   jb.parts.forEach(p=>{ if(jb.routes[p]) jb.routes[p]=fixRoute(jb.routes[p]); });
   document.getElementById('jbTotal').value = (jb.kind==='production' && info && info.qty) ? info.qty : (jb.kind==='rma'?1:'');
   splitBoxes(); renderJobForm();
@@ -3078,6 +3093,8 @@ document.getElementById('jbAddPart').addEventListener('click', ()=>{
 document.getElementById('jbDisasm').addEventListener('change', e=>{ jb.disasm=e.target.checked; });
 document.getElementById('jbAssem').addEventListener('change', e=>{ jb.assem=e.target.checked; renderJobForm(); });
 document.getElementById('jbQc').addEventListener('change', e=>{ jb.qc=e.target.checked; });
+document.getElementById('jbRoutes').addEventListener('change', e=>{ const pi=e.target.dataset&&e.target.dataset.jbpool; if(pi===undefined) return; const p=jb.parts[+pi]; if(!p) return;
+  const q=parseInt(e.target.value,10); if(q>=2) jb.pool[p]=q; else delete jb.pool[p]; renderJobForm(); });
 document.getElementById('jbRoutes').addEventListener('click', e=>{
   const mv=e.target.dataset.jbmv, rm=e.target.dataset.jbrm;
   if(mv){ const [pi,i,d]=mv.split(':').map(Number), p=jb.parts[pi], r=jb.routes[p], j=i+d; if(r && j>=0 && j<r.length){ [r[i],r[j]]=[r[j],r[i]]; renderJobForm(); } }
@@ -3163,6 +3180,9 @@ async function createJob(){
   const kx = kind==='prototype' ? {kind, proto_name:$v('jbPName').trim(), colors:$v('jbPColors').trim()}
            : kind==='rma' ? {kind, rma_no:$v('jbRNo').trim(), serial:$v('jbRSerial').trim(), received:$v('jbRRecv'), work:repair?'repair':'repaint', reason:$v('jbRReason'), color:repair?'':$v('jbRColor').trim(), repair:repair?$v('jbRRepair').trim():'', notes:$v('jbRNotes').trim(), work_done:''} : {};
   const boxStages={disassembly:jb.disasm, assembly:jb.assem, qc:!!(jb.qc&&jb.assem)}, by=userEmail(), at=new Date().toISOString(), total=groups.reduce((s,g)=>s+g.qty,0);
+  const poolMax={}, pools={}, poolOf={};      // shared flats: poolOf[part][boxIdx] -> the pool that box's flat belongs to
+  if(kind==='production') parts.forEach((p,i)=>{ const cap=jb.pool[p]; if(!(cap>=2)) return; poolMax[p]=cap; const pl=buildPools(groups,cap); if(!pl.length) return;
+    pools[p]=pl.map(x=>{ const id=''; return {...x, head:null, members:[], id}; }); poolOf[p]={}; pools[p].forEach(x=>x.boxes.forEach(b=>{ poolOf[p][b]=x; })); });
   let jobDoc=null;
   try{
     const num = await runTransaction(db, async tx=>{
@@ -3170,18 +3190,21 @@ async function createJob(){
       const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n);
       tx.set(cref,{n});
       const sku = info.sku || (kind==='prototype'?'PROTO-'+num:'RMA-'+num);
-      jobDoc={num, sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...kx};
+      parts.forEach((p,i)=>{ (pools[p]||[]).forEach(x=>{ x.id=num+'-P'+(i+1)+'-'+x.idx; x.members=x.boxes.map(b=>num+'-'+b+'-'+(i+1)); x.head=x.members[0]; }); });
+      jobDoc={num, sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...(Object.keys(pools).length?{pools}:{}), ...kx};
       tx.set(doc(db,'jobs',num),jobDoc);
       groups.forEach(g=>{
         tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{})});
-        parts.forEach((p,i)=>tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{})}));
+        parts.forEach((p,i)=>{ const px=(poolOf[p]||{})[g.idx];
+          tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{}),
+            ...(px?{pool_id:px.id, pool:{id:px.id, idx:px.idx, of:px.of, range:px.range, qty:px.qty, head:px.head, members:px.members}}:{})}); });
       });
-      if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
+      if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, poolMax, updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
       return num;
     });
     msg.textContent=''; toast('Job '+num+' created');
-    if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages};
-    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; document.getElementById('jbTotal').value=kind==='rma'?1:'';
+    if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax};
+    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbTotal').value=kind==='rma'?1:'';
     ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
     if(kind==='rma'){ splitBoxes(); }
     renderJobForm(); showLabels(jobDoc);
@@ -3209,12 +3232,19 @@ function flatLabelHtml(j, g, n, of, part, qty){      // carries the QR code that
   return labelShell([`${baseSku(j)} JOB ${j.num}`, `${j.design||''} BOX: ${g.label} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
 }
 let lastLabels={box:[],flat:[],all:[]};
+function poolLabelHtml(j, part, x){          // one label for a flat shared by several boxes; the QR opens the first box's flat and the scan page finds the rest
+  const url=new URL('scan.html', location.href).href+'?f='+x.head;
+  return labelShell([`${baseSku(j)} JOB ${j.num} SHARED FLAT`, `${j.design||''} BOXES ${x.range}  ${x.idx}/${x.of}`, `${String(part).toUpperCase()} QTY ${x.qty}`], url);
+}
+const stripPool = o => { const c={...o}; delete c.pool_id; delete c.pool; return c; };      // a split box's flats are never part of a shared flat
+const inPool = (j, part, boxIdx) => ((j.pools||{})[part]||[]).some(x=>(x.boxes||[]).includes(boxIdx));
 function labelsForJob(j){
   const parts=j.parts||[], out={box:[],flat:[],all:[]};
   (j.groups||[]).forEach(g=>{
     (g.cases||[]).forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
-    parts.forEach((p,i)=>{ const h=flatLabelHtml(j,g,i+1,parts.length,p,g.qty); out.flat.push(h); out.all.push(h); });
+    parts.forEach((p,i)=>{ if(inPool(j,p,g.idx)) return; const h=flatLabelHtml(j,g,i+1,parts.length,p,g.qty); out.flat.push(h); out.all.push(h); });
   });
+  parts.forEach(p=>((j.pools||{})[p]||[]).forEach(x=>{ const h=poolLabelHtml(j,p,x); out.flat.push(h); out.all.push(h); }));
   return out;
 }
 function showLabels(j){
@@ -3251,8 +3281,9 @@ function rpLabelsFor(j){        // one entry per label this job has, built the s
     const split=g.split_of!=null;
     if(split) out.push({kind:'box', text:`${g.mm?'MISMATCH':'SPLIT'} box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty,g.mm?'MISMATCH':'SPLIT')});
     else (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
-    parts.forEach((pn,i)=>out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} parts`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}));
+    parts.forEach((pn,i)=>{ if(!split && inPool(j,pn,g.idx)) return; out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} parts`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}); });
   });
+  parts.forEach(pn=>((j.pools||{})[pn]||[]).forEach(x=>out.push({kind:'flat', text:`Shared flat ${x.idx}/${x.of} · ${pn} · boxes ${x.range} · ${x.qty} parts`, html:poolLabelHtml(j,pn,x)})));
   return {out, tag};
 }
 let rpItems=[];
