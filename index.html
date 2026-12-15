@@ -345,6 +345,8 @@
     .no-print{display:none !important;}
     .table-scroll{max-height:none;overflow:visible;}
   }
+  .pl-done{display:inline-block;background:#2f4a2f;color:#bfe3bf;border-radius:6px;padding:3px 7px;font-size:.72rem;line-height:1.25;font-weight:700;text-align:center} .pl-done small{display:block;font-weight:500;font-size:.68rem;opacity:.9}
+  .archbtn{margin-top:4px;width:100%}
 </style>
 </head>
 <body>
@@ -393,6 +395,7 @@
     <div class="panel">
       <h2>Schedule <span class="h2sub" id="visibleCount"></span></h2>
       <div class="toolbar no-print">
+        <div class="seg" id="archSeg" title="Finished rows move to the archive 3 days after they are complete"><button data-a="open" class="active">Open <span id="archNOpen"></span></button><button data-a="arch">Archive <span id="archNArch"></span></button></div>
         <label>Month</label>
         <select id="monthFilter"><option value="">All</option></select>
         <label><input type="checkbox" id="unmatchedOnlyFilter" style="margin-right:4px;">Needs a match</label>
@@ -578,10 +581,11 @@
           <select id="jbSource"></select></label>
         <div class="jb-wide colornote" id="jbInfo">Pick a schedule row (or any BOM card) to begin.</div>
         <label>Total guns<input type="number" id="jbTotal" min="1" placeholder="e.g. 47"></label>
-        <label>Guns per box<input type="number" id="jbBinSize" min="1" value="10"></label>
-        <div class="jb-btnrow"><button class="btn-ghost" id="jbSplit">Split into boxes</button></div>
+        <label id="jbBinSizeLbl">Guns per box<input type="number" id="jbBinSize" min="1" value="10"></label>
+        <div class="jb-btnrow" id="jbSplitRow"><button class="btn-ghost" id="jbSplit">Split into boxes</button></div>
+        <label class="jb-chk jb-wide" id="jbBulkRow"><input type="checkbox" id="jbBulk"> <b>Bulk job</b> (no serial numbers): count progress at every step instead of closing flats. One box and one flat per part, however many guns.</label>
       </div>
-      <div class="jb-sec"><b>Boxes</b> <span class="colornote" id="jbBinSum"></span>
+      <div class="jb-sec" id="jbBoxSec"><b>Boxes</b> <span class="colornote" id="jbBinSum"></span>
         <div id="jbBins" class="jb-boxlist"></div>
         <button class="btn-ghost" id="jbAddBin">+ Add box</button>
         <span class="colornote">Tick "combine with previous" when a short box is paired into an A / B box that shares flats.</span></div>
@@ -816,8 +820,8 @@ const QRX=(function(){
 import { doc, setDoc, collection, writeBatch, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import * as FSX from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";   // for increment(), used when a mismatch is closed
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { firebaseConfig, db, auth, needCommon, navHtml, isLeadRole, kindOf, feedsCompanyNumbers, workSec as workSecC, defaultShift, shiftFromDoc, HOLD_REASONS, getDoc, onSnapshot, runTransaction, getDocs } from "./common.js?v=4";
-needCommon(4);
+import { firebaseConfig, db, auth, needCommon, navHtml, isLeadRole, kindOf, feedsCompanyNumbers, workSec as workSecC, defaultShift, shiftFromDoc, HOLD_REASONS, getDoc, onSnapshot, runTransaction, getDocs } from "./common.js?v=5";
+needCommon(5);
 
 const userEmail = () => (auth.currentUser && auth.currentUser.email) || 'unknown';
 const FS_COLLECTION = 'paint_ops';
@@ -1724,6 +1728,7 @@ document.getElementById('bomLibBody').addEventListener('click', e=>{
 });
 function matchesFilters(rs){
   const r=rs.row, month=monthFilter.value;
+  if(!!r.archived !== !!APP.archView) return false;
   if(month && r.month!==month) return false;
   if(document.getElementById('unmatchedOnlyFilter').checked && rs.matchedSku) return false;
   const q = document.getElementById('tableSearch').value.trim().toLowerCase();
@@ -1737,6 +1742,9 @@ function renderSchedule(){
   const body = document.getElementById('schedBody');
   body.innerHTML = '';
   let visible=0;
+  { const na=APP.schedule.filter(r=>r.archived).length; document.getElementById('archNOpen').textContent='('+(APP.schedule.length-na)+')'; document.getElementById('archNArch').textContent='('+na+')';
+    [...document.getElementById('archSeg').children].forEach(b=>b.classList.toggle('active',(b.dataset.a==='arch')===!!APP.archView));
+    const th=document.querySelectorAll('table.plan thead th'); if(th[7]) th[7].textContent=APP.archView?'Completed':'In jobs'; if(th[8]) th[8].textContent=APP.archView?'':'To release'; }
   const jobDates={}; (APP.jobs||[]).forEach(j=>{ if(j.kind==='rework'||!j.created_at) return; const r=rowForJob(j); if(!r) return; (jobDates[rsKey(r)]=jobDates[rsKey(r)]||[]).push(j.created_at); });
   rowState.forEach(rs=>{
     if(!matchesFilters(rs)) return;
@@ -1765,8 +1773,11 @@ function renderSchedule(){
     const num=(label,v,c)=>{ const c2=td(label,'num'+(c?' '+c:'')); c2.textContent=v==null?'—':v; return c2; };
     num('Ordered',ps.O);
     num('Done',ps.O==null?null:ps.D+ps.L);
-    { const inJ=(ps.P||0)+(ps.R||0), c2=td('In jobs','num'); c2.innerHTML=`${inJ}`+(ps.R>0?`<div class="pl-sub" style="font-family:var(--sans)">${ps.P||0} running · ${ps.R} in rework</div>`:''); }
-    num('To release',ps.still,'pl-todo');
+    if(APP.archView){ const c2=td('Completed','num'); const nums=(r.job_nums||[]).concat((APP.jobs||[]).filter(j=>j.kind!=='rework'&&rowForJob(j)===r).map(j=>j.num)).filter((x,i,a)=>a.indexOf(x)===i);
+      c2.innerHTML=(r.archived_at?escH(fmtDay(r.archived_at)):'—')+(nums.length?`<div class="pl-sub" style="font-family:var(--sans)">Job ${escH(nums.slice(0,3).join(', '))}${nums.length>3?' +'+(nums.length-3):''}</div>`:'')+(r.archived_by==='auto'?'':`<div class="pl-sub" style="font-family:var(--sans)">archived by hand</div>`); td('','num'); }
+    else { { const inJ=(ps.P||0)+(ps.R||0), c2=td('In jobs','num'); c2.innerHTML=`${inJ}`+(ps.R>0?`<div class="pl-sub" style="font-family:var(--sans)">${ps.P||0} running · ${ps.R} in rework</div>`:''); }
+      if(planComplete(ps)){ const c3=td('To release','num'); const left=r.complete_at?Math.max(ARCH_DAYS*864e5-(Date.now()-Date.parse(r.complete_at)),0):ARCH_DAYS*864e5, d=Math.ceil(left/864e5); c3.innerHTML=`<span class="pl-done">✓ Complete<small>archives in ${d} day${d===1?'':'s'}</small></span>`; }
+      else num('To release',ps.still,'pl-todo'); }
 
     { const tdParts=td('Parts painted'); const pc=document.createElement('div'); pc.className='pchips'; const list=Object.keys(PART_LABELS).filter(p=>checkedParts.has(p));
       if(!list.length){ pc.innerHTML='<span class="pchip none">none</span>'; } else list.forEach(p=>{ const c=document.createElement('span'); c.className='pchip'; c.textContent=PART_LABELS[p]; pc.appendChild(c); });
@@ -1782,8 +1793,11 @@ function renderSchedule(){
     td('Paint (mL)','num').innerHTML=`<b>${Math.round(totalML*qty).toLocaleString()}</b> mL<div class="pl-sub">${totalML.toFixed(1)} mL/unit</div>`;
 
     { const tdAct=td('','no-print act'); const can=(APP.role==='lead'||APP.role==='admin');
+      if(APP.archView){ if(can){ const rb=document.createElement('button'); rb.className='btn'; rb.dataset.restore=key; rb.textContent='Restore'; tdAct.appendChild(rb); } }
+      else {
       if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job'; tdAct.appendChild(mb); }
-      if(can){ const f=document.createElement('div'); f.className='addord'; f.innerHTML=`<input type="number" min="1" placeholder="Add qty" aria-label="Add to order" data-addq="${escH(key)}"><button class="btn-ghost" data-addo="${escH(key)}">Add to order</button>`; tdAct.appendChild(f); } }
+      if(can){ const f=document.createElement('div'); f.className='addord'; f.innerHTML=`<input type="number" min="1" placeholder="Add qty" aria-label="Add to order" data-addq="${escH(key)}"><button class="btn-ghost" data-addo="${escH(key)}">Add to order</button>`; tdAct.appendChild(f);
+        const ab=document.createElement('button'); ab.className='btn-ghost archbtn'; ab.dataset.arch=key; ab.textContent='Archive now'; ab.title='Move this line off the Build Plan now'; tdAct.appendChild(ab); } } }
     body.appendChild(tr);
   });
   document.getElementById('visibleCount').textContent = `(${visible} shown)`;
@@ -1793,16 +1807,52 @@ async function addToOrder(key, n){
   n=Math.floor(+n||0); if(n<1){ toast('Enter how many to add'); return; }
   const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return;
   if(!confirm(`Add ${n} to the order for ${r0.design||r0.mod_sku}?\n\nOrdered goes from ${r0.ordered||0} to ${(+r0.ordered||0)+n}. It is saved for everyone.`)) return;
-  await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ r.ordered=(+r.ordered||0)+n; recomputeRow(r); r.site_edited=true; r.edited_by=userEmail(); } return list; });
+  await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ r.ordered=(+r.ordered||0)+n; r.complete_at=null; recomputeRow(r); r.site_edited=true; r.edited_by=userEmail(); } return list; });
   toast(`Added ${n} to the order`);
 }
 document.getElementById('schedBody').addEventListener('click',e=>{ const b=e.target.closest('[data-addo]'); if(!b) return; const i=b.parentElement.querySelector('input'); addToOrder(b.dataset.addo, i&&i.value); });
 document.getElementById('schedBody').addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.dataset && e.target.dataset.addq){ addToOrder(e.target.dataset.addq, e.target.value); } });
 
+// ---------- archive: finished lines leave the Build Plan 3 days after they are complete (kept, never deleted) ----------
+const ARCH_DAYS=3; APP.archView=false;
+const planComplete=ps=>!!ps && ps.O!=null && ps.O>0 && (ps.D+ps.L)>=ps.O && !(ps.P>0) && !(ps.R>0);
+let sweepBusy=false, sweepT=0;
+async function sweepArchive(){              // stamps the day a line became complete, clears it if it stops being complete, archives after the grace period
+  const canW=(APP.role==='lead'||APP.role==='admin'); if(!canW||!appReady||sweepBusy||Date.now()-sweepT<60000) return; sweepT=Date.now(); sweepBusy=true;
+  try{ const PL=planNow(), now=Date.now(), nowIso=new Date().toISOString(), ch=new Map();
+    APP.schedule.forEach(r=>{ if(r.archived) return; const comp=planComplete(PL[rsKey(r)]), k=rsKey(r);
+      if(comp && !r.complete_at) ch.set(k,{complete_at:nowIso});
+      else if(!comp && r.complete_at) ch.set(k,{complete_at:null});
+      else if(comp && now-Date.parse(r.complete_at)>=ARCH_DAYS*864e5) ch.set(k,{archived:true, archived_at:nowIso, archived_by:'auto'}); });
+    if(ch.size) await commitScheduleChange(list=>{ list.forEach(r=>{ const p=ch.get(rsKey(r)); if(p) Object.assign(r,p); }); return list; });
+  }catch(e){ console.error('archive sweep', e); }
+  sweepBusy=false;
+}
+async function archiveRow(key, restore){
+  const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return; const ps=planNow()[key]||{};
+  if(restore){ if(!confirm(`Put ${r0.design||r0.mod_sku} back on the Build Plan?`)) return; }
+  else { const msg=planComplete(ps)?`Archive ${r0.design||r0.mod_sku} now?`:`${r0.design||r0.mod_sku} is not complete: ${Math.max((ps.O||0)-(ps.D||0)-(ps.L||0),0)} still to finish. Archive it anyway?\n\nIts paint demand is dropped. You can restore it from the Archive.`; if(!confirm(msg)) return; }
+  await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ if(restore){ r.archived=false; r.archived_at=null; r.archived_by=null; r.complete_at=null; r.restored_at=new Date().toISOString(); } else { r.archived=true; r.archived_at=new Date().toISOString(); r.archived_by=userEmail(); } r.edited_by=userEmail(); } return list; });
+  toast(restore?'Back on the Build Plan':'Archived');
+}
+document.getElementById('schedBody').addEventListener('click',e=>{ const a=e.target.closest('[data-arch]'), b=e.target.closest('[data-restore]'); if(a) archiveRow(a.dataset.arch,false); else if(b) archiveRow(b.dataset.restore,true); });
+document.getElementById('archSeg').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; APP.archView=b.dataset.a==='arch'; renderSchedule(); });
+
 // ---------- plan quantities: Ordered / Done / In jobs / To release ----------
+function bulkProgress(b, fl){            // bulk box: guns that have come through the last step, and guns counted bad along the way
+  const bs=b.boxStages||{}, R=(o,s)=>((o&&o.stages)||{})[s]||null, g=r=>r?(+r.good||0):0, bd=r=>r?(+r.bad||0):0;
+  let dis=bs.disassembly!==false?R(b,'Disassembly'):null, final=null, bad=bd(dis), complete=true;
+  const lastOf=f=>{ const rt=f.route||[]; return rt.length?R(f,rt[rt.length-1]):dis; };
+  if(bs.disassembly!==false && !(dis&&dis.state==='done')) complete=false;
+  fl.forEach(f=>(f.route||[]).forEach(s=>{ const r=R(f,s); bad+=bd(r); if(!(r&&r.state==='done')) complete=false; }));
+  let tail=null; if(bs.assembly!==false){ tail=R(b,'Assembly'); bad+=bd(tail); if(!(tail&&tail.state==='done')) complete=false; if(bs.qc===true){ const q=R(b,'QC'); bad+=bd(q); if(!(q&&q.state==='done')) complete=false; tail=q||tail; } }
+  const done = tail ? g(tail) : (fl.length?Math.min(...fl.map(f=>g(lastOf(f)))):0);
+  return {done, lost: complete?Math.max((b.qty||0)-done,0):Math.min(bad,Math.max((b.qty||0)-done,0)), complete};
+}
 function jobBoxSplit(j, boxes, flats){            // done = good guns in boxes whose every step is finished; pending = guns in boxes still being worked
   boxes=boxes||APP.boxes.filter(b=>b.job===j.num); flats=flats||APP.flats.filter(f=>f.job===j.num); let done=0, pending=0, seen=0, lost=0;
   boxes.forEach(b=>{ seen+=b.qty||0; const bs=b.boxStages||{}, st=b.stages||{}, fl=flats.filter(f=>f.box===b.idx);
+    if(b.bulk){ const r=bulkProgress(b,fl); done+=r.done; lost+=r.lost; pending+=Math.max((b.qty||0)-r.done-r.lost,0); return; }
     const complete = !(bs.disassembly!==false && (st.Disassembly||{}).state!=='done') && !(bs.assembly!==false && (st.Assembly||{}).state!=='done') && !(bs.qc===true && bs.assembly!==false && (st.QC||{}).state!=='done')
       && fl.length>0 && fl.every(f=>(f.route||[]).every(s=>((f.stages||{})[s]||{}).state==='done'));
     if(complete){ const g=(b.goodQty!=null?b.goodQty:(b.qty||0)); done+=g; lost+=Math.max((b.qty||0)-g,0); } else pending+=(b.qty||0); });
@@ -1845,7 +1895,7 @@ async function applyCredit(j, boxes, flats, prev){
 }
 function activeDemandRows(){
   const monthOrder={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>monthOrder[m]=i);
-  const rows = rowState.filter(rs=>rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
+  const rows = rowState.filter(rs=>!rs.row.archived && rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
   rows.sort((a,b)=>{
     const ma=monthOrder[a.row.month], mb=monthOrder[b.row.month];
     if(ma!==mb) return ma-mb;
@@ -2516,7 +2566,7 @@ async function dismissSplit(id){
     });
     let sumOk=true; if(ru&&Object.keys(ru).length){ try{ await setDoc(doc(db,'daily',dk),{date:dk,...ru},{merge:true}); }catch(e){ sumOk=false; console.warn('daily summary skipped', e&&e.code); } }
     toast(sumOk?'Dismissed. The guns are back in good.':'Dismissed and the guns are back in good, but the SQDC daily summary could not be updated. Tell an admin.'); }
-  catch(e){ console.error(e); toast(e.message==='poolbusy'?'A shared flat for this box is being worked on. Try again when it is finished.':e.message==='gone'?'Someone already handled this one':e.message==='later'?'A later step has already started, so these cannot go back to good. Use Approve, or Edit it into a rework.':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
+  catch(e){ console.error(e); toast(e.message==='bulkjob'?'Bulk jobs are not split. Count good and bad on each step instead.':e.message==='poolbusy'?'A shared flat for this box is being worked on. Try again when it is finished.':e.message==='gone'?'Someone already handled this one':e.message==='later'?'A later step has already started, so these cannot go back to good. Use Approve, or Edit it into a rework.':(e && e.code==='permission-denied'?'Only leads and admins can dismiss':'Could not dismiss. Try again.')); }
 }
 let reState=null;
 function canEditRoute(j){                                           // only before anything is scanned on any flat
@@ -2767,6 +2817,7 @@ async function approveSplit(id){
       const jr=doc(db,'jobs',req.job), js=await tx.get(jr); if(!js.exists()) throw new Error('nojob'); const job=js.data();
       const br=doc(db,'boxes',req.job+'-'+req.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('nobox'); const box=bs.data();
       const sibs=[]; for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',req.job+'-'+req.box+'-'+n)); if(s.exists()) sibs.push(s.data()); }
+      if(box.bulk) throw new Error('bulkjob');
       if(sibs.some(f=>f.pool_id && Object.values(f.stages||{}).some(x=>x&&x.state==='in_progress'))) throw new Error('poolbusy');      // a shared flat for this box is being worked on right now
       const groups=job.groups||[], newIdx=Math.max(0,...groups.map(g=>+g.idx||0),+box.idx||0)+1, held=req.qty, gqv=o=>o.goodQty!=null?o.goodQty:o.qty;
       const base=String(box.label||box.idx), used=groups.filter(g=>String(g.label).startsWith(base+'-S')).length, isMM=req.kind==='mismatch', sfx=isMM?'-M':'-S', used2=groups.filter(g=>String(g.label).startsWith(base+sfx)).length, label=base+sfx+(used2?used2+1:'');
@@ -2933,7 +2984,7 @@ document.getElementById('apList').addEventListener('click', e=>{
 const FLAT_STAGES = ['CNC','Degrease','Blast','Paint','Laser'];
 const PART_CHOICES = ['Frame','Slide','Barrel','Small parts','Mag baseplates'];
 applyParts(DEFAULT_CUSTOM_PARTS);
-const jb = { kind:'production', source:'', info:null, boxes:[], parts:[], routes:{}, pool:{}, disasm:true, assem:true, qc:true, customParts:[] };
+const jb = { kind:'production', source:'', info:null, boxes:[], parts:[], routes:{}, pool:{}, bulk:false, disasm:true, assem:true, qc:true, customParts:[] };
 const padJob = n => String(n).padStart(5,'0');
 const $v = id => (document.getElementById(id)||{}).value||'';
 const isRepairRma = () => jb.kind==='rma' && $v('jbRWork')==='repair';
@@ -2988,7 +3039,7 @@ function populateJbSource(){
   const sel=document.getElementById('jbSource'), cur=sel.value;
   const order={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>order[m]=i);
   const PL=planStats();
-  const rows=APP.schedule.filter(r=>r.mod_sku && ((PL[rsKey(r)]||{}).still||0)>0).sort((a,b)=>(order[a.month]-order[b.month])||String(a.mod_sku).localeCompare(String(b.mod_sku)));
+  const rows=APP.schedule.filter(r=>!r.archived && r.mod_sku && ((PL[rsKey(r)]||{}).still||0)>0).sort((a,b)=>(order[a.month]-order[b.month])||String(a.mod_sku).localeCompare(String(b.mod_sku)));
   sel.innerHTML='<option value="">— choose —</option>'
     +'<optgroup label="From the Build Plan (still to release)">'+rows.map(r=>`<option value="row:${escH(rsKey(r))}">${escH(String(r.month).replace(/ \d{4}$/,''))} · ${escH(r.mod_sku)} · ${escH(r.design||'')} · ${PL[rsKey(r)].still} to release</option>`).join('')+'</optgroup>'
     +'<optgroup label="Any BOM card">'+APP.bom.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))).map(b=>`<option value="sku:${escH(b.sku)}">${escH(b.sku)} — ${escH(b.design||'')}</option>`).join('')+'</optgroup>';
@@ -3030,6 +3081,10 @@ function renderJobForm(){
   document.getElementById('jbInfo').innerHTML = (jb.kind!=='production') ? (sourceInfo(jb.source)?`<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}`:'No base design: parts and steps are picked by hand below.') : info
     ? `<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}${info.type?` · Type: ${escH(info.type)}`:''}${APP.bomBySku[info.sku]?'':' · <span class="no-match">no BOM card for this SKU</span>'}`
     : 'Pick a schedule row (or any BOM card) to begin.';
+  { const prod=jb.kind==='production'; if(!prod) jb.bulk=false;
+    document.getElementById('jbBulkRow').style.display=prod?'':'none'; document.getElementById('jbBulk').checked=!!jb.bulk;
+    ['jbBinSizeLbl','jbSplitRow','jbBoxSec'].forEach(id=>{ document.getElementById(id).style.display=jb.bulk?'none':''; });
+    if(jb.bulk) jb.pool={}; }
   const groups=buildGroups(jb.boxes);
   // each box row is labelled from the group it belongs to (1, or 2A / 2B when combined)
   const labels=[]; groups.forEach(g=>(g.cases||[]).forEach(c=>labels.push(c.label)));
@@ -3087,6 +3142,7 @@ document.addEventListener('click', async e=>{ const num=e.target.dataset&&e.targ
   try{ await setDoc(doc(db,'jobs',num),{work_done:v, work_done_by:userEmail(), work_done_at:new Date().toISOString()},{merge:true});
     const j=findJob(num); if(j){ j.work_done=v; } toast('Work done saved'); }catch(err){ console.error(err); toast('Could not save'); } });
 document.getElementById('jbSplit').addEventListener('click', ()=>{ splitBoxes(); renderJobForm(); });
+document.getElementById('jbBulk').addEventListener('change', e=>{ jb.bulk=e.target.checked; renderJobForm(); });
 document.getElementById('jbAddBin').addEventListener('click', ()=>{ jb.boxes.push({qty:+document.getElementById('jbBinSize').value||10, withPrev:false}); renderJobForm(); });
 document.getElementById('jbBins').addEventListener('change', e=>{
   const t=e.target;
@@ -3189,6 +3245,7 @@ async function createJob(){
   if(kind==='prototype' && !$v('jbPName').trim()){ msg.textContent='Give the prototype a name.'; return; }
   if(kind==='rma' && (!$v('jbRNo').trim() || !$v('jbRSerial').trim())){ msg.textContent='An RMA needs the RMA number and the serial number.'; return; }
   if(kind==='rma' && !info.design){ msg.textContent='Pick the design, or type it in.'; return; }
+  if(jb.bulk && kind==='production'){ const T=Math.floor(+$v('jbTotal')||0); if(!(T>0)){ msg.textContent='Enter the total guns for the bulk job.'; return; } jb.boxes=[{qty:T}]; jb.pool={}; }
   if(!jb.boxes.length || jb.boxes.some(b=>!(+b.qty>0))){ msg.textContent='Every box needs a quantity above zero.'; return; }
   if(repair){ jb.parts=[]; jb.routes={}; if(!jb.disasm && !jb.assem){ msg.textContent='Tick at least one box step (Disassembly or Assembly) for a repair.'; return; } }
   else if(!jb.parts.length){ msg.textContent='Tick at least one part for the flats.'; return; }
@@ -3201,6 +3258,7 @@ async function createJob(){
   const poolMax={}, pools={}, poolOf={};      // shared flats: poolOf[part][boxIdx] -> the pool that box's flat belongs to
   if(kind==='production') parts.forEach((p,i)=>{ const cap=jb.pool[p]; if(!(cap>=2)) return; poolMax[p]=cap; const pl=buildPools(groups,cap); if(!pl.length) return;
     pools[p]=pl.map(x=>{ const id=''; return {...x, head:null, members:[], id}; }); poolOf[p]={}; pools[p].forEach(x=>x.boxes.forEach(b=>{ poolOf[p][b]=x; })); });
+  const bulk=!!(jb.bulk && kind==='production');
   let jobDoc=null;
   try{
     const num = await runTransaction(db, async tx=>{
@@ -3209,12 +3267,12 @@ async function createJob(){
       tx.set(cref,{n});
       const sku = info.sku || (kind==='prototype'?'PROTO-'+num:'RMA-'+num);
       parts.forEach((p,i)=>{ (pools[p]||[]).forEach(x=>{ x.id=num+'-P'+(i+1)+'-'+x.idx; x.members=x.boxes.map(b=>num+'-'+b+'-'+(i+1)); x.head=x.members[0]; }); });
-      jobDoc={num, sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...(Object.keys(pools).length?{pools}:{}), ...kx};
+      jobDoc={num, ...(bulk?{bulk:true}:{}), sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...(Object.keys(pools).length?{pools}:{}), ...kx};
       tx.set(doc(db,'jobs',num),jobDoc);
       groups.forEach(g=>{
-        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{})});
+        tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(bulk?{bulk:true}:{}), ...(kind!=='production'?{jkind:kind}:{})});
         parts.forEach((p,i)=>{ const px=(poolOf[p]||{})[g.idx];
-          tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(kind!=='production'?{jkind:kind}:{}),
+          tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(bulk?{bulk:true}:{}), ...(kind!=='production'?{jkind:kind}:{}),
             ...(px?{pool_id:px.id, pool:{id:px.id, idx:px.idx, of:px.of, range:px.range, qty:px.qty, head:px.head, members:px.members}}:{})}); });
       });
       if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, poolMax, updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
@@ -3223,7 +3281,7 @@ async function createJob(){
     msg.textContent=''; toast('Job '+num+' created');
     if(kind==='production' && jobDoc && jobDoc.schedule_key){ const sk=jobDoc.schedule_key, at0=jobDoc.created_at||new Date().toISOString(); commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===sk); if(r){ if(!r.first_job_at||r.first_job_at>at0) r.first_job_at=at0; r.job_nums=[...new Set([...(r.job_nums||[]), num])]; } return list; }).catch(e=>console.error('could not stamp the job date on the plan row', e)); }
     if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax};
-    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbTotal').value=kind==='rma'?1:'';
+    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; jb.bulk=false; document.getElementById('jbTotal').value=kind==='rma'?1:'';
     ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
     if(kind==='rma'){ splitBoxes(); }
     renderJobForm(); showLabels(jobDoc);
@@ -3248,6 +3306,7 @@ function flatLabelHtml(j, g, n, of, part, qty){      // carries the QR code that
   if(j.kind==='prototype') return labelShell([`PROTOTYPE ${j.num}`, `${j.design||''} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url, true);
   if(j.kind==='rma') return labelShell([`RMA ${j.rma_no}  SN ${j.serial}`, `${j.design||''} FLAT ${n}/${of}${j.color?'  MATCH '+j.color:''}`, `${String(part).toUpperCase()} REPAINT QTY ${qty}`], url, true);
   if(j.kind==='rework') return labelShell([`REWORK of JOB ${(j.origJobs||[]).join(', ')}`, `${j.design||''} FLAT ${n}/${of} ${j.num}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
+  if(j.bulk) return labelShell([`${baseSku(j)} JOB ${j.num} BULK`, `${j.design||''} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
   return labelShell([`${baseSku(j)} JOB ${j.num}`, `${j.design||''} BOX: ${g.label} FLAT ${n}/${of}`, `${String(part).toUpperCase()} QTY ${qty}`], url);
 }
 let lastLabels={box:[],flat:[],all:[]};
@@ -3260,7 +3319,7 @@ const inPool = (j, part, boxIdx) => ((j.pools||{})[part]||[]).some(x=>(x.boxes||
 function labelsForJob(j){
   const parts=j.parts||[], out={box:[],flat:[],all:[]};
   (j.groups||[]).forEach(g=>{
-    (g.cases||[]).forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
+    if(!j.bulk) (g.cases||[]).forEach(c=>{ const h=boxLabelHtml(j,g,c.label,c.qty); out.box.push(h); out.all.push(h); });
     parts.forEach((p,i)=>{ if(inPool(j,p,g.idx)) return; const h=flatLabelHtml(j,g,i+1,parts.length,p,g.qty); out.flat.push(h); out.all.push(h); });
   });
   parts.forEach(p=>((j.pools||{})[p]||[]).forEach(x=>{ const h=poolLabelHtml(j,p,x); out.flat.push(h); out.all.push(h); }));
@@ -3299,7 +3358,7 @@ function rpLabelsFor(j){        // one entry per label this job has, built the s
   (j.groups||[]).forEach(g=>{
     const split=g.split_of!=null;
     if(split) out.push({kind:'box', text:`${g.mm?'MISMATCH':'SPLIT'} box ${g.label} · ${g.qty} gun${g.qty===1?'':'s'}`, html:splitBoxLabelHtml(j,g.idx,g.label,g.qty,g.mm?'MISMATCH':'SPLIT')});
-    else (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
+    else if(!j.bulk) (g.cases||[]).forEach(c=>out.push({kind:'box', text:`Box ${c.label} · ${c.qty} guns`, html:boxLabelHtml(j,g,c.label,c.qty)}));
     parts.forEach((pn,i)=>{ if(!split && inPool(j,pn,g.idx)) return; out.push({kind:'flat', text:`${split?'SPLIT flat ':'Flat '}${i+1}/${parts.length} · ${pn} · box ${g.label} · ${g.qty} parts`, html: split?splitFlatLabelHtml(j,g.idx,{n:i+1,of:parts.length,part:pn,qty:g.qty}):flatLabelHtml(j,g,i+1,parts.length,pn,g.qty)}); });
   });
   parts.forEach(pn=>((j.pools||{})[pn]||[]).forEach(x=>out.push({kind:'flat', text:`Shared flat ${x.idx}/${x.of} · ${pn} · boxes ${x.range} · ${x.qty} parts`, html:poolLabelHtml(j,pn,x)})));
@@ -3595,7 +3654,7 @@ function doRefresh(){
   if(userIsEditing() && refreshTries<8){ refreshTries++; refreshT=setTimeout(doRefresh, 800); return; }   // don't yank a field out from under someone typing
   refreshTries=0;
   rebuildBomIndex(); populateMonthFilter(); buildRowStates();
-  renderSchedule(); updateMetaLabels();
+  renderSchedule(); updateMetaLabels(); sweepArchive();
   const t=activeTabId();
   if(t==='inventory') renderInventory();
   if(t==='bom') renderBomLibrary();
@@ -3678,7 +3737,7 @@ async function startApp(){
   document.getElementById('loadingScreen').style.display='none';
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('mainWrap').style.display='block';
-  appReady=true;
+  appReady=true; setTimeout(sweepArchive, 4000);
 }
 
 // ---------------- sign-in ----------------

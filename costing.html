@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TC Job costing</title>
+<style>
+:root{--bg:#1a1c1f;--card:#23262b;--card2:#2c3036;--line:#3a3f46;--paper:#f2f2f2;--dim:#9aa1a9;--safety:#e8590c;--ok:#4caf6a;--warn:#f0b429;--bad:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:3px solid var(--safety)}
+header b{font-size:1.15rem}
+.who{color:var(--dim);font-size:.85rem}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hnavs{display:flex;gap:8px;flex-wrap:wrap}
+.tg{background:var(--card);color:var(--paper);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:.9rem;cursor:pointer}
+.go{background:var(--safety);border-color:var(--safety);font-weight:700;color:#fff} .go:disabled{opacity:.5;cursor:wait}
+input,select{background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+input[type=number]{width:110px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--dim)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px} .kpi .l{color:var(--dim);font-size:.78rem;letter-spacing:.04em} .kpi .v{font-size:1.6rem;font-weight:700} .kpi .s{color:var(--dim);font-size:.78rem}
+.card{margin:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin:0 0 6px;font-size:1rem}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--dim);font-weight:500;font-size:.76rem;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sku{cursor:pointer} tr.sku:hover td{background:#292d33}
+tr.job td{background:#1f2226;color:#cfd3d8;font-size:.84rem}
+td.tot{font-weight:700;color:var(--safety)}
+.tag{display:inline-block;font-size:.68rem;font-weight:700;border-radius:5px;padding:1px 6px;background:#6b7480;color:#fff} .tag.w{background:var(--warn);color:#222}
+.note{color:var(--dim);font-size:.8rem;margin:0 16px 14px}
+.warnb{margin:12px 16px;background:#3a3118;border:1px solid #7a6420;color:#f0d98a;border-radius:10px;padding:9px 12px;font-size:.86rem}
+.login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px} .login input{width:100%;margin:6px 0}
+.msg{max-width:520px;margin:60px auto;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.cp{display:flex;gap:8px;flex-wrap:wrap} .cp label{display:flex;gap:6px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:.8rem} .cp input{width:78px;padding:4px 6px}
+@media (max-width:700px){ header{padding:10px 12px} .card,.kpis{margin-left:10px;margin-right:10px} .note,.warnb{margin-left:10px;margin-right:10px} input[type=number]{width:96px} }
+</style></head><body>
+<div id="login" class="login" hidden><h2 style="margin:0 0 6px">TC Job costing</h2><div class="who">Admins only. Sign in with your work email.</div>
+  <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn" class="tg go">Sign in</button><div id="lgMsg" class="who" style="margin-top:6px"></div></div>
+<div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
+<main id="app" hidden>
+<header><div><b>Job costing</b><div class="who">What each finished job really cost per gun, from the scan times and the paint on the BOM card. Read only except for the rates.</div></div>
+ <div class="ctl"><div class="hnavs" id="navBtns"></div><button class="tg" id="outBtn">Sign out</button></div></header>
+
+<div class="card"><h3>Rates</h3>
+ <div class="row"><label class="f">Labor rate ($ per hour)<input type="number" step="0.01" min="0" id="rLab"></label>
+  <label class="f">Paint price ($ per mL, every color)<input type="number" step="0.001" min="0" id="rPaint"></label>
+  <button class="tg" id="rSave">Save rates</button><span class="who" id="rMsg"></span></div>
+ <details style="margin-top:8px"><summary class="who" style="cursor:pointer">Price for a single color (optional, overrides the one above)</summary><div class="cp" id="rColors" style="margin-top:8px"><span class="who">Colors appear here after you run the report.</span></div></details>
+ <div class="who" style="margin-top:6px">The labor rate is the same one used on the SQDC page. Only process time is counted: working minutes from the start to the finish of each step. Waiting between stations is left out.</div></div>
+
+<div class="card"><div class="row"><label class="f">From<input type="date" id="dFrom"></label><label class="f">To<input type="date" id="dTo"></label>
+ <label class="f" style="flex-direction:row;align-items:center;gap:6px;padding-bottom:9px"><input type="checkbox" id="cRew" checked> Add rework jobs to their SKU</label>
+ <button class="tg go" id="runBtn">Run report</button><button class="tg" id="csvBtn" hidden>Download</button></div>
+ <div class="who" style="margin-top:6px">Counts jobs that finished between these dates. Nothing is read until you press the button.</div></div>
+
+<div id="out" hidden>
+ <div class="kpis" id="kpis"></div>
+ <div class="warnb" id="warnB" hidden></div>
+ <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
+  <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. Scrap is the part of the total spent on guns that did not come out good; it is already inside the total.</div></div>
+</div>
+<div class="note" id="note"></div>
+</main>
+<script type="module">
+import { db, auth, needCommon, navHtml, isAdminRole, getDoc, getDocs, feedsCompanyNumbers, shiftFromDoc, defaultShift, workSec } from "./common.js?v=5";
+needCommon(5);
+import { collection, query, where, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n0 = n => Math.round(n).toLocaleString('en-US');
+const n2 = n => (Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const usd = n => '$'+n2(n);
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const stationOf = s => String(s).split(':')[0].trim();
+const COLS = ['Disassembly','Blast','Paint','Assembly','QC'];          // everything else is added up as Other
+const PART_ML = {frame:5, slide:3, barrel:2, mag_base_plate:2, small_parts:2};   // the same built-in amounts the planner uses; custom parts come from settings/parts
+const CAP_SEC = 21600, BULK_GAP_CAP = 5400;                             // one step counts at most 6 hours; one bulk report at most 1.5 hours
+
+let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}}, LAST = null, BOMC = {};
+
+// ---------- pure calculation: finished jobs in, cost per SKU out ----------
+function stepSec(r){                                   // working seconds between start and finish of one step record
+  if(!r || !r.start_at || !r.end_at) return 0; const a=Date.parse(r.start_at), b=Date.parse(r.end_at); if(!(b>a)) return 0;
+  const raw=(b-a)/1000, w=workSec(a,b,SHIFT); return Math.max(0, Math.min(w>0 ? w : (raw<CAP_SEC ? raw : 0), CAP_SEC));
+}
+function bulkSec(r){                                   // a bulk step has no single start and finish: add up the working gap before each report, a long gap counts at most 1.5 hours
+  const reps=(r&&r.reports)||[]; if(!reps.length) return 0; let prev=Date.parse(r.start_at||reps[0].at), tot=0;
+  reps.forEach((x,i)=>{ const t=Date.parse(x.at); if(i>0 || t>prev){ const w=workSec(prev,t,SHIFT); tot+=Math.min(Math.max(w,0),BULK_GAP_CAP); } prev=t; });
+  return tot;
+}
+function colorShare(colors,c){                          // this color's fraction of its part's paint (same rule as the planner)
+  const grp=(colors||[]).filter(x=>x.part && x.part===c.part); if(!grp.length||!c.part) return 1;
+  const sh=x=>(+x.share>0?+x.share:0), sumSet=grp.reduce((s,x)=>s+sh(x),0), blanks=grp.filter(x=>!sh(x)).length;
+  if(!sumSet) return 1/grp.length; const rem=Math.max(100-sumSet,0), w=x=>sh(x)||(blanks?rem/blanks:0), tot=grp.reduce((s,x)=>s+w(x),0)||1; return w(c)/tot;
+}
+function partAlloc(bom, part){                          // mL per color for one gun's part, like the planner's paint demand
+  const ml=PART_ML[part]||0, out={}; if(!ml) return out; const colors=(bom&&bom.colors)||[];
+  const mine=colors.filter(c=>c.part===part);
+  if(mine.length) mine.forEach(c=>{ out[c.code]=(out[c.code]||0)+ml*colorShare(colors,c); });
+  else if(colors.length){ const sh=ml/colors.length; colors.forEach(c=>{ out[c.code]=(out[c.code]||0)+sh; }); }
+  else out['']=ml;
+  return out;
+}
+function priceOf(code){ const p=RATES.colors[code]; return (p!=null && p!=='' && +p>=0) ? +p : (+RATES.paint||0); }
+
+function costJob(j, boxes, flats){
+  const sec={}, add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false;
+  const bom=BOMC[j.sku]||BOMC[j.mod_sku]||null;
+  boxes.forEach(b=>Object.entries(b.stages||{}).forEach(([st,r])=>{ if(!r) return; add(stationOf(st), b.bulk||j.bulk ? bulkSec(r) : (r.state==='done'?stepSec(r):0)); }));
+  flats.forEach(f=>{ const route=f.route||[]; let paintDone=false;
+    Object.entries(f.stages||{}).forEach(([st,r])=>{ if(!r) return; add(stationOf(st), f.bulk||j.bulk ? bulkSec(r) : (r.state==='done'?stepSec(r):0)); });
+    const ps=route.find(s=>stationOf(s)==='Paint'); const r=ps&&(f.stages||{})[ps]; const guns=r?(+r.good||0)+(+r.bad||0):0;
+    if(guns>0){ const al=partAlloc(bom,f.part); if(!bom) noBom=true; Object.entries(al).forEach(([code,ml])=>{ paintMl+=ml*guns; paintUsd+=ml*guns*priceOf(code); }); } });
+  const hrs=Object.values(sec).reduce((a,b)=>a+b,0)/3600;
+  const good = j.credited_qty!=null ? (+j.credited_qty||0) : boxes.reduce((a,b)=>a+(+b.goodQty||0),0);
+  return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, hrs, labor:hrs*(+RATES.labor||0), paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||''};
+}
+function summarize(jobCosts, withRework){
+  const bySku={};
+  const sk=s=>bySku[s]||(bySku[s]={sku:s, design:'', jobs:[], good:0, total:0, sec:{}, hrs:0, labor:0, paint:0, rework:0, bulk:false});
+  jobCosts.forEach(c=>{ const isRew=c.kind==='rework'; if(isRew && !withRework) return; const o=sk(c.sku); if(c.design) o.design=o.design||c.design; o.jobs.push(c);
+    if(!isRew){ o.good+=c.good; o.total+=c.total; } else o.rework+=c.labor+c.paint;
+    Object.entries(c.sec).forEach(([st,v])=>{ o.sec[st]=(o.sec[st]||0)+v; }); o.hrs+=c.hrs; o.labor+=c.labor; o.paint+=c.paint; if(c.bulk) o.bulk=true; });
+  Object.values(bySku).forEach(o=>{ const cost=o.labor+o.paint; o.cost=cost; o.perGun=o.good>0?cost/o.good:null; o.scrap=(o.good>0&&o.total>0)?(cost/o.good)*(1-o.good/o.total):null; });
+  return bySku;
+}
+
+// ---------- reading ----------
+async function readAll(from, to){
+  let reads=0; const snapDocs=async q=>{ const sn=await getDocs(q); reads+=Math.max(1,sn.size||0); const a=[]; sn.forEach(d=>a.push(d.data())); return a; };
+  try{ const sh=await getDoc(doc(db,'settings','shift')); reads++; if(sh.exists()) SHIFT=shiftFromDoc(sh.data(), SHIFT); }catch(e){}
+  try{ const pd=await getDoc(doc(db,'settings','parts')); reads++; if(pd.exists()) (pd.data().list||[]).forEach(p=>{ if(p&&p.key&&!(p.key in PART_ML)) PART_ML[p.key]=+p.ml>0?+p.ml:0; }); }catch(e){}
+  const fromIso=from+'T00:00:00.000', toIso=to+'T23:59:59.999';
+  const jobs=(await snapDocs(query(collection(db,'jobs'), where('ended_at','>=',new Date(fromIso).toISOString()), where('ended_at','<=',new Date(toIso).toISOString()))))
+     .filter(j=>j.open===false && j.status!=='stopped' && feedsCompanyNumbers(j));
+  const data=[]; let k=0; const work=async()=>{ while(k<jobs.length){ const j=jobs[k++]; const [boxes,flats]=await Promise.all([snapDocs(query(collection(db,'boxes'),where('job','==',j.num))), snapDocs(query(collection(db,'flats'),where('job','==',j.num)))]); data.push({j,boxes,flats}); } };
+  await Promise.all([work(),work(),work(),work()]);
+  for(const s of [...new Set(jobs.map(j=>j.sku).filter(Boolean))]){ if(BOMC[s]!==undefined) continue; try{ const d=await getDoc(doc(db,'bom_cards',s)); reads++; BOMC[s]=d.exists()?d.data():null; }catch(e){ BOMC[s]=null; } }
+  for(const j of jobs){ if(j.sku && !BOMC[j.sku] && j.mod_sku && BOMC[j.mod_sku]===undefined){ try{ const d=await getDoc(doc(db,'bom_cards',j.mod_sku)); reads++; BOMC[j.mod_sku]=d.exists()?d.data():null; }catch(e){ BOMC[j.mod_sku]=null; } } }
+  return {data, reads};
+}
+async function loadRates(){
+  try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); if(c.exists()) RATES.labor=+c.data().labor_rate||0; }catch(e){}
+  try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; } }catch(e){}
+  $('rLab').value=RATES.labor||''; $('rPaint').value=RATES.paint||'';
+}
+async function saveRates(){
+  const lab=+$('rLab').value||0, pa=+$('rPaint').value||0, cols={}; document.querySelectorAll('#rColors input[data-c]').forEach(i=>{ if(i.value!=='' && +i.value>=0) cols[i.dataset.c]=+i.value; });
+  $('rMsg').textContent='Saving…';
+  try{ await setDoc(doc(db,'sqdc_cfg','config'),{labor_rate:lab},{merge:true}); await setDoc(doc(db,'sqdc_cfg','costing'),{paint_ml:pa, colors:cols, updated_by:(auth.currentUser||{}).email||'', updated_at:new Date().toISOString()});
+    RATES={labor:lab, paint:pa, colors:cols}; $('rMsg').textContent='Saved'; if(LAST) recompute(); }catch(e){ console.error(e); $('rMsg').textContent='Could not save the rates.'; }
+}
+
+// ---------- screen ----------
+function colorsSeen(){ const s=new Set(); Object.values(BOMC).forEach(b=>((b&&b.colors)||[]).forEach(c=>{ if(c.code) s.add(c.code); })); return [...s].sort(); }
+function renderColors(){ const l=colorsSeen(); if(!l.length) return; $('rColors').innerHTML=l.map(c=>`<label>${esc(c)}<input type="number" step="0.001" min="0" data-c="${esc(c)}" placeholder="${RATES.paint||'default'}" value="${RATES.colors[c]!=null?RATES.colors[c]:''}"></label>`).join(''); }
+const open=new Set();
+function recompute(){
+  if(!LAST) return; const jc=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render();
+}
+function render(){
+  const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
+  const scrapUsd=rows.reduce((a,o)=>a+(o.scrap!=null?o.scrap*o.good:0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
+  $('out').hidden=false; $('csvBtn').hidden=false;
+  const noRates=!(+RATES.labor)&&!(+RATES.paint);
+  $('kpis').innerHTML=`<div class="kpi"><div class="l">GOOD GUNS</div><div class="v">${n0(good)}</div><div class="s">${rows.length} SKU${rows.length===1?'':'s'} · ${nJobs} job${nJobs===1?'':'s'}</div></div>
+   <div class="kpi"><div class="l">HOURS PER GUN</div><div class="v">${good?n2(hrs/good):'—'}</div><div class="s">process time only</div></div>
+   <div class="kpi"><div class="l">COST PER GUN</div><div class="v">${good&&!noRates?usd(cost/good):'—'}</div><div class="s">labor + paint</div></div>
+   <div class="kpi"><div class="l">SCRAP COST</div><div class="v">${!noRates?usd(scrapUsd):'—'}</div><div class="s">inside the total</div></div>`;
+  const w=[]; if(noRates) w.push('No rates are set yet, so only hours are shown. Enter the labor rate and paint price above.'); else { if(!(+RATES.labor)) w.push('The labor rate is 0.'); if(!(+RATES.paint) && !Object.keys(RATES.colors).length) w.push('The paint price is 0, so paint cost shows $0.'); }
+  if(rows.some(o=>o.bulk)) w.push('Bulk jobs have no start and finish for each gun. Their hours are estimated from the time between reports, so treat them as approximate (marked ~).');
+  if(LAST.jc.some(c=>c.noBom)) w.push('Some jobs have no BOM card on file, so their paint cost is missing.');
+  $('warnB').hidden=!w.length; $('warnB').innerHTML=w.map(esc).join('<br>');
+  const head=['SKU','Good guns',...COLS,'Other','Hours / gun','Labor','Paint','Scrap','Total / gun'].map((h,i)=>`<th class="${i?'n':''}">${esc(i>=2&&i<2+COLS.length+1?h.toUpperCase()+' h/gun':h.toUpperCase())}</th>`).join('');
+  const per=(sec,g)=>g>0?n2(sec/3600/g):'–';
+  const line=o=>{ const g=o.good, other=Object.entries(o.sec).filter(([st])=>!COLS.includes(st)).reduce((a,[,v])=>a+v,0);
+    return `<tr class="sku" data-k="${esc(o.sku)}"><td><b>${esc(o.sku)}</b>${o.bulk?' <span class="tag w">~ bulk</span>':''}<div class="who">${esc(o.design)}</div></td><td class="n">${n0(g)}</td>${COLS.map(c=>`<td class="n">${per(o.sec[c]||0,g)}</td>`).join('')}<td class="n">${per(other,g)}</td><td class="n">${g?n2(o.hrs/g):'–'}</td><td class="n">${g&&!noRates?usd(o.labor/g):'–'}</td><td class="n">${g&&!noRates?usd(o.paint/g):'–'}</td><td class="n">${o.scrap!=null&&!noRates?usd(o.scrap):'–'}</td><td class="n tot">${o.perGun!=null&&!noRates?usd(o.perGun):'–'}</td></tr>`
+     +(open.has(o.sku)?o.jobs.slice().sort((a,b)=>String(b.ended).localeCompare(String(a.ended))).map(c=>{ const o2=c.kind==='rework'; const other2=Object.entries(c.sec).filter(([st])=>!COLS.includes(st)).reduce((a,[,v])=>a+v,0);
+        return `<tr class="job"><td>&nbsp;&nbsp;JOB-${esc(c.num)} ${o2?'<span class="tag">rework</span>':''}${c.bulk?' <span class="tag w">~ bulk</span>':''}</td><td class="n">${o2?'–':n0(c.good)+' / '+n0(c.total)}</td>${COLS.map(s=>`<td class="n">${o2||!c.good?n2((c.sec[s]||0)/3600):per(c.sec[s]||0,c.good)}</td>`).join('')}<td class="n">${o2||!c.good?n2(other2/3600):per(other2,c.good)}</td><td class="n">${o2||!c.good?n2(c.hrs)+' h':n2(c.hrs/c.good)}</td><td class="n">${!noRates?(o2||!c.good?usd(c.labor):usd(c.labor/c.good)):'–'}</td><td class="n">${!noRates?(o2||!c.good?usd(c.paint):usd(c.paint/c.good)):'–'}</td><td class="n">–</td><td class="n">${!noRates&&!o2&&c.good?usd((c.labor+c.paint)/c.good):(o2&&!noRates?usd(c.labor+c.paint)+' total':'–')}</td></tr>`; }).join(''):''); };
+  $('tbl').innerHTML=`<tr>${head}</tr>`+(rows.length?rows.map(line).join(''):'<tr><td class="who" colspan="12">No finished jobs in this range.</td></tr>');
+  renderColors();
+}
+function csv(){
+  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk']];
+  LAST.jc.forEach(c=>rows.push([c.sku,c.num,c.kind,c.good,c.total,n2(c.hrs),n2(c.labor),Math.round(c.paintMl),n2(c.paint),n2(c.labor+c.paint),c.kind==='rework'||!c.good?'':n2((c.labor+c.paint)/c.good),c.bulk?'yes':'']));
+  const blob=new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='job-costing-'+iso(new Date())+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+async function run(){
+  const from=$('dFrom').value, to=$('dTo').value; if(!from||!to||from>to){ $('note').textContent='Pick a start date that is not after the end date.'; return; }
+  $('runBtn').disabled=true; $('note').textContent='Reading…'; const t0=Date.now();
+  try{ const r=await readAll(from,to); LAST={data:r.data, reads:r.reads, from, to}; recompute();
+    $('note').textContent=`Read ${n0(r.reads)} documents in ${((Date.now()-t0)/1000).toFixed(1)} seconds for ${r.data.length} finished job${r.data.length===1?'':'s'}.`;
+  }catch(e){ console.error(e); $('note').textContent='Could not read the data: '+((e&&e.code)||e.message||'error')+'. Check your connection and try again.'; }
+  $('runBtn').disabled=false;
+}
+$('runBtn').addEventListener('click',run); $('csvBtn').addEventListener('click',csv); $('rSave').addEventListener('click',saveRates); $('cRew').addEventListener('change',()=>{ if(LAST) recompute(); });
+$('tbl').addEventListener('click',e=>{ const r=e.target.closest('tr.sku'); if(!r) return; const k=r.dataset.k; if(open.has(k)) open.delete(k); else open.add(k); render(); });
+$('lgBtn').addEventListener('click', async()=>{ $('lgMsg').textContent=''; try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }catch(e){ $('lgMsg').textContent='That email or password did not work.'; } });
+const out=()=>signOut(auth); $('outBtn').addEventListener('click',out); $('naOut').addEventListener('click',out);
+{ const t=new Date(), f=new Date(Date.now()-30*864e5); $('dTo').value=iso(t); $('dFrom').value=iso(f); }
+onAuthStateChanged(auth, async u=>{
+  $('login').hidden=!!u; if(!u){ $('app').hidden=true; $('blocked').hidden=true; return; }
+  const em=String(u.email||'').toLowerCase(); let role='';
+  try{ const sd=await getDoc(doc(db,'staff',em)); role=sd.exists()?(sd.data().role||'operator'):''; }catch(e){}
+  if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; return; }
+  $('navBtns').innerHTML=navHtml('cost',role); $('blocked').hidden=true; $('app').hidden=false; loadRates();
+});
+window.__cost={costJob,summarize,stepSec,bulkSec,partAlloc,get RATES(){return RATES;},set RATES(v){RATES=v;},BOMC,run,get last(){return LAST;}};
+</script>
+</body></html>

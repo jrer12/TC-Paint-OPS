@@ -11,7 +11,7 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebas
 import * as FSM from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";   // the same module, used by the read counter below
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
-export const COMMON_VERSION = 4;
+export const COMMON_VERSION = 5;
 try { window.__tcCommon = COMMON_VERSION; } catch (e) {}
 
 // If a page needs a newer common.js than the one that was uploaded, say so on screen.
@@ -101,6 +101,7 @@ const NI = {
   chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>',
   usage: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6"/></svg>',
   chk: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
+  cost: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.7.8-2.7 2s1 1.7 2.7 2.1c1.7.4 2.9.9 2.9 2.2s-1.2 2-2.9 2c-1.4 0-2.5-.6-3-1.7M12 6v1.7M12 16.3V18"/></svg>',
   flow: '<svg viewBox="0 0 24 24"><rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/><path d="M7.5 12h9M14 9.5l2.5 2.5-2.5 2.5"/></svg>'
 };
 const NAV_ITEMS = [   // page key, link, label, icon, who may see it
@@ -110,6 +111,7 @@ const NAV_ITEMS = [   // page key, link, label, icon, who may see it
   ['sqdc', 'sqdc.html', 'SQDC', NI.chart, isAdminRole],
   ['vsm', 'vsm.html', 'Flow map', NI.flow, isAdminRole],
   ['usage', 'usage.html', 'Usage', NI.usage, isAdminRole],
+  ['cost', 'costing.html', 'Job costing', NI.cost, isAdminRole],
   ['check', 'datacheck.html', 'Data check', NI.chk, isAdminRole]
 ];
 const NAV_CSS = '.hnavs{display:flex;gap:8px;flex-wrap:wrap;} a.hnav{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#2e3238;border:1px solid #4a4f57;border-radius:6px;padding:7px 14px;font-size:.84rem;font-weight:600;color:var(--paper,#e8e6e1);text-decoration:none;}' +
