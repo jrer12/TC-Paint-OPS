@@ -449,7 +449,8 @@ function bkLine(n){
 function renderBulk(){
   const {flat,box}=ctx, jb=ctx.job||{}, nodes=bkMine(), st=nodes.map(bkState);
   const mineHere=nodes.filter(n=>stationOf(n.stage)===station);
-  let act=null; for(const n of nodes){ if(n.done||n.avail<1) continue; if(isLead()||stationOf(n.stage)===station){ act=`<button class="big" data-bkrep="${esc(n.key)}">Report progress · ${esc(n.stage)}</button>`; break; } }
+  const ready=nodes.filter(n=>!n.done&&n.avail>0), pick=ready.find(n=>station&&stationOf(n.stage)===station)||(isLead()?ready[0]:null);       // the station you are at comes first; a lead with no step here gets the first one that is ready
+  let act=pick?`<button class="big" data-bkrep="${esc(pick.key)}">Report progress · ${esc(pick.stage)}</button>`:null;
   setDock(act);
   let banner='';
   if(station && !finished){
@@ -463,7 +464,7 @@ function renderBulk(){
     <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
       <div class="meta"><span>JOB ${esc(flat.job)}</span><span><b>BULK</b></span><span><b>${esc(String(flat.part).toUpperCase())}</b></span><span>${esc(box.qty)} guns</span></div></div>
     <h2>Steps</h2>
-    ${nodes.map((n,i)=>`<div class="step ${st[i]==='counting'?'active':st[i]}"><div class="dot">${st[i]==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(n.stage)}<span class="lv">${n.level==='box'?'whole job':'this part'}</span></div><div class="st">${bkLine(n)}</div>${(n.proc>0&&!n.done)?bar(n):''}</div></div>`).join('')}`;
+    ${nodes.map((n,i)=>`<div class="step ${st[i]==='counting'?'active':st[i]}"><div class="dot">${st[i]==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(n.stage)}<span class="lv">${n.level==='box'?'whole job':'this part'}</span></div><div class="st">${bkLine(n)}</div>${(n.proc>0&&!n.done)?bar(n):''}${(isLead()&&!n.done&&n.avail>0&&(!pick||pick.key!==n.key))?`<button class="big alt" style="margin-top:8px;padding:10px" data-bkrep="${esc(n.key)}">Report ${esc(n.stage)}</button>`:''}</div></div>`).join('')}`;
 }
 function openBulkReport(key){
   const n=bkMine().find(x=>x.key===key); if(!n || n.done) return; const av=n.avail; if(av<1){ toast('Nothing is ready for '+n.stage+' yet'); return; }
@@ -492,6 +493,7 @@ async function bulkReport(key, good, bad, reason, partSel, note){
   let ru=null, stage='';
   await runTransaction(db, async tx=>{
     ru=null; const {fr, br, flat, box, sibs}=await loadFresh(tx);
+    if(box.stopped) throw new Error('This job was stopped. See a lead.');
     const nodes=bulkNodes(box,sibs), n=nodes.find(x=>x.key===key); if(!n) throw new Error('This step is not on this job');
     if(!isLead() && stationOf(n.stage)!==station) throw new Error('Set your station to '+stationOf(n.stage)+' first');
     if(n.done) throw new Error(n.stage+' is already finished'); if(good<0||bad<0||good+bad<1) throw new Error('Enter how many are good or bad');
