@@ -64,6 +64,7 @@ td.tot{font-weight:700;color:var(--safety)}
  <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
   <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. Scrap is the part of the total spent on guns that did not come out good; it is already inside the total.</div></div>
 </div>
+<div id="recOut" hidden></div>
 <div class="note" id="note"></div>
 </main>
 <script type="module">
@@ -156,6 +157,50 @@ async function readAll(from, to){
   for(const j of jobs){ if(j.sku && !BOMC[j.sku] && j.mod_sku && BOMC[j.mod_sku]===undefined){ try{ const d=await getDoc(doc(db,'bom_cards',j.mod_sku)); reads++; BOMC[j.mod_sku]=d.exists()?d.data():null; }catch(e){ BOMC[j.mod_sku]=null; } } }
   return {data, reads};
 }
+// ---------- where the paid hours go: timeclock hours (SQDC) against scanned time, downtime and indirect hours ----------
+const IND=[['supervision','Supervision'],['meetings','Meetings and training'],['cleanup','Cleanup'],['handling','Material handling']];
+const wkStart=d=>{ const t=new Date(d+'T12:00:00'); t.setDate(t.getDate()-((t.getDay()+6)%7)); return iso(t); };
+async function readHours(from,to){
+  let reads=0; const one=async q=>{ const sn=await getDocs(q); reads+=Math.max(1,sn.size||0); const a=[]; sn.forEach(d=>a.push(d.data())); return a; };
+  const [days,daily]=await Promise.all([one(query(collection(db,'sqdc_days'),where('date','>=',from),where('date','<=',to))), one(query(collection(db,'daily'),where('date','>=',from),where('date','<=',to)))]);
+  return {days,daily,reads};
+}
+function reconcile(days,daily){                         // only days that have timeclock hours typed in are compared
+  const dd={}; daily.forEach(d=>dd[d.date]=d); const R={clock:0,scan:0,down:0,ind:{},fin:0,days:0,skipped:0,weeks:{}};
+  IND.forEach(([k])=>R.ind[k]=0);
+  days.forEach(x=>{ const lh=+x.labor_hours||0; const d=dd[x.date]||{}; const scan=Object.values(d.st||{}).reduce((a,v)=>a+(+(v&&v.sec)||0),0)/3600;
+    if(!(lh>0)){ if(scan>0) R.skipped++; return; }
+    const down=Object.values(x.downtime||{}).reduce((a,v)=>a+(+v||0),0)/60, ind=IND.reduce((a,[k])=>a+(+((x.indirect||{})[k])||0),0), fin=+d.fin||0;
+    R.days++; R.clock+=lh; R.scan+=scan; R.down+=down; R.fin+=fin; IND.forEach(([k])=>R.ind[k]+=(+((x.indirect||{})[k])||0));
+    const w=wkStart(x.date), W=R.weeks[w]||(R.weeks[w]={clock:0,scan:0,down:0,ind:0,fin:0}); W.clock+=lh; W.scan+=scan; W.down+=down; W.ind+=ind; W.fin+=fin; });
+  R.indTot=IND.reduce((a,[k])=>a+R.ind[k],0); R.rest=R.clock-R.scan-R.down-R.indTot; return R;
+}
+function renderRec(){
+  const el=$('recOut'); if(!LAST||!LAST.rec){ el.hidden=true; return; } const R=LAST.rec; el.hidden=false;
+  if(!R.days){ el.innerHTML='<div class="card"><h3>Where the paid hours go</h3><div class="who">No timeclock hours are typed in on the SQDC page for these dates, so there is nothing to compare. Type each day\'s hours in the Cost panel on the SQDC page.</div></div>'; return; }
+  const rate=+RATES.labor||0, pct=v=>R.clock>0?Math.round(100*v/R.clock)+'%':'–', h1=n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}), rest=Math.max(R.rest,0);
+  const seg=(v,c,l)=>R.clock>0&&v>0?`<div style="width:${(100*v/R.clock).toFixed(2)}%;background:${c};height:34px;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;color:#111;overflow:hidden;white-space:nowrap">${l}</div>`:'';
+  const kp=(l,v,s,c)=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="${c?'color:'+c:''}">${v}</div><div class="s">${s}</div></div>`;
+  const fin=R.fin, per=h=>fin>0?h/fin:null, usdg=h=>fin>0&&rate?usd(h*rate/fin):'–', hg=h=>fin>0?n2(h/fin):'–';
+  const paintG=(LAST.by&&Object.values(LAST.by).reduce((a,o)=>a+o.good,0)>0)?Object.values(LAST.by).reduce((a,o)=>a+o.paint,0)/Object.values(LAST.by).reduce((a,o)=>a+o.good,0):null;
+  const cum=[R.scan,R.scan+R.down,R.scan+R.down+R.indTot,R.clock];
+  const lines=[['Scanned process time',R.scan,cum[0]],['+ Logged downtime',R.down,cum[1]],['+ Logged indirect hours',R.indTot,cum[2]],['+ Not accounted for (spread over every gun)',rest,cum[3]]];
+  const wk=Object.entries(R.weeks).sort();
+  el.innerHTML=`<div class="card"><h3>Where the paid hours go</h3><div class="who" style="margin-bottom:10px">Timeclock hours typed on the SQDC page, compared with the time scanned on steps. ${R.days} day${R.days===1?'':'s'} with timeclock hours, ${esc(LAST.from)} to ${esc(LAST.to)}.</div>
+   <div class="kpis" style="margin:0 0 12px">${kp('TIMECLOCK HOURS',n0(R.clock),'paid hours in the range')}${kp('SCANNED PROCESS',n0(R.scan),pct(R.scan)+' of paid hours','#4caf6a')}${kp('LOGGED DOWNTIME',n0(R.down),pct(R.down)+' · from the SQDC log','#f0b429')}${kp('LOGGED INDIRECT',n0(R.indTot),pct(R.indTot)+' · from the SQDC entry','#6aa5ff')}${kp('NOT ACCOUNTED FOR',n0(rest),pct(rest)+' of paid hours','#e5484d')}</div>
+   <div style="display:flex;border-radius:8px;overflow:hidden;background:#2c3036">${seg(R.scan,'#4caf6a','Scanned '+pct(R.scan))}${seg(R.down,'#f0b429','')}${seg(R.indTot,'#6aa5ff','')}${seg(rest,'#e5484d','Not accounted for '+pct(rest))}</div>
+   <div class="who" style="margin-top:6px">Not accounted for is unscanned handling (masking, mixing, loading racks, flash bakes), extra people on a step, and anything not logged. Indirect: ${IND.map(([k,l])=>esc(l)+' '+h1(R.ind[k])+' h').join(' · ')}.</div>
+   ${R.rest<-0.5?`<div class="warnb" style="margin:10px 0 0">Scanned, downtime and indirect hours add up to ${n0(-R.rest)} more than the timeclock. Check that the timeclock hours are typed for every day, or that downtime minutes are not for several people.</div>`:''}
+   ${R.skipped?`<div class="who" style="margin-top:6px">${R.skipped} day${R.skipped===1?'':'s'} with scans had no timeclock hours typed in and ${R.skipped===1?'was':'were'} left out.</div>`:''}</div>
+  <div class="card"><h3>Cost per good gun: from scans to the timeclock</h3><div class="tw"><table><tr><th>What it includes</th><th class="n">Hours / gun</th><th class="n">Labor / gun</th><th class="n">Running total</th></tr>
+   ${lines.map(([l,h,c])=>`<tr><td>${esc(l)}</td><td class="n">${hg(h)}</td><td class="n">${usdg(h)}</td><td class="n ${l.startsWith('+ Not')?'tot':''}">${usdg(c)}</td></tr>`).join('')}
+   <tr><td><b>Labor, all paid hours ÷ good guns</b></td><td class="n"><b>${hg(R.clock)}</b></td><td class="n"><b>${usdg(R.clock)}</b></td><td class="n"></td></tr>
+   ${paintG!=null?`<tr><td>Paint (from the report above)</td><td class="n"></td><td class="n">${usd(paintG)}</td><td class="n"></td></tr><tr><td><b>Labor and paint</b></td><td class="n"></td><td class="n"></td><td class="n tot">${fin>0&&rate?usd(R.clock*rate/fin+paintG):'–'}</td></tr>`:''}</table></div>
+   <div class="who" style="margin-top:8px">Good guns here are the finished guns on the SQDC daily totals (${n0(fin)}), the same count the SQDC cost per unit uses. The report above counts only jobs that finished in the range and fills quick scans, so its direct figure can differ from the scanned row here. Downtime minutes are counted as one person's time each.</div></div>
+  <div class="card"><h3>By week</h3><div class="tw"><table><tr><th>Week of</th><th class="n">Timeclock h</th><th class="n">Scanned h</th><th class="n">Scanned share</th><th class="n">Downtime h</th><th class="n">Indirect h</th><th class="n">Not accounted h</th></tr>
+   ${wk.map(([w,x])=>{ const r2=Math.max(x.clock-x.scan-x.down-x.ind,0); return `<tr><td>${esc(w)}</td><td class="n">${n0(x.clock)}</td><td class="n">${n0(x.scan)}</td><td class="n">${x.clock>0?Math.round(100*x.scan/x.clock)+'%':'–'}</td><td class="n">${n0(x.down)}</td><td class="n">${n0(x.ind)}</td><td class="n">${n0(r2)}</td></tr>`; }).join('')}</table></div>
+   <div class="who" style="margin-top:8px">A steady scanned share means the gap is a fixed amount of unscanned work. A share that moves around means scanning habits are changing.</div></div>`;
+}
 async function loadRates(){
   try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); if(c.exists()) RATES.labor=+c.data().labor_rate||0; }catch(e){}
   try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; if(c.data().min_step!=null) RATES.minStep=+c.data().min_step; RATES.defMin={...(c.data().def_min||{})}; } }catch(e){}
@@ -175,7 +220,7 @@ function renderDef(){ $('rDef').innerHTML=[...COLS].map(c=>`<label>${esc(c)}<inp
 function renderColors(){ const l=colorsSeen(); if(!l.length) return; $('rColors').innerHTML=l.map(c=>`<label>${esc(c)}<input type="number" step="0.001" min="0" data-c="${esc(c)}" placeholder="${RATES.paint||'default'}" value="${RATES.colors[c]!=null?RATES.colors[c]:''}"></label>`).join(''); }
 const open=new Set();
 function recompute(){
-  if(!LAST) return; const jc=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); finalize(jc); LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render();
+  if(!LAST) return; const jc=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); finalize(jc); LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render(); renderRec();
 }
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
@@ -210,6 +255,7 @@ async function run(){
   const from=$('dFrom').value, to=$('dTo').value; if(!from||!to||from>to){ $('note').textContent='Pick a start date that is not after the end date.'; return; }
   $('runBtn').disabled=true; $('note').textContent='Reading…'; const t0=Date.now();
   try{ const r=await readAll(from,to); LAST={data:r.data, reads:r.reads, from, to}; recompute();
+    try{ const hh=await readHours(from,to); LAST.rec=reconcile(hh.days,hh.daily); LAST.reads+=hh.reads; r.reads+=hh.reads; }catch(e){ console.error(e); LAST.rec=null; } renderRec();
     $('note').textContent=`Read ${n0(r.reads)} documents in ${((Date.now()-t0)/1000).toFixed(1)} seconds for ${r.data.length} finished job${r.data.length===1?'':'s'}.`;
   }catch(e){ console.error(e); $('note').textContent='Could not read the data: '+((e&&e.code)||e.message||'error')+'. Check your connection and try again.'; }
   $('runBtn').disabled=false;
@@ -226,6 +272,6 @@ onAuthStateChanged(auth, async u=>{
   if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; return; }
   $('navBtns').innerHTML=navHtml('cost',role); $('blocked').hidden=true; $('app').hidden=false; loadRates();
 });
-window.__cost={costJob,summarize,stepSec,bulkSec,partAlloc,get RATES(){return RATES;},set RATES(v){RATES=v;},BOMC,run,get last(){return LAST;}};
+window.__cost={reconcile,costJob,summarize,stepSec,bulkSec,partAlloc,get RATES(){return RATES;},set RATES(v){RATES=v;},BOMC,run,get last(){return LAST;}};
 </script>
 </body></html>
