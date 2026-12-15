@@ -172,20 +172,42 @@
   table.plan{table-layout:fixed;width:100%;font-size:.8rem;}
   table.plan th,table.plan td{overflow-wrap:anywhere;word-break:normal;}
   table.plan thead th{white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.2;vertical-align:bottom;letter-spacing:.02em;font-size:.62rem;padding-left:4px;padding-right:4px;}
-  table.plan tbody td{padding-left:4px;padding-right:4px;}
-  table.plan .btn{width:100%;padding:6px 4px;font-size:.74rem;}
+  table.plan tbody td{padding:9px 4px;vertical-align:middle;}
+  table.plan tbody tr:nth-child(even){background:rgba(255,255,255,.015);}
+  table.plan select{width:100%;max-width:100%;min-width:0;font-size:.76rem;padding:4px 4px;text-overflow:ellipsis;}
+  table.plan .pl-design{font-weight:600;color:var(--paper);}
+  table.plan .pl-sub{color:var(--paper-dim);font-size:.7rem;margin-top:2px;font-family:var(--sans);}
+  table.plan .pl-todo{font-weight:700;color:var(--paper);}
+  table.plan td.dt{font-family:var(--mono);font-size:.74rem;}
+  table.plan .none{color:var(--steel-500,#6b6b66);}
+  table.plan .btn{width:100%;padding:6px 4px;font-size:.74rem;white-space:nowrap;}
   table.plan .colors-cell{max-width:none;}
   table.plan .colors-cell .code{white-space:nowrap;}
   table.plan .colors-cell .c-row{display:block;line-height:1.35;}
   table.plan .colors-cell .dot{display:inline-block;margin-right:4px;}
-  table.plan select,table.plan input{min-width:0;}
-  table.plan tbody td{padding:9px 6px;vertical-align:middle;}
-  table.plan tbody tr:nth-child(even){background:rgba(255,255,255,.015);}
-  table.plan select{width:100%;max-width:100%;font-size:.76rem;padding:4px 4px;text-overflow:ellipsis;}
-  table.plan .qty-input{width:100%;max-width:64px;}
-  table.plan .pl-design{font-weight:600;color:var(--paper);}
-  table.plan .pl-sub{color:var(--paper-dim);font-size:.7rem;margin-top:2px;}
-  table.plan .pl-todo{font-weight:700;color:var(--paper);}
+  table.plan .addord{display:flex;flex-direction:column;gap:4px;margin-top:6px;}
+  table.plan .addord input{width:100%;min-width:0;padding:4px 6px;font-size:.74rem;}
+  table.plan .addord .btn-ghost{padding:4px;font-size:.7rem;white-space:nowrap;}
+  @media (max-width:1180px){
+    #tab-schedule .table-scroll{border:0;}
+    table.plan,table.plan tbody,table.plan tr,table.plan td{display:block;width:100%;}
+    table.plan colgroup,table.plan thead{display:none;}
+    table.plan tbody tr{background:var(--steel-900);border:1px solid var(--steel-700);border-radius:8px;margin:0 0 12px;padding:10px 12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;}
+    table.plan tbody tr:nth-child(even){background:var(--steel-900);}
+    table.plan tbody td{padding:0;border:0;text-align:left;}
+    table.plan td[data-label]::before{content:attr(data-label);display:block;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;color:var(--paper-dim);margin-bottom:2px;}
+    table.plan td[data-label=""]::before{display:none;}
+    table.plan td.num{text-align:left;}
+    table.plan td[data-label="Design"],table.plan td[data-label="MOD SKU"],table.plan td[data-label="BOM card"],table.plan td[data-label="Parts painted"],table.plan td[data-label="Colors"],table.plan td.act{grid-column:1 / -1;}
+    table.plan td[data-label="Design"]{font-size:1rem;}
+    table.plan td.act{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;}
+    table.plan td.act .btn{width:auto;flex:1 1 140px;padding:10px;font-size:.85rem;}
+    table.plan td.act .addord{flex:1 1 200px;flex-direction:row;margin:0;}
+    table.plan td.act .addord input{flex:1;padding:8px;font-size:.85rem;}
+    table.plan td.act .addord .btn-ghost{padding:8px 10px;font-size:.8rem;}
+    table.plan select{font-size:.85rem;padding:8px;}
+  }
+  @media (max-width:520px){ table.plan tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));} }
   .pchips{display:flex;flex-wrap:wrap;gap:4px;}
   .pchip{font-size:.68rem;color:var(--paper);border:1px solid var(--safety);background:rgba(232,89,12,.12);border-radius:10px;padding:1px 7px;white-space:nowrap;}
   .pchip.none{border-color:var(--steel-700);background:none;color:var(--paper-dim);}
@@ -373,29 +395,24 @@
       <div class="toolbar no-print">
         <label>Month</label>
         <select id="monthFilter"><option value="">All</option></select>
-        <label>Qty basis</label>
-        <div class="seg" id="qtyBasisSeg">
-          <button data-v="remaining" class="active">Remaining to build</button>
-          <button data-v="ordered">Total ordered</button>
-        </div>
-        <label style="margin-left:8px;"><input type="checkbox" id="paintOnlyFilter" checked style="margin-right:4px;">Paint jobs only</label>
         <label><input type="checkbox" id="unmatchedOnlyFilter" style="margin-right:4px;">Needs a match</label>
         <input type="text" id="tableSearch" placeholder="Filter by SKU / design..." style="min-width:200px;margin-left:auto;">
       </div>
 
       <div class="table-scroll">
-        <table class="plan">
-          <colgroup><col style="width:3%"><col style="width:4.5%"><col style="width:11%"><col style="width:10%"><col style="width:10%"><col style="width:5.5%"><col style="width:5%"><col style="width:5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8.5%"><col style="width:15%"><col style="width:5.5%"><col style="width:7.5%"></colgroup>
+        <table class="plan"><colgroup><col style="width:12%"><col style="width:10%"><col style="width:9%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:8%"><col style="width:12%"><col style="width:5.5%"><col style="width:10.5%"></colgroup>
           <thead>
             <tr>
-              <th class="no-print" title="Include this row in the paint totals">Use</th>
-              <th>Month</th><th>Design</th><th>MOD SKU</th>
-              <th>BOM card</th>
-              <th style="text-align:right;" title="On the schedule">Ordered</th><th style="text-align:right;" title="Finished: schedule figure plus scans">Done</th><th style="text-align:right;" title="Released into jobs and not finished yet">In jobs</th><th style="text-align:right;" title="Ordered minus done minus in jobs">To release</th>
-              <th style="text-align:right;" title="Quantity used for the paint estimate">Plan qty</th>
+              <th>Design</th><th>MOD SKU</th><th>BOM card</th>
+              <th title="The day this row was added to the plan">Added</th><th title="The day the first job was created from this row">Job created</th>
+              <th style="text-align:right;" title="On the schedule">Ordered</th>
+              <th style="text-align:right;" title="Finished: schedule figure plus scans">Done</th>
+              <th style="text-align:right;" title="Running in jobs, plus guns waiting on or in rework">In jobs</th>
+              <th style="text-align:right;" title="Ordered minus done minus in jobs">To release</th>
               <th title="Set on the BOM card in the BOM Library">Parts painted</th>
               <th>Colors</th>
-              <th style="text-align:right;" title="Total mL for the plan qty, and mL per unit">Paint (mL)</th><th class="no-print"></th>
+              <th style="text-align:right;" title="Paint needed for what is not done yet, and mL per unit">Paint (mL)</th>
+              <th class="no-print"></th>
             </tr>
           </thead>
           <tbody id="schedBody"></tbody>
@@ -1215,10 +1232,10 @@ function buildRowStates(){
     const saved = APP.rowStateMap[key];
     return {
       idx, row, key,
-      include: saved && saved.include!==undefined ? saved.include : true,
+      include: true,
       matchedSku: saved && saved.matchedSku!==undefined ? saved.matchedSku : (row.matched_sku||''),
       parts: new Set(saved && saved.parts!==undefined ? saved.parts : [...defaultParts(row)]),
-      qtyOverride: saved && saved.qtyOverride!==undefined ? saved.qtyOverride : null,
+      qtyOverride: null,
     };
   });
   rowState.forEach(applyCardParts);
@@ -1228,11 +1245,11 @@ function persistRowState(rs){
   saveKey('schedule_row_state', APP.rowStateMap);
 }
 
-function computedQty(rs){
-  if(rs.qtyOverride !== null) return rs.qtyOverride;
-  const r = rs.row;
-  if(APP.qtyBasis === 'remaining') return r.remaining !== null ? r.remaining : (r.ordered || 0);
-  return r.ordered || 0;
+let _plCache=null;
+function planNow(){ if(!_plCache){ _plCache=planStats(); Promise.resolve().then(()=>{ _plCache=null; }); } return _plCache; }
+function computedQty(rs){                         // paint demand: what is ordered and not done yet
+  const e=planNow()[rsKey(rs.row)]; if(!e || e.O==null) return 0;
+  return Math.max(e.O-(e.D+e.L),0);
 }
 
 function colorAllocationForSku(sku, checkedParts){
@@ -1393,7 +1410,7 @@ async function saveSeEditor(){
   const oldRow = origKey ? APP.schedule.find(r=>rsKey(r)===origKey) : null;
   const moved = !oldRow || oldRow.month!==row.month || oldRow.mod_sku!==row.mod_sku;
   if(moved && APP.schedule.some(r=>r!==oldRow && r.month===row.month && r.mod_sku===row.mod_sku)){ toast('That SKU is already on the schedule for that month'); return; }
-  recomputeRow(row); row.site_edited=true; row.edited_by=userEmail(); if(!origKey) row.site_created=true;
+  recomputeRow(row); row.site_edited=true; row.edited_by=userEmail(); if(!origKey){ row.site_created=true; row.added_at=new Date().toISOString(); }
   const skuChanged = oldRow && oldRow.mod_sku!==row.mod_sku;
   await commitScheduleChange(list=>{
     if(origKey){
@@ -1702,106 +1719,95 @@ document.getElementById('bomLibBody').addEventListener('click', e=>{
 })();
 
 
-document.getElementById('qtyBasisSeg').addEventListener('click', e=>{
-  const btn=e.target.closest('button'); if(!btn) return;
-  APP.qtyBasis = btn.dataset.v;
-  [...e.currentTarget.children].forEach(b=>b.classList.toggle('active', b===btn));
-  rowState.forEach(rs=>rs.qtyOverride=null);
-  saveKey('qty_basis', APP.qtyBasis);
-  renderSchedule();
-});
-['monthFilter','paintOnlyFilter','unmatchedOnlyFilter','tableSearch'].forEach(id=>{
+['monthFilter','unmatchedOnlyFilter','tableSearch'].forEach(id=>{
   document.getElementById(id).addEventListener('input', renderSchedule);
 });
 function matchesFilters(rs){
   const r=rs.row, month=monthFilter.value;
   if(month && r.month!==month) return false;
-  if(document.getElementById('paintOnlyFilter').checked && !(r.type||'').toUpperCase().includes('PAINT')) return false;
   if(document.getElementById('unmatchedOnlyFilter').checked && rs.matchedSku) return false;
   const q = document.getElementById('tableSearch').value.trim().toLowerCase();
   if(q){ const hay=`${r.mod_sku} ${r.design||''} ${r.mfr||''} ${r.model||''}`.toLowerCase(); if(!hay.includes(q)) return false; }
   return true;
 }
 
+const fmtDay=iso=>{ if(!iso) return ''; const d=new Date(iso); if(isNaN(d)) return ''; return d.toLocaleDateString([], d.getFullYear()===new Date().getFullYear()?{month:'short',day:'numeric'}:{month:'short',day:'numeric',year:'2-digit'}); };
 function renderSchedule(){
-  const PLAN=planStats();
+  const PLAN=planNow();
   const body = document.getElementById('schedBody');
   body.innerHTML = '';
   let visible=0;
+  const jobDates={}; (APP.jobs||[]).forEach(j=>{ if(j.kind==='rework'||!j.created_at) return; const r=rowForJob(j); if(!r) return; (jobDates[rsKey(r)]=jobDates[rsKey(r)]||[]).push(j.created_at); });
   rowState.forEach(rs=>{
     if(!matchesFilters(rs)) return;
     visible++;
-    const r=rs.row, qty=computedQty(rs), checkedParts=rs.parts;
+    const r=rs.row, qty=computedQty(rs), checkedParts=rs.parts, key=rsKey(r);
     const {totalML, colors} = rs.matchedSku ? colorAllocationForSku(rs.matchedSku, checkedParts) : {totalML:0,colors:[]};
-
+    const ps=PLAN[key]||{};
     const tr = document.createElement('tr');
-    if(!rs.include) tr.classList.add('excluded');
+    const td=(label,cls)=>{ const c=document.createElement('td'); c.dataset.label=label; if(cls) c.className=cls; tr.appendChild(c); return c; };
 
-    const tdInc = document.createElement('td'); tdInc.className='no-print';
-    const incCb = document.createElement('input'); incCb.type='checkbox'; incCb.className='rowinc'; incCb.checked=rs.include;
-    incCb.addEventListener('change', ()=>{ rs.include=incCb.checked; persistRowState(rs); renderSchedule(); });
-    tdInc.appendChild(incCb); tr.appendChild(tdInc);
+    td('Design').innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${escH([r.month&&r.month.replace(/ \d{4}$/,''), r.mfr, r.model].filter(Boolean).join(' · '))}</div>`;
+    td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}`;
 
-    const tdMonth=document.createElement('td'); tdMonth.textContent=r.month.replace(/ \d{4}$/,''); tr.appendChild(tdMonth);
-    const tdDesign=document.createElement('td'); tdDesign.innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${escH([r.mfr,r.model].filter(Boolean).join(' '))}</div>`; tr.appendChild(tdDesign);
-    const tdSku=document.createElement('td'); tdSku.innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}`; tr.appendChild(tdSku);
-
-    const tdMatch=document.createElement('td');
+    const tdMatch=td('BOM card');
     const sel=document.createElement('select');
     sel.innerHTML='<option value="">— no match —</option>'+APP.bom.map(b=>`<option value="${escH(b.sku)}">${escH(b.sku)}</option>`).join('');
     sel.value=rs.matchedSku||'';
     sel.addEventListener('change', ()=>{ rs.matchedSku=sel.value; applyCardParts(rs); persistRowState(rs); renderSchedule(); });
     tdMatch.appendChild(sel);
     if(!rs.matchedSku){ const w=document.createElement('div'); w.className='no-match'; w.textContent='pick a card'; tdMatch.appendChild(w); }
-    tr.appendChild(tdMatch);
 
-    const ps=PLAN[rsKey(r)]||{}; const mkN=(v,t,c)=>{ const td=document.createElement('td'); td.className='num'+(c?' '+c:''); td.textContent=v==null?'—':v; if(t) td.title=t; return td; };
-    tr.appendChild(mkN(ps.O)); tr.appendChild(mkN(ps.O==null?null:ps.D+ps.L)); tr.appendChild(mkN(ps.P||0)); tr.appendChild(mkN(ps.still,null,'pl-todo'));
+    td('Added','dt').innerHTML=r.added_at?escH(fmtDay(r.added_at)):'<span class="none">—</span>';
+    { const ds=(jobDates[key]||[]).slice(); if(r.first_job_at) ds.push(r.first_job_at); ds.sort(); const cnt=Math.max((r.job_nums||[]).length, (jobDates[key]||[]).length);
+      td('Job created','dt').innerHTML=ds.length?escH(fmtDay(ds[0]))+(cnt>1?`<div class="pl-sub" style="font-family:var(--sans)">+${cnt-1} more job${cnt>2?'s':''}</div>`:''):'<span class="none">—</span>'; }
 
-    const tdQty=document.createElement('td'); tdQty.className='num';
-    const qtyInput=document.createElement('input'); qtyInput.type='number'; qtyInput.className='qty-input'; qtyInput.min=0; qtyInput.value=qty;
-    qtyInput.addEventListener('change', ()=>{ rs.qtyOverride=parseInt(qtyInput.value)||0; persistRowState(rs); renderSchedule(); });
-    tdQty.appendChild(qtyInput); tr.appendChild(tdQty);
+    const num=(label,v,c)=>{ const c2=td(label,'num'+(c?' '+c:'')); c2.textContent=v==null?'—':v; return c2; };
+    num('Ordered',ps.O);
+    num('Done',ps.O==null?null:ps.D+ps.L);
+    { const inJ=(ps.P||0)+(ps.R||0), c2=td('In jobs','num'); c2.innerHTML=`${inJ}`+(ps.R>0?`<div class="pl-sub" style="font-family:var(--sans)">${ps.P||0} running · ${ps.R} in rework</div>`:''); }
+    num('To release',ps.still,'pl-todo');
 
-    const tdParts=document.createElement('td');
-    { const pc=document.createElement('div'); pc.className='pchips'; const list=Object.keys(PART_LABELS).filter(p=>checkedParts.has(p));
+    { const tdParts=td('Parts painted'); const pc=document.createElement('div'); pc.className='pchips'; const list=Object.keys(PART_LABELS).filter(p=>checkedParts.has(p));
       if(!list.length){ pc.innerHTML='<span class="pchip none">none</span>'; } else list.forEach(p=>{ const c=document.createElement('span'); c.className='pchip'; c.textContent=PART_LABELS[p]; pc.appendChild(c); });
-      if(!rs.matchedSku) pc.title='Pick a BOM card first'; else pc.title='To change the parts painted, edit the BOM card in the BOM Library';
-      tdParts.appendChild(pc); }
-    tr.appendChild(tdParts);
+      pc.title=rs.matchedSku?'To change the parts painted, edit the BOM card in the BOM Library':'Pick a BOM card first'; tdParts.appendChild(pc); }
 
-    const tdColors=document.createElement('td');
-    const cc=document.createElement('div'); cc.className='colors-cell';
-    if(!rs.matchedSku){ cc.innerHTML='<span class="no-match">no card linked</span>'; }
-    else if(colors.length===0){ cc.innerHTML='<span class="no-match">no colors on file</span>'; }
-    else { colors.forEach(c=>{
-      const row=document.createElement('div'); row.className='c-row';
-      row.innerHTML=`<span class="dot" style="background:${approxColor(c.name)}"></span>
-        <span class="code" style="font-size:.7rem;">${c.code}</span> ${c.name||''}
-        ${c.splatter?'<span class="flag splatter">splatter</span>':''}${c.mixed?'<span class="flag mixed">mixed</span>':''}`;
-      cc.appendChild(row);
-    }); }
-    tdColors.appendChild(cc); tr.appendChild(tdColors);
+    { const tdColors=td('Colors'); const cc=document.createElement('div'); cc.className='colors-cell';
+      if(!rs.matchedSku){ cc.innerHTML='<span class="no-match">no card linked</span>'; }
+      else if(colors.length===0){ cc.innerHTML='<span class="no-match">no colors on file</span>'; }
+      else colors.forEach(c=>{ const row=document.createElement('div'); row.className='c-row';
+        row.innerHTML=`<span class="dot" style="background:${approxColor(c.name)}"></span><span class="code" style="font-size:.7rem;">${escH(c.code)}</span> ${escH(c.name||'')} ${c.splatter?'<span class="flag splatter">splatter</span>':''}${c.mixed?'<span class="flag mixed">mixed</span>':''}`; cc.appendChild(row); });
+      tdColors.appendChild(cc); }
 
-    const tdMl=document.createElement('td'); tdMl.className='num'; tdMl.style.whiteSpace='normal'; tdMl.title=totalML.toFixed(1)+' mL per unit × '+qty+' units'; tdMl.innerHTML=`<b>${Math.round(totalML*qty).toLocaleString()}</b> mL<div class="pl-sub">${totalML.toFixed(1)} mL/unit</div>`; tr.appendChild(tdMl);
+    td('Paint (mL)','num').innerHTML=`<b>${Math.round(totalML*qty).toLocaleString()}</b> mL<div class="pl-sub">${totalML.toFixed(1)} mL/unit</div>`;
 
-    const tdAct=document.createElement('td'); tdAct.className='no-print'; if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.style.whiteSpace='nowrap'; mb.dataset.mkjob=rsKey(r); mb.textContent='Create job'; tdAct.appendChild(mb); } tr.appendChild(tdAct);
+    { const tdAct=td('','no-print act'); const can=(APP.role==='lead'||APP.role==='admin');
+      if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job'; tdAct.appendChild(mb); }
+      if(can){ const f=document.createElement('div'); f.className='addord'; f.innerHTML=`<input type="number" min="1" placeholder="Add qty" aria-label="Add to order" data-addq="${escH(key)}"><button class="btn-ghost" data-addo="${escH(key)}">Add to order</button>`; tdAct.appendChild(f); } }
     body.appendChild(tr);
   });
   document.getElementById('visibleCount').textContent = `(${visible} shown)`;
   renderAggregate();
 }
-
+async function addToOrder(key, n){
+  n=Math.floor(+n||0); if(n<1){ toast('Enter how many to add'); return; }
+  const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return;
+  if(!confirm(`Add ${n} to the order for ${r0.design||r0.mod_sku}?\n\nOrdered goes from ${r0.ordered||0} to ${(+r0.ordered||0)+n}. It is saved for everyone.`)) return;
+  await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ r.ordered=(+r.ordered||0)+n; recomputeRow(r); r.site_edited=true; r.edited_by=userEmail(); } return list; });
+  toast(`Added ${n} to the order`);
+}
+document.getElementById('schedBody').addEventListener('click',e=>{ const b=e.target.closest('[data-addo]'); if(!b) return; const i=b.parentElement.querySelector('input'); addToOrder(b.dataset.addo, i&&i.value); });
+document.getElementById('schedBody').addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.dataset && e.target.dataset.addq){ addToOrder(e.target.dataset.addq, e.target.value); } });
 
 // ---------- plan quantities: Ordered / Done / In jobs / To release ----------
 function jobBoxSplit(j, boxes, flats){            // done = good guns in boxes whose every step is finished; pending = guns in boxes still being worked
-  boxes=boxes||APP.boxes.filter(b=>b.job===j.num); flats=flats||APP.flats.filter(f=>f.job===j.num); let done=0, pending=0, seen=0;
+  boxes=boxes||APP.boxes.filter(b=>b.job===j.num); flats=flats||APP.flats.filter(f=>f.job===j.num); let done=0, pending=0, seen=0, lost=0;
   boxes.forEach(b=>{ seen+=b.qty||0; const bs=b.boxStages||{}, st=b.stages||{}, fl=flats.filter(f=>f.box===b.idx);
     const complete = !(bs.disassembly!==false && (st.Disassembly||{}).state!=='done') && !(bs.assembly!==false && (st.Assembly||{}).state!=='done') && !(bs.qc===true && bs.assembly!==false && (st.QC||{}).state!=='done')
       && fl.length>0 && fl.every(f=>(f.route||[]).every(s=>((f.stages||{})[s]||{}).state==='done'));
-    if(complete) done+=(b.goodQty!=null?b.goodQty:(b.qty||0)); else pending+=(b.qty||0); });
+    if(complete){ const g=(b.goodQty!=null?b.goodQty:(b.qty||0)); done+=g; lost+=Math.max((b.qty||0)-g,0); } else pending+=(b.qty||0); });
   pending+=Math.max((j.total||0)-seen,0);
-  return {done, pending};
+  return {done, pending, lost};
 }
 function jobDoneGuns(j, boxes, flats){ return jobBoxSplit(j,boxes,flats).done; }
 function rowForJob(j){                              // which plan row a job counts against
@@ -1811,24 +1817,35 @@ function rowForJob(j){                              // which plan row a job coun
   const c=APP.schedule.filter(r=>r.ordered!=null && (effSku(r)===j.sku || r.mod_sku===j.mod_sku || effSku(r)===j.mod_sku)).sort((a,b)=>(order[a.month]-order[b.month]));
   return c.find(r=>(r.remaining||0)>0) || c[0] || null;
 }
+function rowForRework(j){                           // a rework job counts against the row of the job it came from
+  const oj=(APP.jobs||[]).find(x=>x.num===(j.origJobs||[])[0] && x.kind!=='rework');
+  if(oj){ const r=rowForJob(oj); if(r) return r; }
+  return rowForJob({...j, kind:'production', schedule_key:''});
+}
 function planStats(){
-  const m={}; const get=r=>m[rsKey(r)]||(m[rsKey(r)]={O:r.ordered,D:r.completed||0,L:0,P:0,T:0,still:null});
+  const m={}; const get=r=>m[rsKey(r)]||(m[rsKey(r)]={O:r.ordered,D:r.completed||0,L:0,P:0,R:0,T:0,still:null});
   APP.schedule.forEach(get);
-  APP.jobs.forEach(j=>{ if(j.open===false||!j.groups) return; const r=rowForJob(j); if(!r) return; const e=get(r), c=j.credited_qty||0, sp=jobBoxSplit(j), live=Math.max(sp.done-c,0);
-    e.L+=live; e.P+=sp.pending; e.T+=sp.pending+live; });
-  APP.schedule.forEach(r=>{ const e=get(r); e.still = e.O==null ? null : Math.max(e.O-e.D-e.T,0); });
+  const jobR={}, jobLost={};                                  // guns waiting on or in rework, by the job they came from
+  const addR=(jn,n,sku)=>{ if(n>0) (jobR[jn]=jobR[jn]||{n:0,sku}).n+=n; };
+  (APP.defects||[]).filter(d=>d.rework==='waiting').forEach(d=>addR(d.job,+d.qty_bad||0,d.sku));
+  (APP.jobs||[]).filter(j=>j.kind==='rework' && j.open!==false).forEach(j=>addR((j.origJobs||[])[0],+j.total||0,j.sku));
+  APP.jobs.forEach(j=>{ if(j.open===false||!j.groups||j.kind==='rework') return; const r=rowForJob(j); if(!r) return; const e=get(r), c=j.credited_qty||0, sp=jobBoxSplit(j), live=Math.max(sp.done-c,0);
+    e.L+=live; e.P+=sp.pending; e.T+=sp.pending+live; jobLost[j.num]=sp.lost;
+    if(jobR[j.num]){ e.R+=Math.min(jobR[j.num].n, sp.lost); jobR[j.num].used=true; } });          // the cap keeps guns still counted in a running box from being counted twice
+  Object.entries(jobR).forEach(([jn,o])=>{ if(o.used) return; const r=rowForJob({sku:o.sku, kind:'production', schedule_key:''}); if(r) get(r).R+=o.n; });       // the original job is closed: every gun is out of its box already
+  APP.schedule.forEach(r=>{ const e=get(r); e.still = e.O==null ? null : Math.max(e.O-e.D-e.T-e.R,0); });
   return m;
 }
 // guns a job has finished get added to its plan row's Done when it finishes or is stopped (only the part not credited before)
 async function applyCredit(j, boxes, flats, prev){
-  try{ const row=rowForJob(j); if(!row) return; const good=jobDoneGuns(j,boxes,flats), delta=Math.max(good-(prev==null?(j.credited_qty||0):prev),0); if(delta<=0) return;
+  try{ const row=j.kind==='rework' ? rowForRework(j) : rowForJob(j); if(!row) return; const good=jobDoneGuns(j,boxes,flats), delta=Math.max(good-(prev==null?(j.credited_qty||0):prev),0); if(delta<=0) return;
     const key=rsKey(row);
     await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ r.completed=(r.completed||0)+delta; recomputeRow(r); r.edited_by=userEmail(); } return list; });
   }catch(e){ console.error('could not add finished guns to the plan', e); }
 }
 function activeDemandRows(){
   const monthOrder={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>monthOrder[m]=i);
-  const rows = rowState.filter(rs=>rs.include && rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
+  const rows = rowState.filter(rs=>rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
   rows.sort((a,b)=>{
     const ma=monthOrder[a.row.month], mb=monthOrder[b.row.month];
     if(ma!==mb) return ma-mb;
@@ -1899,7 +1916,6 @@ document.getElementById('exportBtn').addEventListener('click', ()=>{
   codes.forEach(code=>{ const c=agg[code]; paintSheet.push([code,c.name||'',c.units,Math.round(c.mlTotal),Math.round(invCurrent(code)),Math.round(invCurrent(code)-c.mlTotal),c.splatter?'Y':'',c.mixed?'Y':'']); });
   const schedSheet=[['Month','Mfr','Model','Design','MOD SKU','Matched BOM SKU','Type','Qty','Parts Painted','mL/unit','mL (row)']];
   rowState.forEach(rs=>{
-    if(!rs.include) return;
     const qty=computedQty(rs);
     const {totalML} = rs.matchedSku ? colorAllocationForSku(rs.matchedSku, rs.parts) : {totalML:0};
     schedSheet.push([rs.row.month, rs.row.mfr, rs.row.model, rs.row.design, rs.row.mod_sku, rs.matchedSku||'',
@@ -2130,7 +2146,9 @@ document.getElementById('importSchedule').addEventListener('change', async e=>{
     const data = await file.arrayBuffer();
     const wb = XLSX.read(data, {type:'array', cellDates:true});
     const siteRows = APP.schedule.filter(r=>r.site_edited);
+    const oldStamp=new Map(APP.schedule.map(r=>[rsKey(r), {added_at:r.added_at, first_job_at:r.first_job_at, job_nums:r.job_nums}])), hadRows=APP.schedule.length>0, nowIso=new Date().toISOString();
     APP.schedule = parseScheduleWorkbook(wb, APP.bom); ensureUid(APP.schedule);
+    APP.schedule.forEach(r=>{ const o=oldStamp.get(rsKey(r)); if(o){ if(o.added_at) r.added_at=o.added_at; if(o.first_job_at) r.first_job_at=o.first_job_at; if(o.job_nums) r.job_nums=o.job_nums; } else r.added_at=hadRows?nowIso:(r.added_at||nowIso); });
     let keptRows = 0;
     if(siteRows.length && confirm(`${siteRows.length} schedule row(s) were created or edited on the site.\n\nOK = keep those rows and use the file for everything else.\nCancel = replace the whole schedule with the file (site edits are lost).`)){
       const byKey = new Map(APP.schedule.map(r=>[rsKey(r), r]));
@@ -3203,6 +3221,7 @@ async function createJob(){
       return num;
     });
     msg.textContent=''; toast('Job '+num+' created');
+    if(kind==='production' && jobDoc && jobDoc.schedule_key){ const sk=jobDoc.schedule_key, at0=jobDoc.created_at||new Date().toISOString(); commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===sk); if(r){ if(!r.first_job_at||r.first_job_at>at0) r.first_job_at=at0; r.job_nums=[...new Set([...(r.job_nums||[]), num])]; } return list; }).catch(e=>console.error('could not stamp the job date on the plan row', e)); }
     if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax};
     jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbTotal').value=kind==='rma'?1:'';
     ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
@@ -3584,7 +3603,6 @@ function doRefresh(){
   if(t==='active') renderActiveProjects();
   if(t==='jobs') renderJobsList();
   autoCloseJobs();
-  [...document.getElementById('qtyBasisSeg').children].forEach(b=>b.classList.toggle('active', b.dataset.v===APP.qtyBasis));
 }
 function stopListeners(){ unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; Object.keys(lastSynced).forEach(k=>delete lastSynced[k]); appReady=false; }
 function listen(ref, onData){
@@ -3656,7 +3674,6 @@ async function startApp(){
   rebuildBomIndex();
   await convertOneOffs();
   populateMonthFilter(); buildRowStates();
-  [...document.getElementById('qtyBasisSeg').children].forEach(b=>b.classList.toggle('active', b.dataset.v===APP.qtyBasis));
   renderSchedule(); updateMetaLabels();
   document.getElementById('loadingScreen').style.display='none';
   document.getElementById('loginScreen').style.display='none';
