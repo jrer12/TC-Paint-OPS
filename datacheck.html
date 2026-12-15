@@ -70,7 +70,8 @@ const RULES = [
  ['I9','Waiting requests have an open job','No waiting request belongs to a closed, stopped or missing job'],
  ['I10','SQDC covers the records','SQDC good and bad per station are not lower than the finished steps of open jobs in the range'],
  ['I11','SQDC covers held guns','SQDC held and mismatch counts are not lower than the waiting requests of the same day'],
- ['I12','Rework requests point to a real step','Each waiting rework request has its flat or box and a finished step record']
+ ['I12','Rework requests point to a real step','Each waiting rework request has its flat or box and a finished step record (bulk jobs: a step record)'],
+ ['I13','Bulk job counts add up','On bulk jobs no step counts more than the step before has passed, and a finished step has counted everything that reached it']
 ];
 
 // ---------- the checks (pure: data in, findings out) ----------
@@ -97,21 +98,31 @@ function runChecks(D, days){
     if(!ok) bad('I1',where_(x),`good ${x.r.good}, bad ${x.r.bad}, held ${x.r.held||0}`,'A count is negative or not a whole number');
     else if(g+b+h>qty) bad('I1',where_(x),`good ${g} + bad ${b} + held ${h} = ${g+b+h}, quantity ${qty}`,'More guns recorded than the box or flat holds'); });
   // I2
-  flats.forEach(f=>{ const j=jobBy[f.job]; const done=(f.route||[]).map((s,i)=>({s,i,r:(f.stages||{})[s]})).filter(x=>x.r&&x.r.state==='done'); if(!done.length||f.goodQty==null) return;
+  flats.forEach(f=>{ if(f.bulk) return; const j=jobBy[f.job]; const done=(f.route||[]).map((s,i)=>({s,i,r:(f.stages||{})[s]})).filter(x=>x.r&&x.r.state==='done'); if(!done.length||f.goodQty==null) return;
     R.I2.checked++; const last=done.reduce((a,b)=>b.i>a.i?b:a), exp=+last.r.good||0, gq=+f.goodQty, split=splitJob(j);
     if(split?gq>exp:gq!==exp) bad('I2',wh(f.job,f.box,f.part+' flat '+f.n+'/'+f.of,last.s),`gun count ${gq}, last step (${last.s}) says ${exp} good`,'The next step would start with the wrong number of guns'); });
   // I3
-  boxes.forEach(b=>{ const j=jobBy[b.job], st=b.stages||{}, last=(st.QC&&st.QC.state==='done')?'QC':(st.Assembly&&st.Assembly.state==='done')?'Assembly':null; if(b.goodQty==null) return;
+  boxes.forEach(b=>{ if(b.bulk) return; const j=jobBy[b.job], st=b.stages||{}, last=(st.QC&&st.QC.state==='done')?'QC':(st.Assembly&&st.Assembly.state==='done')?'Assembly':null; if(b.goodQty==null) return;
     if(!last){ if(st.Disassembly&&st.Disassembly.state==='done'){ R.I3.checked++; if(+b.goodQty>(+b.qty||0)) bad('I3',wh(b.job,b.idx,'','Disassembly'),`gun count ${b.goodQty}, box quantity ${b.qty}`,'More guns than the box holds'); } return; }
     R.I3.checked++; const exp=+st[last].good||0, gq=+b.goodQty, split=splitJob(j);
     if(split?gq>exp:gq!==exp) bad('I3',wh(b.job,b.idx,'',last),`gun count ${gq}, ${last} says ${exp} good`,'The next step would start with the wrong number of guns'); });
+  // I13: bulk jobs
+  boxes.filter(b=>b.bulk).forEach(b=>{ const fl=(flatsOf[b.job+'-'+b.idx]||[]).slice().sort((x,y)=>x.n-y.n), bs=b.boxStages||{}, g=r=>r?(+r.good||0):0, bd=r=>r?(+r.bad||0):0, R_=(o,st)=>(o.stages||{})[st]||null, total=+b.qty||0, chk=[];
+    const dis=bs.disassembly!==false?R_(b,'Disassembly'):null; if(bs.disassembly!==false) chk.push({w:'Disassembly',r:dis,inflow:total,up:true});
+    const lastOf={}; fl.forEach(f=>{ let prevR=dis, prevOk=bs.disassembly!==false?!!(dis&&dis.state==='done'):true, prevG=bs.disassembly!==false?g(dis):total;
+      (f.route||[]).forEach(st=>{ const r=R_(f,st); chk.push({w:f.part+' · '+st,r,inflow:prevG,up:prevOk}); prevR=r; prevOk=!!(r&&r.state==='done'); prevG=g(r); }); lastOf[f.id]={g:prevG,ok:prevOk}; });
+    if(bs.assembly!==false){ const ls=fl.map(f=>lastOf[f.id]); const inflow=ls.length?Math.min(...ls.map(x=>x.g)):total, up=ls.every(x=>x.ok), a=R_(b,'Assembly'); chk.push({w:'Assembly',r:a,inflow,up}); if(bs.qc===true) chk.push({w:'QC',r:R_(b,'QC'),inflow:g(a),up:!!(a&&a.state==='done')}); }
+    R.I13.checked++;
+    chk.forEach(c=>{ if(!c.r) return; const proc=g(c.r)+bd(c.r); if(proc>c.inflow) bad('I13',wh(b.job,b.idx,'',c.w),`counted ${proc}, only ${c.inflow} reached this step`,'A step has counted more guns than the step before passed to it');
+      if(c.r.state==='done' && proc!==c.inflow) bad('I13',wh(b.job,b.idx,'',c.w),`step is finished but counted ${proc} of ${c.inflow}`,'A finished step must account for every gun that reached it');
+      if(c.r.state==='done' && !c.up) bad('I13',wh(b.job,b.idx,'',c.w),'step is finished while the step before it is not','Steps must close in order'); }); });
   // I4 and I12
   const sumDef = {}; defs.forEach(d=>{ const k=[d.job,d.box,d.flat||'',d.stage].join('|'); sumDef[k]=(sumDef[k]||0)+(+d.qty_bad||0); });
   Object.entries(sumDef).forEach(([k,tot])=>{ const [job,box,flat,stage]=k.split('|'); const o=flat?flatBy[flat]:boxBy[job+'-'+box], r=o&&(o.stages||{})[stage]; if(!r||r.state!=='done') return; R.I4.checked++;
     if(tot>(+r.bad||0)) bad('I4',wh(job,box,flat,stage),`${tot} guns waiting for rework, step shows ${+r.bad||0} bad`,'Rework requests for guns the step does not count as bad'); });
   defs.forEach(d=>{ R.I12.checked++; const o=d.flat?flatBy[d.flat]:boxBy[d.job+'-'+d.box], r=o&&(o.stages||{})[d.stage];
     if(!o) bad('I12',wh(d.job,d.box,d.flat,d.stage),'The '+(d.flat?'flat':'box')+' for this rework request was not found','Rework cannot be created from it');
-    else if(!r||r.state!=='done') bad('I12',wh(d.job,d.box,d.flat,d.stage),'No finished step record for '+d.stage,'Rework request without a finished step behind it'); });
+    else if(d.bulk ? !r : (!r||r.state!=='done')) bad('I12',wh(d.job,d.box,d.flat,d.stage),'No finished step record for '+d.stage,'Rework request without a finished step behind it'); });
   // I5
   const reqBy = {}; waiting.forEach(s=>{ const k=[s.job,s.box,s.level==='flat'?s.flat:'',s.stage].join('|'); (reqBy[k]=reqBy[k]||[]).push(s); });
   recs.forEach(x=>{ const h=+x.r.held||0; if(h<=0) return; const j=jobBy[x.job], k=[x.job,x.box,x.lvl==='flat'?x.flat:'',x.s].join('|'), rs=reqBy[k]||[]; R.I5.checked++;
