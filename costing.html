@@ -49,6 +49,7 @@ td.tot{font-weight:700;color:var(--safety)}
   <label class="f">Paint price ($ per mL, every color)<input type="number" step="0.001" min="0" id="rPaint"></label>
   <label class="f">Shortest believable step (minutes)<input type="number" step="0.5" min="0" id="rMin"></label>
   <button class="tg" id="rSave">Save rates</button><span class="who" id="rMsg"></span></div>
+ <details style="margin-top:8px"><summary class="who" style="cursor:pointer">Default time when a short step has no average to use (minutes per gun, by station)</summary><div class="cp" id="rDef" style="margin-top:8px"></div><div class="who" style="margin-top:4px">Used only when a SKU has no properly timed step at that station. Leave a box empty to count 0.</div></details>
  <details style="margin-top:8px"><summary class="who" style="cursor:pointer">Price for a single color (optional, overrides the one above)</summary><div class="cp" id="rColors" style="margin-top:8px"><span class="who">Colors appear here after you run the report.</span></div></details>
  <div class="who" style="margin-top:6px">The labor rate is the same one used on the SQDC page. Only process time is counted: working minutes from the start to the finish of each step. Waiting between stations is left out. A step that took less than the shortest believable time (a quick scan, not the real work) is left out and filled with the average time per gun for that station on that SKU.</div></div>
 
@@ -82,7 +83,7 @@ const COLS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly',
 const PART_ML = {frame:5, slide:3, barrel:2, mag_base_plate:2, small_parts:2};   // the same built-in amounts the planner uses; custom parts come from settings/parts
 const CAP_SEC = 21600, BULK_GAP_CAP = 5400;                             // one step counts at most 6 hours; one bulk report at most 1.5 hours
 
-let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}, minStep:2}, LAST = null, BOMC = {};
+let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}, minStep:2, defMin:{}}, LAST = null, BOMC = {};
 
 // ---------- pure calculation: finished jobs in, cost per SKU out ----------
 function stepSec(r){                                   // working seconds between start and finish of one step record
@@ -125,9 +126,10 @@ function costJob(j, boxes, flats){
 function finalize(jc){                                  // steps timed under the minimum are filled with the average for the same SKU and station (per gun), so the cost is not understated
   const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, agg={};
   jc.forEach(c=>c.steps.forEach(s=>{ if(s.sec>=minS && s.guns>0){ const k=c.sku+'|'+s.st, a=agg[k]||(agg[k]={sec:0,guns:0}); a.sec+=s.sec; a.guns+=s.guns; } }));
-  jc.forEach(c=>{ const sec={...c.bulkSec}; c.nSteps=c.steps.length; c.short=0; c.filled=0; c.unfilled=0;
+  jc.forEach(c=>{ const sec={...c.bulkSec}; c.nSteps=c.steps.length; c.short=0; c.filled=0; c.defaulted=0; c.unfilled=0;
     c.steps.forEach(s=>{ if(s.sec>=minS){ sec[s.st]=(sec[s.st]||0)+s.sec; return; } c.short++; const a=agg[c.sku+'|'+s.st];
-      if(a && a.guns>0 && s.guns>0){ sec[s.st]=(sec[s.st]||0)+a.sec/a.guns*s.guns; c.filled++; } else c.unfilled++; });
+      const dm=+(RATES.defMin||{})[s.st]||0;
+      if(a && a.guns>0 && s.guns>0){ sec[s.st]=(sec[s.st]||0)+a.sec/a.guns*s.guns; c.filled++; } else if(dm>0 && s.guns>0){ sec[s.st]=(sec[s.st]||0)+dm*60*s.guns; c.defaulted++; } else c.unfilled++; });
     c.sec=sec; c.hrs=Object.values(sec).reduce((a,b)=>a+b,0)/3600; c.labor=c.hrs*(+RATES.labor||0); });
 }
 function summarize(jobCosts, withRework){
@@ -156,18 +158,20 @@ async function readAll(from, to){
 }
 async function loadRates(){
   try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); if(c.exists()) RATES.labor=+c.data().labor_rate||0; }catch(e){}
-  try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; if(c.data().min_step!=null) RATES.minStep=+c.data().min_step; } }catch(e){}
-  $('rLab').value=RATES.labor||''; $('rPaint').value=RATES.paint||''; $('rMin').value=RATES.minStep;
+  try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; if(c.data().min_step!=null) RATES.minStep=+c.data().min_step; RATES.defMin={...(c.data().def_min||{})}; } }catch(e){}
+  $('rLab').value=RATES.labor||''; $('rPaint').value=RATES.paint||''; $('rMin').value=RATES.minStep; renderDef();
 }
 async function saveRates(){
   const lab=+$('rLab').value||0, pa=+$('rPaint').value||0, mn=$('rMin').value===''?2:Math.max(+$('rMin').value||0,0), cols={}; document.querySelectorAll('#rColors input[data-c]').forEach(i=>{ if(i.value!=='' && +i.value>=0) cols[i.dataset.c]=+i.value; });
+  const defm={}; document.querySelectorAll('#rDef input[data-d]').forEach(i=>{ if(i.value!=='' && +i.value>0) defm[i.dataset.d]=+i.value; });
   $('rMsg').textContent='Saving…';
-  try{ await setDoc(doc(db,'sqdc_cfg','config'),{labor_rate:lab},{merge:true}); await setDoc(doc(db,'sqdc_cfg','costing'),{paint_ml:pa, colors:cols, min_step:mn, updated_by:(auth.currentUser||{}).email||'', updated_at:new Date().toISOString()});
-    RATES={labor:lab, paint:pa, colors:cols, minStep:mn}; $('rMsg').textContent='Saved'; if(LAST) recompute(); }catch(e){ console.error(e); $('rMsg').textContent='Could not save the rates.'; }
+  try{ await setDoc(doc(db,'sqdc_cfg','config'),{labor_rate:lab},{merge:true}); await setDoc(doc(db,'sqdc_cfg','costing'),{paint_ml:pa, colors:cols, min_step:mn, def_min:defm, updated_by:(auth.currentUser||{}).email||'', updated_at:new Date().toISOString()});
+    RATES={labor:lab, paint:pa, colors:cols, minStep:mn, defMin:defm}; $('rMsg').textContent='Saved'; if(LAST) recompute(); }catch(e){ console.error(e); $('rMsg').textContent='Could not save the rates.'; }
 }
 
 // ---------- screen ----------
 function colorsSeen(){ const s=new Set(); Object.values(BOMC).forEach(b=>((b&&b.colors)||[]).forEach(c=>{ if(c.code) s.add(c.code); })); return [...s].sort(); }
+function renderDef(){ $('rDef').innerHTML=[...COLS].map(c=>`<label>${esc(c)}<input type="number" step="0.1" min="0" data-d="${esc(c)}" value="${(RATES.defMin||{})[c]!=null?RATES.defMin[c]:''}"></label>`).join(''); }
 function renderColors(){ const l=colorsSeen(); if(!l.length) return; $('rColors').innerHTML=l.map(c=>`<label>${esc(c)}<input type="number" step="0.001" min="0" data-c="${esc(c)}" placeholder="${RATES.paint||'default'}" value="${RATES.colors[c]!=null?RATES.colors[c]:''}"></label>`).join(''); }
 const open=new Set();
 function recompute(){
@@ -184,8 +188,8 @@ function render(){
    <div class="kpi"><div class="l">SCRAP COST</div><div class="v">${!noRates?usd(scrapUsd):'—'}</div><div class="s">inside the total</div></div>`;
   const w=[]; if(noRates) w.push('No rates are set yet, so only hours are shown. Enter the labor rate and paint price above.'); else { if(!(+RATES.labor)) w.push('The labor rate is 0.'); if(!(+RATES.paint) && !Object.keys(RATES.colors).length) w.push('The paint price is 0, so paint cost shows $0.'); }
   if(rows.some(o=>o.bulk)) w.push('Bulk jobs have no start and finish for each gun. Their hours are estimated from the time between reports, so treat them as approximate (marked ~).');
-  { const ns=LAST.jc.reduce((a,c)=>a+c.nSteps,0), sh=LAST.jc.reduce((a,c)=>a+c.short,0), un=LAST.jc.reduce((a,c)=>a+c.unfilled,0);
-    if(sh) w.push(`${sh} of ${ns} timed steps were under ${+RATES.minStep} min and were filled with the average for that SKU and station.`+(un?` ${un} had no average to use and count as 0 hours.`:'')); }
+  { const ns=LAST.jc.reduce((a,c)=>a+c.nSteps,0), sh=LAST.jc.reduce((a,c)=>a+c.short,0), un=LAST.jc.reduce((a,c)=>a+c.unfilled,0), df=LAST.jc.reduce((a,c)=>a+c.defaulted,0);
+    if(sh) w.push(`${sh} of ${ns} timed steps were under ${+RATES.minStep} min and were replaced: ${sh-df-un} with the average for that SKU and station`+(df?`, ${df} with your default minutes per gun (no average existed)`:'')+(un?`, ${un} count as 0 hours (no average and no default)`:'')+'.'); }
   if(LAST.jc.some(c=>c.noBom)) w.push('Some jobs have no BOM card on file, so their paint cost is missing.');
   $('warnB').hidden=!w.length; $('warnB').innerHTML=w.map(esc).join('<br>');
   const head=['SKU','Good guns',...COLS,'Other','Hours / gun','Labor','Paint','Scrap','Total / gun'].map((h,i)=>`<th class="${i?'n':''}">${esc(i>=2&&i<2+COLS.length+1?h.toUpperCase()+' h/gun':h.toUpperCase())}</th>`).join('');
