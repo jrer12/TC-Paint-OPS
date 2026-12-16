@@ -55,6 +55,10 @@
   .panel.full .leg{font-size:1.1rem;} .panel.full .xp{font-size:1rem;padding:6px 14px;} .panel.full .cross u{height:36px;font-size:.8rem;}
   .panel.full table.t{font-size:1.25rem;} .panel.full table.t th{font-size:1rem;} .panel.full table.t td,.panel.full table.t th{padding:8px 12px;} .panel.full .k b{font-size:2.8rem;} .panel.full .hb{font-size:.9rem;margin:6px 0;} .panel.full .hb .tr,.panel.full .hb .tr i{height:16px;}
   body.nofs{overflow:hidden;}
+  .fives{border-top:1px solid var(--line);margin-top:14px;padding-top:10px;} .fives .fh{display:flex;align-items:center;gap:10px;margin-bottom:6px;} .fives .fh h3{margin:0;color:var(--paper);font-size:.95rem;}
+  .fives .tag.r{background:rgba(192,96,90,.28);color:#f0b3ad;border:1px solid #c0605a;} table.fvt td,table.fvt th{text-align:left;white-space:normal;} table.fvt td:last-child{text-align:right;white-space:nowrap;}
+  @media print{ .fvres{display:none!important;} }
+  @media (max-width:640px){ table.fvt,table.fvt tbody,table.fvt tr,table.fvt td{display:block;width:100%;} table.fvt thead{display:none;} table.fvt tr{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;} table.fvt td{border:0;padding:1px 0;text-align:left!important;white-space:normal!important;} table.fvt td:last-child{margin-top:8px;} table.fvt td:last-child .b{width:100%;padding:10px;font-size:.9rem;} table.fvt td:first-child{font-size:.95rem;} table.fvt td:nth-child(2)::before{content:'';} }
   @media print{ .xp{display:none!important;} .top .nav,.bar,.entry,details,.x{display:none!important;} body{background:#fff;color:#000;} .panel{border-color:#999;background:#fff;} .k{background:#eee;} .k span,.dim,.tiny,h3{color:#333;} table.t th,table.t td{border-color:#ccc;} }
 </style>
 </head>
@@ -108,7 +112,7 @@
 <script type="module">
 import { doc, setDoc, deleteDoc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers, getDoc, getDocs } from "./common.js?v=4";
+import { db, auth, needCommon, DEFAULT_SHIFT_DOC, navHtml, feedsCompanyNumbers, getDoc, getDocs, onSnapshot } from "./common.js?v=4";
 needCommon(4);
 
 const $ = id => document.getElementById(id);
@@ -402,14 +406,50 @@ function renderCfg(){
    <div class="tiny">A monthly goal replaces the daily goal for that month (spread over its working days). Leave working days blank to count weekdays.</div>
    <div class="row" style="margin-top:10px"><label class="f">Mark a day off (holiday, shutdown)<input type="date" id="offD"></label><button class="b" id="offSave">Mark off</button><button class="b" id="offClear">Clear</button></div>
    <h3>History</h3><div class="row"><button class="b" id="histMonth">Save ${MN[+m.slice(5)-1]} totals to history</button><button class="b" id="histImport">Import Excel history (Aug 2026 to Dec 2)</button></div>
-   <div class="tiny">History keeps monthly totals so older months can be shown without reading every day again. The Excel import is safe to run twice.</div>`;
+   <div class="tiny">History keeps monthly totals so older months can be shown without reading every day again. The Excel import is safe to run twice.</div>
+   <h3>5S tool list</h3><div class="tiny">The tools operators check at Disassembly and Assembly. One tool per line. Saving changes the list from the next check on; alerts already open stay until you clear them.</div>
+   <textarea id="fvList" rows="9" maxlength="3000" style="margin-top:6px">${esc(fivesList().join('\n'))}</textarea>
+   <div class="row"><button class="b p" id="fvSave">Save tool list</button><button class="b" id="fvReset">Back to the standard list</button></div>`;
 }
+// ---------- 5S tool check: open alerts and last checks (live), the tool list, and clearing an alert ----------
+const FIVES_STATIONS=['Disassembly','Assembly'];
+const FIVES_DEFAULT=['Ball peen hammer','Nylon / brass hammer','Flathead screwdriver','Bit driver with T10 bit','1/16 roll pin punch','3/32 roll pin punch','5/64 roll pin punch','Brass punch','90 degree pick','Bluing bottle','Oil bottle','Q-tips','Donut','Armorer mat','Needle nose pliers','1.5 mm hex wrench','Glock front sight tool'];
+const fivesSlug=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'tool';
+let FIV={alerts:[], state:{}, list:null, on:false};
+const fivesList=()=> (FIV.list&&FIV.list.length)?FIV.list:FIVES_DEFAULT;
+const fvWhen=iso=>{ const d=new Date(iso); if(isNaN(d)) return ''; const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); return d.toDateString()===new Date().toDateString() ? 'today '+t : d.toLocaleDateString([], {month:'short',day:'numeric'})+' '+t; };
+function renderFives(){
+  const p=$('pS'); if(!p || !p.firstChild) return; let b=$('fivesBox'); if(!b){ b=document.createElement('div'); b.id='fivesBox'; b.className='fives'; p.appendChild(b); }
+  const al=FIV.alerts.slice().sort((a,c)=>String(c.at).localeCompare(String(a.at))), n=al.length, ym0=todayS().slice(0,7);
+  const last=FIVES_STATIONS.map(st=>{ const s=FIV.state[fivesSlug(st)]; if(!s||!s.last_at) return `<span style="color:${GOLD}">${esc(st)} · no check yet</span>`; const today=new Date(s.last_at).toDateString()===new Date().toDateString(); return `<span style="color:${today?'#8fbf8f':GOLD}">${esc(st)} · ${esc(fvWhen(s.last_at))}${s.last_byName?' · '+esc(s.last_byName):''}</span>`; }).join(' &nbsp;·&nbsp; ');
+  const cnt=FIVES_STATIONS.map(st=>{ const s=FIV.state[fivesSlug(st)]; return esc(st)+' '+((s&&s.months&&+s.months[ym0])||0); }).join(' · ');
+  b.innerHTML=`<div class="fh"><h3>5S tool check</h3><span class="tag ${n?'r':'a'}">${n?n+' missing':'all tools accounted for'}</span></div>
+   ${n?`<div class="scroll"><table class="t fvt"><thead><tr><th>Tool</th><th>Station</th><th>Reported</th><th>Note</th><th></th></tr></thead><tbody>${al.map(a=>`<tr><td><b>${esc(a.tool)}</b></td><td>${esc(a.station)}</td><td>${esc(fvWhen(a.at))} · ${esc(a.byName||a.by||'')}</td><td style="white-space:normal">${esc(a.note||'')}</td><td><button class="b p fvres" data-fvres="${esc(a.id)}">Replaced / found</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="tiny">Nothing reported missing right now.</div>'}
+   <div class="tiny" style="margin-top:8px">Last check: ${last}</div><div class="tiny">Checks sent in ${MN[+ym0.slice(5)-1]}: ${cnt}</div>`;
+}
+function startFives(){
+  if(FIV.on) return; FIV.on=true; const er=e=>console.error('5S',e);
+  getDoc(doc(db,'settings','fives')).then(s=>{ if(s.exists()&&Array.isArray(s.data().list)) FIV.list=s.data().list.map(x=>String(x).trim()).filter(Boolean); if(D) renderCfg(); }).catch(er);
+  onSnapshot(query(collection(db,'fives_alerts'), where('status','==','open')), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); FIV.alerts=a; renderFives(); }, er);
+  FIVES_STATIONS.forEach(st=>onSnapshot(doc(db,'fives_state',fivesSlug(st)), s=>{ FIV.state[fivesSlug(st)]=s.exists()?s.data():null; renderFives(); }, er));
+}
+async function fivesResolve(id){
+  const a=FIV.alerts.find(x=>x.id===id); if(!a) return;
+  if(!confirm(`Mark "${a.tool}" at ${a.station} as replaced or found?`)) return;
+  try{ await setDoc(doc(db,'fives_alerts',id), {status:'resolved', resolved_by:ME, resolved_at:new Date().toISOString()}, {merge:true}); toast('Cleared'); }
+  catch(e){ console.error(e); toast(e&&e.code==='permission-denied'?'Not allowed. Publish the latest rules.':'Could not save'); }
+}
+async function fivesSaveList(list){
+  try{ await setDoc(doc(db,'settings','fives'), {list, updated_by:ME, updated_at:new Date().toISOString()}, {merge:true}); FIV.list=list; renderCfg(); toast('Tool list saved'); }
+  catch(e){ console.error(e); toast(e&&e.code==='permission-denied'?'Not allowed. Publish the latest rules.':'Could not save'); }
+}
+
 function render(){
   const [s,e]=range(); $('rangeLbl').textContent=V.mode==='day'?s:s+' to '+e; $('anchor').value=V.anchor;
   $('reads').textContent=D?`${D.reads} reads for this view`:'';
   if(!D) return; const M=calc(); window.__M=M;
   const R=(id,fn)=>{ BIG=FULL===id; fn(M); BIG=false; };
-  R('pS',renderS); R('pQ',renderQ); R('pD',renderD); R('pC',renderC); R('pDept',renderDept); renderMore(M); renderCfg();
+  R('pS',m=>{ renderS(m); renderFives(); }); R('pQ',renderQ); R('pD',renderD); R('pC',renderC); R('pDept',renderDept); renderMore(M); renderCfg();
   document.querySelectorAll('.panel[id]').forEach(p=>{ if(p.id==='pCfg') return; const h=p.querySelector('.ph'); if(h && !h.querySelector('.xp')){ const b=document.createElement('button'); b.className='xp'; b.dataset.xp=p.id; b.textContent='Full screen'; h.appendChild(b); } });
   applyFull();
 }
@@ -424,6 +464,12 @@ const val=id=>($(id)||{}).value||'';
 document.addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return; const d=t.dataset;
   if(d.xp){ setFull(FULL===d.xp?null:d.xp); return; }
+  if(d.fvres){ fivesResolve(d.fvres); return; }
+  if(t.id==='fvSave'){ const raw=val('fvList').split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean), seen={}; let bad='';
+    raw.forEach(x=>{ const k=fivesSlug(x); if(x.length>60) bad='Each tool name must be 60 characters or fewer'; else if(seen[k]) bad='"'+x+'" is on the list twice'; seen[k]=1; });
+    if(!raw.length) bad='Add at least one tool'; else if(raw.length>40) bad='The list can hold up to 40 tools';
+    if(bad){ toast(bad); return; } fivesSaveList(raw); return; }
+  if(t.id==='fvReset'){ if(confirm('Go back to the standard 17-tool list?')) fivesSaveList(FIVES_DEFAULT.slice()); return; }
   if(t.id==='sfSave'){ if(!val('sfD')||!val('sfW').trim()){ toast('Add a date and what happened'); return; } wr(()=>setDoc(doc(db,'safety_log',newId('S')),{date:val('sfD'),time:val('sfT'),name:val('sfN').trim(),type:val('sfY'),what:val('sfW').trim(),by:ME}),'Saved'); }
   else if(d.delsafe){ if(confirm('Delete this safety entry?')) wr(()=>deleteDoc(doc(db,'safety_log',d.delsafe)),'Deleted'); }
   else if(t.id==='mnSave'){ const g=+val('mnG'), q=+val('mnQ'), r=+val('mnR'); if(!val('mnD')||!(g>=0)||val('mnG')===''||!(q>=0)||!(r>=0)){ toast('Add a date and the three numbers'); return; }
@@ -499,7 +545,7 @@ onAuthStateChanged(auth, async u=>{
   try{ const sd=await getDoc(doc(db,'staff',ME)); role=sd.exists()?(sd.data().role||'operator'):''; $('who').textContent=(sd.exists()&&sd.data().name)||ME; }catch(e){}
   if(role!=='admin'){ $('app').hidden=true; $('blocked').hidden=false; return; }
   $('navBtns').innerHTML=navHtml('sqdc',role); $('blocked').hidden=true; $('app').hidden=false; if(started) return; started=true;
-  await loadCfg(); await load(false);
+  await loadCfg(); await load(false); startFives();
 });
 window.__sqdc={calc:()=>calc(),V,get D(){return D;},load};
 </script>

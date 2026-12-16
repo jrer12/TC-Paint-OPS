@@ -59,6 +59,13 @@
   .stp{display:flex;gap:8px;align-items:stretch;margin-top:4px;} .stp input{margin-top:0;text-align:center;font-size:1.4rem;font-weight:700;min-width:0;}
   .stp button{flex:none;width:60px;min-height:60px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--paper);font-size:1.8rem;font-weight:700;}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .fvcard .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;}
+  .fvrow{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px;min-height:56px;} .fvrow.m{border-color:var(--bad);background:#3a2322;}
+  .fvrow .n{flex:1;min-width:0;font-size:1rem;line-height:1.2;} .fvrow .n small{display:block;color:var(--dim);font-size:.75rem;margin-top:2px;}
+  .fvseg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none;} .fvseg button{border:0;background:var(--card);color:var(--dim);min-width:76px;min-height:48px;font-size:.95rem;font-weight:700;}
+  .fvseg button.on.ok{background:var(--ok);color:#fff;} .fvseg button.on.no{background:var(--bad);color:#fff;}
+  .fvtag{flex:none;font-size:.78rem;border:1px solid var(--bad);color:#ff9a92;border-radius:12px;padding:4px 10px;}
+  .fvfoot{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--card);padding-top:8px;margin-top:10px;}
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;}
   .sheet .in{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;}
   table{width:100%;border-collapse:collapse;font-size:.8rem;} td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;}
@@ -109,7 +116,7 @@
 <script type="module">
 import { doc, setDoc, collection, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers, HOLD_REASONS, getDoc, onSnapshot, runTransaction } from "./common.js?v=5";
+import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers, HOLD_REASONS, getDoc, getDocs, onSnapshot, runTransaction } from "./common.js?v=5";
 needCommon(5);
 
 const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
@@ -556,7 +563,7 @@ function render(){
     const items=[...wipFlats.map(f=>`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(String(f.part).toUpperCase())}</b><span class="tm">${tm(run(f))}</span></div><div class="dim">${esc(f.cur)}</div><div class="dim">${f.pool_id?`JOB ${esc(f.job)} · BOXES ${esc(f.pool.range)} · SHARED FLAT ${f.pool.idx}/${f.pool.of}`:`JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}`}</div></a><a class="big fin" href="?f=${esc(f.id)}&fin=1">Finish ${esc(f.cur)}</a></div>`),
       ...myWork.boxes.filter(b=>!b.bulk).map(b=>`<div class="card wip"><a href="?b=${esc(b.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">Whole box ${esc(b.label)}</b><span class="tm">${tm(run(b))}</span></div><div class="dim">${esc(b.cur)}</div><div class="dim">JOB ${esc(b.job)}</div></a><a class="big fin" href="?b=${esc(b.id)}&fin=1">Finish ${esc(b.cur)}</a></div>`)];
     const bulkHtml=bulkHome();
-    $('view').innerHTML = `${bulkHtml}<h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet. Press Scan next flat and point the camera at the QR code on a flat label.</div>'}${dayHtml()}`;
+    $('view').innerHTML = `${bulkHtml}<h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet. Press Scan next flat and point the camera at the QR code on a flat label.</div>'}${fivesCard()}${dayHtml()}`;
     return;
   }
   let {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
@@ -746,7 +753,58 @@ async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy, mm
   if(ru) rollup(ru);
   myDayWrite(stage, good, bad);
 }
-window.__scan = {doStart, doFinish, doRelease, doReport, workSec, setShift:s=>{SHIFT=s;}};
+window.__scan = {doStart, doFinish, doRelease, doReport, workSec, setShift:s=>{SHIFT=s;}, fivesSend, openFives};
+
+// ---------- 5S tool check: optional, Disassembly and Assembly only. A missing tool becomes an alert the admins see on the SQDC page ----------
+const FIVES_STATIONS=['Disassembly','Assembly'];
+const FIVES_DEFAULT=['Ball peen hammer','Nylon / brass hammer','Flathead screwdriver','Bit driver with T10 bit','1/16 roll pin punch','3/32 roll pin punch','5/64 roll pin punch','Brass punch','90 degree pick','Bluing bottle','Oil bottle','Q-tips','Donut','Armorer mat','Needle nose pliers','1.5 mm hex wrench','Glock front sight tool'];
+const fivesSlug=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'tool';
+const fivesId=(st,t)=>fivesSlug(st)+'__'+fivesSlug(t);          // one alert document per station and tool, so the same tool cannot be reported twice
+const fvWhen=iso=>{ const d=new Date(iso); if(isNaN(d)) return ''; const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); return d.toDateString()===new Date().toDateString() ? 'today '+t : d.toLocaleDateString([], {month:'short',day:'numeric'})+' '+t; };
+const fivesCard=()=> FIVES_STATIONS.includes(station) ? `<div class="card fvcard"><div class="top2"><b style="font-size:1.1rem">5S tool check</b><span class="dim">optional</span></div><div class="dim">Missing a tool at ${esc(station)}? Check the bench and let the admins know.</div><button class="big alt" data-fives="1">Start 5S check</button></div>` : '';
+async function openFives(){
+  const st=station; if(!me || !FIVES_STATIONS.includes(st)) return;
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="dim">Loading the tool list…</div></div></div>`;
+  let list=FIVES_DEFAULT.slice(), open={};
+  try{
+    const [ls, as]=await Promise.all([getDoc(doc(db,'settings','fives')), getDocs(query(collection(db,'fives_alerts'), where('status','==','open')))]);
+    if(ls.exists() && Array.isArray(ls.data().list)){ const l=ls.data().list.map(x=>String(x).trim()).filter(Boolean); if(l.length) list=l; }
+    as.forEach(d=>{ const a=d.data(); if(a && a.station===st) open[fivesSlug(a.tool)]=a; });
+  }catch(e){ console.error(e); $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="banner bad">Could not load the check<div class="why">${esc(e&&e.code==='permission-denied'?'You do not have access.':'Check your connection and try again.')}</div></div><button class="big alt" id="fvClose">Close</button></div></div>`; $('fvClose').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; }); return; }
+  const rows=list.map((t,i)=>{ const o=open[fivesSlug(t)];
+    return o ? `<div class="fvrow m" data-open="1"><span class="n">${esc(t)}<small>Already reported · ${esc(o.byName||o.by||'')} · ${esc(fvWhen(o.at))}</small></span><span class="fvtag">Reported</span></div>`
+             : `<div class="fvrow" data-i="${i}"><span class="n">${esc(t)}</span><div class="fvseg"><button type="button" class="ok on" data-fv="ok">Here</button><button type="button" class="no" data-fv="miss">Missing</button></div></div>`; }).join('');
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="dim">Tap <b>Missing</b> for anything you cannot find. Everything else counts as here.</div>
+    ${rows}
+    <label for="fvNote" style="margin-top:12px">Note for the admins (optional)</label><input type="text" id="fvNote" maxlength="200" placeholder="For example: not on the bench">
+    <div class="fvfoot"><div class="msg" id="fvMsg"></div><button class="big" id="fvSend">Send 5S check</button><button class="big alt" id="fvCancel">Cancel</button></div></div></div>`;
+  const miss=()=>[...document.querySelectorAll('#sheetHost .fvrow[data-i]')].filter(r=>r.querySelector('.no.on')).map(r=>list[+r.dataset.i]);
+  const sync=()=>{ const n=miss().length; $('fvSend').textContent=n?`Send 5S check · ${n} missing`:'Send 5S check · all here'; };
+  $('sheetHost').querySelector('.sheet').addEventListener('click',e=>{ const b=e.target.closest('button[data-fv]'); if(!b) return; const row=b.closest('.fvrow'), miss1=b.dataset.fv==='miss';
+    row.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); row.classList.toggle('m',miss1); sync(); });
+  sync();
+  $('fvCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('fvSend').addEventListener('click',()=>{ const mlist=miss(), note=$('fvNote').value.trim().slice(0,200); $('fvSend').disabled=true; $('fvCancel').disabled=true;
+    guard(async()=>{ let r; try{ r=await fivesSend(st,list,mlist,note); }catch(e){ $('fvSend').disabled=false; $('fvCancel').disabled=false; throw e; }
+      $('sheetHost').innerHTML=''; buzz(r.reported.length?'bad':'ok');
+      toast(r.reported.length ? `5S check sent · ${r.reported.length} reported missing` : (r.dup.length ? '5S check sent · already reported' : '5S check sent · all tools here')); }); });
+}
+async function fivesSend(st, list, missing, note){
+  const now=new Date().toISOString(), d0=new Date(), ym=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0');
+  const reported=[], dup=[];
+  await runTransaction(db, async tx=>{
+    reported.length=0; dup.length=0;
+    const refs=missing.map(t=>doc(db,'fives_alerts',fivesId(st,t))), snaps=[];
+    for(const r of refs) snaps.push(await tx.get(r));                         // every read comes before the first write
+    missing.forEach((t,i)=>{ const s=snaps[i];
+      if(s.exists() && s.data().status==='open'){ dup.push(t); return; }      // somebody reported it a moment ago
+      tx.set(refs[i], {id:refs[i].id, station:st, tool:t, status:'open', by:me.email, byName:me.name||me.email, at:now, note:note||'', resolved_by:'', resolved_at:''}); reported.push(t); });
+    const cid='C'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    tx.set(doc(db,'fives_checks',cid), {id:cid, station:st, by:me.email, byName:me.name||me.email, at:now, total:list.length, missing:missing.slice(), new_missing:reported.slice(), note:note||''});
+    tx.set(doc(db,'fives_state',fivesSlug(st)), {station:st, last_at:now, last_by:me.email, last_byName:me.name||me.email, last_missing:missing.length, months:{[ym]:increment(1)}}, {merge:true});
+  });
+  return {reported, dup};
+}
 
 const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); buzz('bad'); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
 document.addEventListener('click', e=>{
@@ -754,6 +812,7 @@ document.addEventListener('click', e=>{
   if(t.dataset.start) guard(async()=>{ await doStart(t.dataset.start,null); buzz('ok'); toast(t.dataset.start+' started'); });
   else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
   else if(t.dataset.bkrep) openBulkReport(t.dataset.bkrep);
+  else if(t.dataset.fives) openFives();
   else if(t.dataset.stp){ const inp=t.closest('.stp').querySelector('input'), mn=inp.min!==''?+inp.min:0, mx=inp.max!==''?+inp.max:Infinity;
     inp.value=Math.min(mx,Math.max(mn,(+inp.value||0)+(+t.dataset.stp))); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true})); }
   else if(t.dataset.late) openLate(t.dataset.late);
