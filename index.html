@@ -1885,10 +1885,10 @@ const XL={ crcT:null,
 };
 function exportPlanXlsx(){
   if(!(APP.role==='lead'||APP.role==='admin')) return;
-  const PLAN=planNow(), head=['Date added','Design','Mod SKU','Ordered','Done','In jobs'], widths=[13,34,26,10,10,10];
+  const PLAN=planNow(), head=['Date added','Manufacturer','Model','Design','Mod SKU','Ordered','Done','In jobs'], widths=[13,20,26,34,26,10,10,10];
   const serial=iso=>{ if(!iso) return null; const d=new Date(iso); if(isNaN(d)) return null; return {d: Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5)}; };   // the day as seen on the shop's clock
   const mk=arch=>rowState.filter(rs=>!!rs.row.archived===arch).map(rs=>{ const r=rs.row, ps=PLAN[rsKey(r)]||{}; const inJ=arch?0:(ps.P||0)+(ps.R||0);
-    return [serial(r.added_at), r.design||'', r.mod_sku||'', ps.O==null?null:ps.O, ps.O==null?null:(ps.D||0)+(ps.L||0), inJ]; });
+    return [serial(r.added_at), r.mfr||'', r.model==null?'':String(r.model), r.design||'', r.mod_sku||'', ps.O==null?null:ps.O, ps.O==null?null:(ps.D||0)+(ps.L||0), inJ]; });
   const open=mk(false), arch=mk(true);
   const blob=XL.book([{name:'Open',head,rows:open,widths},{name:'Archive',head,rows:arch,widths}]);
   const dt=new Date(), ymd=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
