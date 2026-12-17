@@ -120,9 +120,9 @@ function partAlloc(bom, part){                          // mL per color for one 
 function priceOf(code){ const p=RATES.colors[code]; return (p!=null && p!=='' && +p>=0) ? +p : (+RATES.paint||0); }
 
 function costJob(j, boxes, flats){
-  const sec={}, steps=[], add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false; const why=new Set();
+  const sec={}, steps=[], add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false; const why=new Set(), bulkGuns={};
   const bom=BOMC[j.sku]||BOMC[j.mod_sku]||null;
-  const take=(o,st,r)=>{ if(!r) return; const stn=stationOf(st); if(o.bulk||j.bulk) add(stn,bulkSec(r)); else if(r.state==='done') steps.push({st:stn, sec:stepSec(r), guns:(+r.good||0)+(+r.bad||0)}); };
+  const take=(o,st,r)=>{ if(!r) return; const stn=stationOf(st); if(o.bulk||j.bulk){ add(stn,bulkSec(r)); bulkGuns[stn]=(bulkGuns[stn]||0)+(+r.good||0)+(+r.bad||0); } else if(r.state==='done') steps.push({st:stn, sec:stepSec(r), guns:(+r.good||0)+(+r.bad||0)}); };
   boxes.forEach(b=>Object.entries(b.stages||{}).forEach(([st,r])=>take(b,st,r)));
   flats.forEach(f=>{ const route=f.route||[]; let paintDone=false;
     Object.entries(f.stages||{}).forEach(([st,r])=>take(f,st,r));
@@ -134,7 +134,7 @@ function costJob(j, boxes, flats){
       if(keys.length && !got) why.add('no paint amount for part "'+(f.part||'')+'"'); } });
   const hrs=0;
   const good = j.credited_qty!=null ? (+j.credited_qty||0) : boxes.reduce((a,b)=>a+(+b.goodQty||0),0);
-  return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, bulkSec:{...sec}, steps, hrs, labor:0, paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||'', why:[...why]};
+  return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, bulkSec:{...sec}, bulkGuns, steps, hrs, labor:0, paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||'', why:[...why]};
 }
 function finalize(jc){                                  // steps timed under the minimum are filled with the average for the same SKU and station (per gun), so the cost is not understated
   const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, agg={};
@@ -242,22 +242,44 @@ function copqCalc(jc){
   R.noPaint=rw.filter(c=>!(c.paintMl>0)); R.why={}; R.noPaint.forEach(c=>{ (c.why.length?c.why:['reason not found']).forEach(w=>{ R.why[w]=(R.why[w]||0)+1; }); });
   R.failed=0; R.firstPass=0; pr.forEach(c=>{ if(c.total>0 && c.good<c.total){ R.failed+=c.total-c.good; R.firstPass+=(c.labor+c.paint)*(1-c.good/c.total); } });   // job by job: the job's own cost per gun times its guns that were not good the first time
   R.goodAll=pr.reduce((a,c)=>a+c.good,0); R.allCost=jc.reduce((a,c)=>a+c.labor+c.paint,0);
+  R.W=wastedCalc(jc); R.grand=R.total+R.W.usd; R.grandHrs=R.hrs+R.W.hrs;
   return R;
+}
+// wasted work: the first-pass work that a rework job repeats. For every step a rework job did, the average first-pass time per gun (same SKU and station, then any SKU at that station, then the default minutes) x the guns reworked. If Paint is repeated, the first coat's paint counts too (same parts, same guns, same mL as the repaint).
+function wastedCalc(jc){
+  const pr=jc.filter(c=>c.kind!=='rework'), rw=jc.filter(c=>c.kind==='rework'), minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, A={};
+  const put=(k,sec,g)=>{ const a=A[k]||(A[k]={sec:0,g:0}); a.sec+=sec; a.g+=g; };
+  pr.forEach(c=>{ c.steps.forEach(s=>{ if(s.sec>=minS && s.guns>0){ put(c.sku+'|'+s.st,s.sec,s.guns); put('*|'+s.st,s.sec,s.guns); } });
+    Object.entries(c.bulkSec||{}).forEach(([st,sec])=>{ const g=(c.bulkGuns||{})[st]||0; if(sec>0 && g>0){ put(c.sku+'|'+st,sec,g); put('*|'+st,sec,g); } }); });
+  const W={hrs:0,labor:0,ml:0,paint:0,usd:0,by:{},missing:0,anySku:0,jobs:0}, lab=+RATES.labor||0;
+  rw.forEach(c=>{ const g={}; c.steps.forEach(s=>{ if(s.guns>0) g[s.st]=(g[s.st]||0)+s.guns; }); Object.entries(c.bulkGuns||{}).forEach(([st,n])=>{ if(n>0) g[st]=(g[st]||0)+n; });
+    const J={hrs:0,labor:0,ml:0,paint:0,usd:0}; let any=false;
+    Object.entries(g).forEach(([st,n])=>{ const a=A[c.sku+'|'+st], b=A['*|'+st], dm=+(RATES.defMin||{})[st]||0; let sp=null;
+      if(a&&a.g>0) sp=a.sec/a.g; else if(b&&b.g>0){ sp=b.sec/b.g; W.anySku++; } else if(dm>0) sp=dm*60; else W.missing++;
+      const h=sp==null?0:sp*n/3600, row=W.by[st]||(W.by[st]={guns:0,hrs:0,labor:0,paint:0,ml:0}); row.guns+=n; row.hrs+=h; row.labor+=h*lab; J.hrs+=h; J.labor+=h*lab; any=true;
+      if(st==='Paint' && c.paintMl>0){ row.paint+=c.paint; row.ml+=c.paintMl; J.paint+=c.paint; J.ml+=c.paintMl; } });
+    J.usd=J.labor+J.paint; c.wasted=J; if(any) W.jobs++; W.hrs+=J.hrs; W.labor+=J.labor; W.paint+=J.paint; W.ml+=J.ml; W.usd+=J.usd; });
+  return W;
 }
 function renderCopq(noRates){
   const R=copqCalc(LAST.jc), $$=v=>noRates?'—':usd(v), card=$('copqCard'); LAST.copq=R; card.hidden=false;
-  const pct=R.allCost>0?(R.total/R.allCost*100):0;
+  const W=R.W, pct=R.allCost>0?(R.grand/R.allCost*100):0, stOrder=[...COLS,...Object.keys(W.by).filter(k=>!COLS.includes(k))].filter(k=>W.by[k]);
   card.innerHTML=`<h3>Cost of poor quality (COPQ)</h3>
-   <div class="kpis" style="margin:0 0 10px"><div class="kpi"><div class="l">COPQ (REWORK COST)</div><div class="v" style="color:#f0b3ad">${$$(R.total)}</div><div class="s">${noRates?'set the rates above':n0(R.jobs)+' rework job'+(R.jobs===1?'':'s')+' · '+n0(R.guns)+' gun'+(R.guns===1?'':'s')}</div></div>
+   <div class="kpis" style="margin:0 0 10px"><div class="kpi"><div class="l">COPQ</div><div class="v" style="color:#f0b3ad">${$$(R.grand)}</div><div class="s">${noRates?'set the rates above':n0(R.jobs)+' rework job'+(R.jobs===1?'':'s')+' · '+n0(R.guns)+' gun'+(R.guns===1?'':'s')}</div></div>
     <div class="kpi"><div class="l">SHARE OF ALL COST</div><div class="v">${noRates||!R.allCost?'—':n2(pct)+'%'}</div><div class="s">of labor + paint in range</div></div>
-    <div class="kpi"><div class="l">PER GOOD GUN</div><div class="v">${noRates||!R.goodAll?'—':usd(R.total/R.goodAll)}</div><div class="s">${n0(R.goodAll)} good guns, first pass</div></div></div>
+    <div class="kpi"><div class="l">PER GOOD GUN</div><div class="v">${noRates||!R.goodAll?'—':usd(R.grand/R.goodAll)}</div><div class="s">${n0(R.goodAll)} good guns, first pass</div></div></div>
    <div class="tw"><table style="width:100%"><thead><tr><th>Part</th><th class="n">Jobs</th><th class="n">Guns</th><th class="n">Hours</th><th class="n">Paint mL</th><th class="n">$</th></tr></thead><tbody>
     <tr><td><b>Rework labor</b></td><td class="n">${n0(R.jobs)}</td><td class="n">${n0(R.guns)}</td><td class="n">${n2(R.hrs)}</td><td class="n"></td><td class="n">${$$(R.labor)}</td></tr>
     <tr><td><b>Rework paint</b></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">${n0(R.ml)}</td><td class="n">${$$(R.paint)}</td></tr>
-    <tr style="border-top:2px solid var(--line)"><td><b>Total COPQ</b></td><td class="n"></td><td class="n"></td><td class="n"><b>${n2(R.hrs)}</b></td><td class="n"></td><td class="n"><b>${$$(R.total)}</b></td></tr></tbody></table></div>
-   <div class="who" style="margin-top:8px">${R.jobs?'':'No rework jobs finished in this range. '}Counted from finished rework jobs: process time × the labor rate, plus the paint they used. Manufacturer defects sent back are not counted (they are the manufacturer's cost).</div>
+    <tr style="background:rgba(232,89,12,.10)"><td><b>Wasted work</b><div class="who">first-pass work on the steps the rework repeats</div></td><td class="n"></td><td class="n">${n0(R.guns)}</td><td class="n">${n2(W.hrs)}</td><td class="n">${n0(W.ml)}</td><td class="n">${$$(W.usd)}</td></tr>
+    <tr style="border-top:2px solid var(--line)"><td><b>Total COPQ</b></td><td class="n"></td><td class="n"></td><td class="n"><b>${n2(R.grandHrs)}</b></td><td class="n"></td><td class="n"><b>${$$(R.grand)}</b></td></tr></tbody></table></div>
+   <div class="who" style="margin-top:8px">${R.jobs?'':'No rework jobs finished in this range. '}Rework is counted from finished rework jobs: process time × the labor rate, plus the paint they used. Wasted work is the average first-pass cost per gun, at each step the rework repeats, times the guns reworked. Manufacturer defects sent back are not counted (they are the manufacturer's cost).</div>
    ${R.noPaint.length?`<div class="warnb" style="margin:8px 0 0">Paint was not counted on ${n0(R.noPaint.length)} of ${n0(R.jobs)} rework job${R.jobs===1?'':'s'}: ${Object.entries(R.why).map(([w,n])=>esc(w)+' ('+n+')').join('; ')}.</div>`:''}
-   <div class="who" style="margin-top:6px"><b>Not added:</b> ${n0(R.failed)} gun${R.failed===1?'':'s'} went bad in production jobs, which had already absorbed about ${$$(R.firstPass)} of labor and paint. Those guns were sent to rework, not thrown away, so that work is not counted as lost. If you want it counted (for example, the first coat is stripped off), COPQ would be about ${$$(R.total+R.firstPass)}.</div>`;
+   ${W.missing?`<div class="warnb" style="margin:8px 0 0">Wasted work: ${n0(W.missing)} repeated step${W.missing===1?'':'s'} had no first-pass average and no default minutes, so ${W.missing===1?'it counts':'they count'} as 0 hours. Set default minutes per gun above.</div>`:''}
+   ${W.anySku?`<div class="who" style="margin-top:6px">${n0(W.anySku)} repeated step${W.anySku===1?'':'s'} had no first-pass time for that SKU in this range, so the average for any SKU at that station was used.</div>`:''}
+   ${stOrder.length?`<details style="margin-top:10px"><summary class="who" style="cursor:pointer">Wasted work, by step</summary><div class="tw"><table style="width:100%;margin-top:6px"><thead><tr><th>Step repeated</th><th class="n">Guns</th><th class="n">Hours</th><th class="n">Labor $</th><th class="n">Paint $</th><th class="n">Wasted $</th></tr></thead><tbody>
+    ${stOrder.map(k=>{ const r=W.by[k]; return `<tr><td>${esc(k)}</td><td class="n">${n0(r.guns)}</td><td class="n">${n2(r.hrs)}</td><td class="n">${$$(r.labor)}</td><td class="n">${r.paint>0?$$(r.paint):'–'}</td><td class="n">${$$(r.labor+r.paint)}</td></tr>`; }).join('')}
+    <tr style="border-top:2px solid var(--line)"><td><b>Total</b></td><td class="n"></td><td class="n"><b>${n2(W.hrs)}</b></td><td class="n"><b>${$$(W.labor)}</b></td><td class="n"><b>${$$(W.paint)}</b></td><td class="n"><b>${$$(W.usd)}</b></td></tr></tbody></table></div></details>`:''}`;
 }
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
@@ -285,8 +307,8 @@ function render(){
   renderColors();
 }
 function csv(){
-  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk','COPQ $']];
-  LAST.jc.forEach(c=>rows.push([c.sku,c.num,c.kind,c.good,c.total,n2(c.hrs),n2(c.labor),Math.round(c.paintMl),n2(c.paint),n2(c.labor+c.paint),c.kind==='rework'||!c.good?'':n2((c.labor+c.paint)/c.good),c.bulk?'yes':'',c.kind==='rework'?n2(c.labor+c.paint):'']));
+  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk','Rework $','Wasted work $','COPQ $']];
+  LAST.jc.forEach(c=>rows.push([c.sku,c.num,c.kind,c.good,c.total,n2(c.hrs),n2(c.labor),Math.round(c.paintMl),n2(c.paint),n2(c.labor+c.paint),c.kind==='rework'||!c.good?'':n2((c.labor+c.paint)/c.good),c.bulk?'yes':'',c.kind==='rework'?n2(c.labor+c.paint):'',c.kind==='rework'?n2((c.wasted||{}).usd||0):'',c.kind==='rework'?n2(c.labor+c.paint+((c.wasted||{}).usd||0)):'']));
   const blob=new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='job-costing-'+iso(new Date())+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 async function run(){
