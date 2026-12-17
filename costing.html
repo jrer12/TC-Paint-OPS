@@ -61,6 +61,7 @@ td.tot{font-weight:700;color:var(--safety)}
 <div id="out" hidden>
  <div class="kpis" id="kpis"></div>
  <div class="warnb" id="warnB" hidden></div>
+ <div class="card" id="copqCard" hidden></div>
  <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
   <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. Scrap is the part of the total spent on guns that did not come out good; it is already inside the total.</div></div>
 </div>
@@ -222,6 +223,29 @@ const open=new Set();
 function recompute(){
   if(!LAST) return; const jc=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); finalize(jc); LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render(); renderRec();
 }
+// ---------- cost of poor quality: what rework cost (labor + paint on finished rework jobs). Independent of the "add rework jobs to their SKU" box ----------
+function copqCalc(jc){
+  const rw=jc.filter(c=>c.kind==='rework'), pr=jc.filter(c=>c.kind!=='rework');
+  const R={jobs:rw.length, guns:rw.reduce((a,c)=>a+(+c.total||0),0), hrs:rw.reduce((a,c)=>a+c.hrs,0), labor:rw.reduce((a,c)=>a+c.labor,0), paint:rw.reduce((a,c)=>a+c.paint,0), ml:rw.reduce((a,c)=>a+c.paintMl,0)};
+  R.total=R.labor+R.paint;
+  R.failed=0; R.firstPass=0; pr.forEach(c=>{ if(c.total>0 && c.good<c.total){ R.failed+=c.total-c.good; R.firstPass+=(c.labor+c.paint)*(1-c.good/c.total); } });   // job by job: the job's own cost per gun times its guns that were not good the first time
+  R.goodAll=pr.reduce((a,c)=>a+c.good,0); R.allCost=jc.reduce((a,c)=>a+c.labor+c.paint,0);
+  return R;
+}
+function renderCopq(noRates){
+  const R=copqCalc(LAST.jc), $$=v=>noRates?'—':usd(v), card=$('copqCard'); LAST.copq=R; card.hidden=false;
+  const pct=R.allCost>0?(R.total/R.allCost*100):0;
+  card.innerHTML=`<h3>Cost of poor quality (COPQ)</h3>
+   <div class="kpis" style="margin:0 0 10px"><div class="kpi"><div class="l">COPQ (REWORK COST)</div><div class="v" style="color:#f0b3ad">${$$(R.total)}</div><div class="s">${noRates?'set the rates above':n0(R.jobs)+' rework job'+(R.jobs===1?'':'s')+' · '+n0(R.guns)+' gun'+(R.guns===1?'':'s')}</div></div>
+    <div class="kpi"><div class="l">SHARE OF ALL COST</div><div class="v">${noRates||!R.allCost?'—':n2(pct)+'%'}</div><div class="s">of labor + paint in range</div></div>
+    <div class="kpi"><div class="l">PER GOOD GUN</div><div class="v">${noRates||!R.goodAll?'—':usd(R.total/R.goodAll)}</div><div class="s">${n0(R.goodAll)} good guns, first pass</div></div></div>
+   <div class="tw"><table style="width:100%"><thead><tr><th>Part</th><th class="n">Jobs</th><th class="n">Guns</th><th class="n">Hours</th><th class="n">Paint mL</th><th class="n">$</th></tr></thead><tbody>
+    <tr><td><b>Rework labor</b></td><td class="n">${n0(R.jobs)}</td><td class="n">${n0(R.guns)}</td><td class="n">${n2(R.hrs)}</td><td class="n"></td><td class="n">${$$(R.labor)}</td></tr>
+    <tr><td><b>Rework paint</b></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">${n0(R.ml)}</td><td class="n">${$$(R.paint)}</td></tr>
+    <tr style="border-top:2px solid var(--line)"><td><b>Total COPQ</b></td><td class="n"></td><td class="n"></td><td class="n"><b>${n2(R.hrs)}</b></td><td class="n"></td><td class="n"><b>${$$(R.total)}</b></td></tr></tbody></table></div>
+   <div class="who" style="margin-top:8px">${R.jobs?'':'No rework jobs finished in this range. '}Counted from finished rework jobs: process time × the labor rate, plus the paint they used. Manufacturer defects sent back are not counted (they are the manufacturer's cost).</div>
+   <div class="who" style="margin-top:6px"><b>Not added:</b> ${n0(R.failed)} gun${R.failed===1?'':'s'} went bad in production jobs, which had already absorbed about ${$$(R.firstPass)} of labor and paint. Those guns were sent to rework, not thrown away, so that work is not counted as lost. If you want it counted (for example, the first coat is stripped off), COPQ would be about ${$$(R.total+R.firstPass)}.</div>`;
+}
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
   const scrapUsd=rows.reduce((a,o)=>a+(o.scrap!=null?o.scrap*o.good:0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
@@ -231,6 +255,7 @@ function render(){
    <div class="kpi"><div class="l">HOURS PER GUN</div><div class="v">${good?n2(hrs/good):'—'}</div><div class="s">process time only</div></div>
    <div class="kpi"><div class="l">COST PER GUN</div><div class="v">${good&&!noRates?usd(cost/good):'—'}</div><div class="s">labor + paint</div></div>
    <div class="kpi"><div class="l">SCRAP COST</div><div class="v">${!noRates?usd(scrapUsd):'—'}</div><div class="s">inside the total</div></div>`;
+  renderCopq(noRates);
   const w=[]; if(noRates) w.push('No rates are set yet, so only hours are shown. Enter the labor rate and paint price above.'); else { if(!(+RATES.labor)) w.push('The labor rate is 0.'); if(!(+RATES.paint) && !Object.keys(RATES.colors).length) w.push('The paint price is 0, so paint cost shows $0.'); }
   if(rows.some(o=>o.bulk)) w.push('Bulk jobs have no start and finish for each gun. Their hours are estimated from the time between reports, so treat them as approximate (marked ~).');
   { const ns=LAST.jc.reduce((a,c)=>a+c.nSteps,0), sh=LAST.jc.reduce((a,c)=>a+c.short,0), un=LAST.jc.reduce((a,c)=>a+c.unfilled,0), df=LAST.jc.reduce((a,c)=>a+c.defaulted,0);
@@ -247,8 +272,8 @@ function render(){
   renderColors();
 }
 function csv(){
-  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk']];
-  LAST.jc.forEach(c=>rows.push([c.sku,c.num,c.kind,c.good,c.total,n2(c.hrs),n2(c.labor),Math.round(c.paintMl),n2(c.paint),n2(c.labor+c.paint),c.kind==='rework'||!c.good?'':n2((c.labor+c.paint)/c.good),c.bulk?'yes':'']));
+  if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk','COPQ $']];
+  LAST.jc.forEach(c=>rows.push([c.sku,c.num,c.kind,c.good,c.total,n2(c.hrs),n2(c.labor),Math.round(c.paintMl),n2(c.paint),n2(c.labor+c.paint),c.kind==='rework'||!c.good?'':n2((c.labor+c.paint)/c.good),c.bulk?'yes':'',c.kind==='rework'?n2(c.labor+c.paint):'']));
   const blob=new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='job-costing-'+iso(new Date())+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 async function run(){
