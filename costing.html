@@ -63,7 +63,7 @@ td.tot{font-weight:700;color:var(--safety)}
  <div class="warnb" id="warnB" hidden></div>
  <div class="card" id="copqCard" hidden></div>
  <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
-  <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. Scrap is the part of the total spent on guns that did not come out good; it is already inside the total.</div></div>
+  <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. First-pass fail is the part of the total spent on guns that did not come out good the first time (rework jobs are not part of it). Those guns were usually reworked, not thrown away, so this is not scrap; it is already inside the total.</div></div>
 </div>
 <div id="recOut" hidden></div>
 <div class="note" id="note"></div>
@@ -140,7 +140,7 @@ function summarize(jobCosts, withRework){
   jobCosts.forEach(c=>{ const isRew=c.kind==='rework'; if(isRew && !withRework) return; const o=sk(c.sku); if(c.design) o.design=o.design||c.design; o.jobs.push(c);
     if(!isRew){ o.good+=c.good; o.total+=c.total; } else o.rework+=c.labor+c.paint;
     Object.entries(c.sec).forEach(([st,v])=>{ o.sec[st]=(o.sec[st]||0)+v; }); o.hrs+=c.hrs; o.labor+=c.labor; o.paint+=c.paint; if(c.bulk) o.bulk=true; });
-  Object.values(bySku).forEach(o=>{ const cost=o.labor+o.paint; o.cost=cost; o.perGun=o.good>0?cost/o.good:null; o.scrap=(o.good>0&&o.total>0)?(cost/o.good)*(1-o.good/o.total):null; });
+  Object.values(bySku).forEach(o=>{ const cost=o.labor+o.paint; o.cost=cost; o.perGun=o.good>0?cost/o.good:null; o.fp=o.jobs.filter(c=>c.kind!=='rework'&&c.total>0&&c.good<c.total).reduce((a,c)=>a+(c.labor+c.paint)*(1-c.good/c.total),0); o.scrap=o.good>0?o.fp/o.good:null; });   // first-pass failure cost: job by job, production jobs only (the same figure the COPQ card calls "not added")
   return bySku;
 }
 
@@ -248,13 +248,13 @@ function renderCopq(noRates){
 }
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
-  const scrapUsd=rows.reduce((a,o)=>a+(o.scrap!=null?o.scrap*o.good:0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
+  const scrapUsd=rows.reduce((a,o)=>a+(o.fp||0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
   $('out').hidden=false; $('csvBtn').hidden=false;
   const noRates=!(+RATES.labor)&&!(+RATES.paint);
   $('kpis').innerHTML=`<div class="kpi"><div class="l">GOOD GUNS</div><div class="v">${n0(good)}</div><div class="s">${rows.length} SKU${rows.length===1?'':'s'} · ${nJobs} job${nJobs===1?'':'s'}</div></div>
    <div class="kpi"><div class="l">HOURS PER GUN</div><div class="v">${good?n2(hrs/good):'—'}</div><div class="s">process time only</div></div>
    <div class="kpi"><div class="l">COST PER GUN</div><div class="v">${good&&!noRates?usd(cost/good):'—'}</div><div class="s">labor + paint</div></div>
-   <div class="kpi"><div class="l">SCRAP COST</div><div class="v">${!noRates?usd(scrapUsd):'—'}</div><div class="s">inside the total</div></div>`;
+   <div class="kpi"><div class="l">FIRST-PASS FAILURE COST</div><div class="v">${!noRates?usd(scrapUsd):'—'}</div><div class="s">work on guns that failed the first time</div></div>`;
   renderCopq(noRates);
   const w=[]; if(noRates) w.push('No rates are set yet, so only hours are shown. Enter the labor rate and paint price above.'); else { if(!(+RATES.labor)) w.push('The labor rate is 0.'); if(!(+RATES.paint) && !Object.keys(RATES.colors).length) w.push('The paint price is 0, so paint cost shows $0.'); }
   if(rows.some(o=>o.bulk)) w.push('Bulk jobs have no start and finish for each gun. Their hours are estimated from the time between reports, so treat them as approximate (marked ~).');
@@ -262,7 +262,7 @@ function render(){
     if(sh) w.push(`${sh} of ${ns} timed steps were under ${+RATES.minStep} min and were replaced: ${sh-df-un} with the average for that SKU and station`+(df?`, ${df} with your default minutes per gun (no average existed)`:'')+(un?`, ${un} count as 0 hours (no average and no default)`:'')+'.'); }
   if(LAST.jc.some(c=>c.noBom)) w.push('Some jobs have no BOM card on file, so their paint cost is missing.');
   $('warnB').hidden=!w.length; $('warnB').innerHTML=w.map(esc).join('<br>');
-  const head=['SKU','Good guns',...COLS,'Other','Hours / gun','Labor','Paint','Scrap','Total / gun'].map((h,i)=>`<th class="${i?'n':''}">${esc(i>=2&&i<2+COLS.length+1?h.toUpperCase()+' h/gun':h.toUpperCase())}</th>`).join('');
+  const head=['SKU','Good guns',...COLS,'Other','Hours / gun','Labor','Paint','First-pass fail','Total / gun'].map((h,i)=>`<th class="${i?'n':''}">${esc(i>=2&&i<2+COLS.length+1?h.toUpperCase()+' h/gun':h.toUpperCase())}</th>`).join('');
   const per=(sec,g)=>g>0?n2(sec/3600/g):'–';
   const line=o=>{ const g=o.good, other=Object.entries(o.sec).filter(([st])=>!COLS.includes(st)).reduce((a,[,v])=>a+v,0);
     return `<tr class="sku" data-k="${esc(o.sku)}"><td><b>${esc(o.sku)}</b>${o.bulk?' <span class="tag w">~ bulk</span>':''}<div class="who">${esc(o.design)}</div></td><td class="n">${n0(g)}</td>${COLS.map(c=>`<td class="n">${per(o.sec[c]||0,g)}</td>`).join('')}<td class="n">${per(other,g)}</td><td class="n">${g?n2(o.hrs/g):'–'}</td><td class="n">${g&&!noRates?usd(o.labor/g):'–'}</td><td class="n">${g&&!noRates?usd(o.paint/g):'–'}</td><td class="n">${o.scrap!=null&&!noRates?usd(o.scrap):'–'}</td><td class="n tot">${o.perGun!=null&&!noRates?usd(o.perGun):'–'}</td></tr>`
