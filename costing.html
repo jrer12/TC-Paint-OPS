@@ -83,6 +83,7 @@ const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+
 const stationOf = s => String(s).split(':')[0].trim();
 const COLS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];   // every station; anything else is added up as Other
 const PART_EST = {frame:10, slide:7.5, barrel:2.5, mag_base_plate:1.5, small_parts:3}, PART_ML = {...PART_EST};   // the planner's estimates (two coats, 50% overspray); measured amounts and custom parts come from settings/parts
+const PART_LABELS = {frame:'Frame', slide:'Slide', barrel:'Barrel', mag_base_plate:'Mag Base', small_parts:'Small Parts'}, PART_ALIAS = {'mag baseplates':'mag_base_plate','mag baseplate':'mag_base_plate','mag base plate':'mag_base_plate'};
 const CAP_SEC = 21600, BULK_GAP_CAP = 5400;                             // one step counts at most 6 hours; one bulk report at most 1.5 hours
 
 let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}, minStep:2, defMin:{}}, LAST = null, BOMC = {};
@@ -102,6 +103,12 @@ function colorShare(colors,c){                          // this color's fraction
   const sh=x=>(+x.share>0?+x.share:0), sumSet=grp.reduce((s,x)=>s+sh(x),0), blanks=grp.filter(x=>!sh(x)).length;
   if(!sumSet) return 1/grp.length; const rem=Math.max(100-sumSet,0), w=x=>sh(x)||(blanks?rem/blanks:0), tot=grp.reduce((s,x)=>s+w(x),0)||1; return w(c)/tot;
 }
+function partKeysOf(raw, bom){                         // which paint-table parts a flat's part name means. Same rule as the planner: a key, a label ('Frame'), or 'Whole gun' (every painted part on the BOM card)
+  const r=String(raw==null?'':raw).trim(), low=r.toLowerCase();
+  if(/whole/.test(low)) return [...new Set(((bom&&bom.colors)||[]).map(c=>c.part).filter(Boolean))];
+  const us=low.replace(/\s+/g,'_'), key = PART_ML[r]!=null ? r : PART_ML[us]!=null ? us : PART_ALIAS[low] || Object.keys(PART_LABELS).find(k=>String(PART_LABELS[k]).toLowerCase()===low);
+  return key && PART_ML[key]!=null ? [key] : [];
+}
 function partAlloc(bom, part){                          // mL per color for one gun's part, like the planner's paint demand
   const ml=PART_ML[part]||0, out={}; if(!ml) return out; const colors=(bom&&bom.colors)||[];
   const mine=colors.filter(c=>c.part===part);
@@ -113,17 +120,21 @@ function partAlloc(bom, part){                          // mL per color for one 
 function priceOf(code){ const p=RATES.colors[code]; return (p!=null && p!=='' && +p>=0) ? +p : (+RATES.paint||0); }
 
 function costJob(j, boxes, flats){
-  const sec={}, steps=[], add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false;
+  const sec={}, steps=[], add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false; const why=new Set();
   const bom=BOMC[j.sku]||BOMC[j.mod_sku]||null;
   const take=(o,st,r)=>{ if(!r) return; const stn=stationOf(st); if(o.bulk||j.bulk) add(stn,bulkSec(r)); else if(r.state==='done') steps.push({st:stn, sec:stepSec(r), guns:(+r.good||0)+(+r.bad||0)}); };
   boxes.forEach(b=>Object.entries(b.stages||{}).forEach(([st,r])=>take(b,st,r)));
   flats.forEach(f=>{ const route=f.route||[]; let paintDone=false;
     Object.entries(f.stages||{}).forEach(([st,r])=>take(f,st,r));
     const ps=route.find(s=>stationOf(s)==='Paint'); const r=ps&&(f.stages||{})[ps]; const guns=r?(+r.good||0)+(+r.bad||0):0;
-    if(guns>0){ const al=partAlloc(bom,f.part); if(!bom) noBom=true; Object.entries(al).forEach(([code,ml])=>{ paintMl+=ml*guns; paintUsd+=ml*guns*priceOf(code); }); } });
+    if(!ps) why.add('no Paint step on the flat'); else if(!(guns>0)) why.add('Paint step not finished or no guns counted');
+    if(guns>0){ if(!bom){ noBom=true; why.add('no BOM card for this SKU'); }
+      const keys=partKeysOf(f.part,bom); if(!keys.length) why.add('part "'+(f.part||'')+'" is not in the paint table');
+      let got=0; keys.forEach(k=>Object.entries(partAlloc(bom,k)).forEach(([code,ml])=>{ got+=ml; paintMl+=ml*guns; paintUsd+=ml*guns*priceOf(code); }));
+      if(keys.length && !got) why.add('no paint amount for part "'+(f.part||'')+'"'); } });
   const hrs=0;
   const good = j.credited_qty!=null ? (+j.credited_qty||0) : boxes.reduce((a,b)=>a+(+b.goodQty||0),0);
-  return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, bulkSec:{...sec}, steps, hrs, labor:0, paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||''};
+  return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, bulkSec:{...sec}, steps, hrs, labor:0, paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||'', why:[...why]};
 }
 function finalize(jc){                                  // steps timed under the minimum are filled with the average for the same SKU and station (per gun), so the cost is not understated
   const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, agg={};
@@ -148,7 +159,7 @@ function summarize(jobCosts, withRework){
 async function readAll(from, to){
   let reads=0; const snapDocs=async q=>{ const sn=await getDocs(q); reads+=Math.max(1,sn.size||0); const a=[]; sn.forEach(d=>a.push(d.data())); return a; };
   try{ const sh=await getDoc(doc(db,'settings','shift')); reads++; if(sh.exists()) SHIFT=shiftFromDoc(sh.data(), SHIFT); }catch(e){}
-  try{ const pd=await getDoc(doc(db,'settings','parts')); reads++; if(pd.exists()) (pd.data().list||[]).forEach(p=>{ if(p&&p.key&&!(p.key in PART_EST)) PART_ML[p.key]=+p.ml>0?+p.ml:0; }); const act=pd.data().actuals||{}; Object.keys(PART_ML).forEach(k=>{ if(+act[k]>0) PART_ML[k]=+act[k]; }); }catch(e){}
+  try{ const pd=await getDoc(doc(db,'settings','parts')); reads++; if(pd.exists()) (pd.data().list||[]).forEach(p=>{ if(p&&p.key&&!(p.key in PART_EST)){ PART_ML[p.key]=+p.ml>0?+p.ml:0; if(p.label) PART_LABELS[p.key]=p.label; } }); const act=pd.data().actuals||{}; Object.keys(PART_ML).forEach(k=>{ if(+act[k]>0) PART_ML[k]=+act[k]; }); }catch(e){}
   const fromIso=from+'T00:00:00.000', toIso=to+'T23:59:59.999';
   const jobs=(await snapDocs(query(collection(db,'jobs'), where('ended_at','>=',new Date(fromIso).toISOString()), where('ended_at','<=',new Date(toIso).toISOString()))))
      .filter(j=>j.open===false && j.status!=='stopped' && feedsCompanyNumbers(j));
@@ -228,6 +239,7 @@ function copqCalc(jc){
   const rw=jc.filter(c=>c.kind==='rework'), pr=jc.filter(c=>c.kind!=='rework');
   const R={jobs:rw.length, guns:rw.reduce((a,c)=>a+(+c.total||0),0), hrs:rw.reduce((a,c)=>a+c.hrs,0), labor:rw.reduce((a,c)=>a+c.labor,0), paint:rw.reduce((a,c)=>a+c.paint,0), ml:rw.reduce((a,c)=>a+c.paintMl,0)};
   R.total=R.labor+R.paint;
+  R.noPaint=rw.filter(c=>!(c.paintMl>0)); R.why={}; R.noPaint.forEach(c=>{ (c.why.length?c.why:['reason not found']).forEach(w=>{ R.why[w]=(R.why[w]||0)+1; }); });
   R.failed=0; R.firstPass=0; pr.forEach(c=>{ if(c.total>0 && c.good<c.total){ R.failed+=c.total-c.good; R.firstPass+=(c.labor+c.paint)*(1-c.good/c.total); } });   // job by job: the job's own cost per gun times its guns that were not good the first time
   R.goodAll=pr.reduce((a,c)=>a+c.good,0); R.allCost=jc.reduce((a,c)=>a+c.labor+c.paint,0);
   return R;
@@ -244,6 +256,7 @@ function renderCopq(noRates){
     <tr><td><b>Rework paint</b></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">${n0(R.ml)}</td><td class="n">${$$(R.paint)}</td></tr>
     <tr style="border-top:2px solid var(--line)"><td><b>Total COPQ</b></td><td class="n"></td><td class="n"></td><td class="n"><b>${n2(R.hrs)}</b></td><td class="n"></td><td class="n"><b>${$$(R.total)}</b></td></tr></tbody></table></div>
    <div class="who" style="margin-top:8px">${R.jobs?'':'No rework jobs finished in this range. '}Counted from finished rework jobs: process time × the labor rate, plus the paint they used. Manufacturer defects sent back are not counted (they are the manufacturer's cost).</div>
+   ${R.noPaint.length?`<div class="warnb" style="margin:8px 0 0">Paint was not counted on ${n0(R.noPaint.length)} of ${n0(R.jobs)} rework job${R.jobs===1?'':'s'}: ${Object.entries(R.why).map(([w,n])=>esc(w)+' ('+n+')').join('; ')}.</div>`:''}
    <div class="who" style="margin-top:6px"><b>Not added:</b> ${n0(R.failed)} gun${R.failed===1?'':'s'} went bad in production jobs, which had already absorbed about ${$$(R.firstPass)} of labor and paint. Those guns were sent to rework, not thrown away, so that work is not counted as lost. If you want it counted (for example, the first coat is stripped off), COPQ would be about ${$$(R.total+R.firstPass)}.</div>`;
 }
 function render(){
