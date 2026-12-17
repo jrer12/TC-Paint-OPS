@@ -34,13 +34,13 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px}
   <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn" class="tg go">Sign in</button><div id="lgMsg" class="who" style="margin-top:6px"></div></div>
 <div id="blocked" class="msg" hidden><b>This page is for admins.</b><div class="who" style="margin:6px 0 12px">Your account does not have admin access.</div><button id="naOut" class="tg">Sign out</button></div>
 <main id="app" hidden>
-<header><div><b>Data check</b><div class="who">Compares jobs, boxes, flats, requests and SQDC summaries against 12 rules. Read only, it never changes anything.</div></div>
+<header><div><b>Data check</b><div class="who">Compares jobs, boxes, flats, requests and SQDC summaries against its rules (listed below after a run). Read only, it never changes anything.</div></div>
  <div class="ctl"><div class="hnavs" id="navBtns"></div><div class="seg" id="range"><button data-d="7">7 days</button><button data-d="14" class="on">14 days</button><button data-d="30">30 days</button></div>
  <button class="tg go" id="runBtn">Run check</button><button class="tg" id="csvBtn" hidden>Download</button><button class="tg" id="outBtn">Sign out</button></div></header>
 <div class="card" id="intro" style="font-size:.9rem">Press <b>Run check</b>. It reads every open job, box and flat, every waiting request and waiting rework, and the SQDC summaries for the days chosen. The number of documents read is shown afterwards. Nothing runs until you press the button.</div>
 <div class="kpis" id="kpis" hidden></div>
 <div class="card" id="probCard" hidden><h3>Problems found</h3><table id="probs"></table></div>
-<div class="card" id="ruleCard" hidden><h3>All 12 rules</h3><table id="rules"></table></div>
+<div class="card" id="ruleCard" hidden><h3 id="ruleTitle">All rules</h3><table id="rules"></table></div>
 <div class="note" id="note"></div>
 </main>
 <script type="module">
@@ -84,6 +84,7 @@ function runChecks(D, days){
   (ex.jobs||[]).forEach(j=>{ if(!jobBy[j.num]) jobBy[j.num]=j; }); (ex.boxes||[]).forEach(b=>{ if(!boxBy[b.id]) boxBy[b.id]=b; }); (ex.flats||[]).forEach(f=>{ if(!flatBy[f.id]) flatBy[f.id]=f; });
   const flatsOf = {}; flats.forEach(f=>{ (flatsOf[f.job+'-'+f.box]=flatsOf[f.job+'-'+f.box]||[]).push(f); });
   const splitJob = j => !!(j && (j.groups||[]).some(g=>g.split_of!=null));
+  const lateJobs = new Set(); [...boxes,...flats].forEach(o=>Object.values(o.stages||{}).forEach(r=>{ if(r && r.late && r.late.length) lateJobs.add(o.job); }));   // jobs where bad guns were reported after a step finished
   const R = {}; RULES.forEach(([id])=>R[id]={checked:0, skipped:0, problems:[]});
   const bad = (id, where, what, why) => R[id].problems.push({rule:id, where, what, why});
   const wh = (job, box, flat, stage) => ['Job '+job, box!=null&&box!==''?'box '+box:'', flat||'', stage||''].filter(Boolean).join(' · ');
@@ -99,7 +100,7 @@ function runChecks(D, days){
     else if(g+b+h>qty) bad('I1',where_(x),`good ${g} + bad ${b} + held ${h} = ${g+b+h}, quantity ${qty}`,'More guns recorded than the box or flat holds'); });
   // I2
   flats.forEach(f=>{ if(f.bulk) return; const j=jobBy[f.job]; const done=(f.route||[]).map((s,i)=>({s,i,r:(f.stages||{})[s]})).filter(x=>x.r&&x.r.state==='done'); if(!done.length||f.goodQty==null) return;
-    R.I2.checked++; const last=done.reduce((a,b)=>b.i>a.i?b:a), exp=+last.r.good||0, gq=+f.goodQty, split=splitJob(j);
+    R.I2.checked++; const last=done.reduce((a,b)=>b.i>a.i?b:a), exp=+last.r.good||0, gq=+f.goodQty, split=splitJob(j)||lateJobs.has(f.job);   // a late bad-gun report lowers the flat's count but not the finished step's good count, so a lower count is expected on those jobs
     if(split?gq>exp:gq!==exp) bad('I2',wh(f.job,f.box,f.part+' flat '+f.n+'/'+f.of,last.s),`gun count ${gq}, last step (${last.s}) says ${exp} good`,'The next step would start with the wrong number of guns'); });
   // I3
   boxes.forEach(b=>{ if(b.bulk) return; const j=jobBy[b.job], st=b.stages||{}, last=(st.QC&&st.QC.state==='done')?'QC':(st.Assembly&&st.Assembly.state==='done')?'Assembly':null; if(b.goodQty==null) return;
@@ -192,7 +193,7 @@ async function run(){
 function render(){
   if(!LAST) return; const R=LAST.R, all=[]; RULES.forEach(([id])=>R[id].problems.forEach(p=>all.push(p)));
   const fails = RULES.filter(([id])=>R[id].problems.length).length;
-  $('intro').hidden=true; $('kpis').hidden=false; $('probCard').hidden=false; $('ruleCard').hidden=false; $('csvBtn').hidden=false;
+  $('ruleTitle').textContent='All '+RULES.length+' rules'; $('intro').hidden=true; $('kpis').hidden=false; $('probCard').hidden=false; $('ruleCard').hidden=false; $('csvBtn').hidden=false;
   $('kpis').innerHTML=`<div class="kpi"><div class="l">Rules checked</div><div class="v">${RULES.length}</div></div>
    <div class="kpi"><div class="l">Passed</div><div class="v" style="color:var(--ok)">${RULES.length-fails}</div></div>
    <div class="kpi"><div class="l">Problems found</div><div class="v" style="color:${all.length?'var(--bad)':'var(--ok)'}">${all.length}</div></div>
