@@ -30,6 +30,8 @@ tr.sku{cursor:pointer} tr.sku:hover td{background:#292d33}
 tr.job td{background:#1f2226;color:#cfd3d8;font-size:.84rem}
 td.tot{font-weight:700;color:var(--safety)}
 .tag{display:inline-block;font-size:.68rem;font-weight:700;border-radius:5px;padding:1px 6px;background:#6b7480;color:#fff} .tag.w{background:var(--warn);color:#222}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden} .seg button{border:0;padding:8px 14px;font-size:.9rem;background:var(--card2);color:var(--dim);cursor:pointer} .seg button.on{background:var(--safety);color:#fff;font-weight:700}
+.rr td{padding:10px 6px} .rr input{padding:4px 6px}
 .note{color:var(--dim);font-size:.8rem;margin:0 16px 14px}
 .warnb{margin:12px 16px;background:#3a3118;border:1px solid #7a6420;color:#f0d98a;border-radius:10px;padding:9px 12px;font-size:.86rem}
 .login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px} .login input{width:100%;margin:6px 0}
@@ -37,6 +39,7 @@ td.tot{font-weight:700;color:var(--safety)}
 .cp{display:flex;gap:8px;flex-wrap:wrap} .cp label{display:flex;gap:6px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:.8rem} .cp input{width:78px;padding:4px 6px}
 @media (max-width:700px){ header{padding:10px 12px} .card,.kpis{margin-left:10px;margin-right:10px} .note,.warnb{margin-left:10px;margin-right:10px} input[type=number]{width:96px} }
 @media(max-width:640px){ .hm{display:none} }
+@media(max-width:640px){ .rr tr:first-child{display:none} .rr tr{display:block;border-bottom:1px solid var(--line);padding:8px 0} .rr td{display:block;border:0;padding:2px 0} .rr td.n{display:inline-block;margin-right:16px;text-align:left} .rr td.n:before{content:attr(data-l)': ';color:var(--dim);font-size:.76rem} .rr td.n[data-l='Steps']{margin-top:4px} }
 </style></head><body>
 <div id="login" class="login" hidden><h2 style="margin:0 0 6px">TC Job costing</h2><div class="who">Admins only. Sign in with your work email.</div>
   <input id="lgEmail" type="email" placeholder="name@company.com" autocomplete="username"><input id="lgPass" type="password" placeholder="Password" autocomplete="current-password"><button id="lgBtn" class="tg go">Sign in</button><div id="lgMsg" class="who" style="margin-top:6px"></div></div>
@@ -62,6 +65,7 @@ td.tot{font-weight:700;color:var(--safety)}
 <div id="out" hidden>
  <div class="kpis" id="kpis"></div>
  <div class="warnb" id="warnB" hidden></div>
+ <div class="card" id="corrCard"></div>
  <div class="card" id="copqCard" hidden></div>
  <div class="card" id="moneyCard" hidden></div>
  <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
@@ -89,6 +93,7 @@ const PART_LABELS = {frame:'Frame', slide:'Slide', barrel:'Barrel', mag_base_pla
 const CAP_SEC = 21600, BULK_GAP_CAP = 5400;                             // one step counts at most 6 hours; one bulk report at most 1.5 hours
 
 let SHIFT = defaultShift(), RATES = {labor:0, paint:0, colors:{}, minStep:2, defMin:{}, idlePct:0}, LAST = null, BOMC = {};
+let CORR = {on:true, thresh:240, allow:{}, tests:'TEST'};             // data corrections: on = show corrected costs; thresh = minutes of night, weekend or break inside one step before it counts as left open; allow = stations where a step may run overnight; tests = job numbers or words that mark a test job
 
 // ---------- pure calculation: finished jobs in, cost per SKU out ----------
 function stepSec(r){                                   // working seconds between start and finish of one step record
@@ -124,7 +129,7 @@ function priceOf(code){ const p=RATES.colors[code]; return (p!=null && p!=='' &&
 function costJob(j, boxes, flats){
   const sec={}, steps=[], add=(st,v)=>{ sec[st]=(sec[st]||0)+v; }; let bulk=!!j.bulk, paintMl=0, paintUsd=0, noBom=false; const why=new Set(), bulkGuns={};
   const bom=BOMC[j.sku]||BOMC[j.mod_sku]||null;
-  const take=(o,st,r)=>{ if(!r) return; const stn=stationOf(st); if(o.bulk||j.bulk){ add(stn,bulkSec(r)); bulkGuns[stn]=(bulkGuns[stn]||0)+(+r.good||0)+(+r.bad||0); } else if(r.state==='done') steps.push({st:stn, sec:stepSec(r), guns:(+r.good||0)+(+r.bad||0)}); };
+  const take=(o,st,r)=>{ if(!r) return; const stn=stationOf(st); if(o.bulk||j.bulk){ add(stn,bulkSec(r)); bulkGuns[stn]=(bulkGuns[stn]||0)+(+r.good||0)+(+r.bad||0); } else if(r.state==='done'){ const a=Date.parse(r.start_at), b=Date.parse(r.end_at), ok=b>a; steps.push({st:stn, sec:stepSec(r), guns:(+r.good||0)+(+r.bad||0), r, a:ok?a:0, b:ok?b:0, clock:ok?(b-a)/1000:0, wk:ok?workSec(a,b,SHIFT):0, by:String(r.by||r.byName||'')}); } };
   boxes.forEach(b=>Object.entries(b.stages||{}).forEach(([st,r])=>take(b,st,r)));
   flats.forEach(f=>{ const route=f.route||[]; let paintDone=false;
     Object.entries(f.stages||{}).forEach(([st,r])=>take(f,st,r));
@@ -138,14 +143,47 @@ function costJob(j, boxes, flats){
   const good = j.credited_qty!=null ? (+j.credited_qty||0) : boxes.reduce((a,b)=>a+(+b.goodQty||0),0);
   return {num:j.num, sku:j.sku||'(none)', design:j.design||'', kind:j.kind||'production', total:+j.total||0, good, sec, bulkSec:{...sec}, bulkGuns, steps, hrs, labor:0, paintMl, paint:paintUsd, bulk, noBom, ended:j.ended_at||'', why:[...why], origJobs:j.origJobs||[], defW:j.__defW||null};
 }
-function finalize(jc){                                  // steps timed under the minimum are filled with the average for the same SKU and station (per gun), so the cost is not understated
-  const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, agg={};
-  jc.forEach(c=>c.steps.forEach(s=>{ if(s.sec>=minS && s.guns>0){ const k=c.sku+'|'+s.st, a=agg[k]||(agg[k]={sec:0,guns:0}); a.sec+=s.sec; a.guns+=s.guns; } }));
-  jc.forEach(c=>{ const sec={...c.bulkSec}; c.nSteps=c.steps.length; c.short=0; c.filled=0; c.defaulted=0; c.unfilled=0;
-    c.steps.forEach(s=>{ if(s.sec>=minS){ sec[s.st]=(sec[s.st]||0)+s.sec; return; } c.short++; const a=agg[c.sku+'|'+s.st];
-      const dm=+(RATES.defMin||{})[s.st]||0;
-      if(a && a.guns>0 && s.guns>0){ sec[s.st]=(sec[s.st]||0)+a.sec/a.guns*s.guns; c.filled++; } else if(dm>0 && s.guns>0){ sec[s.st]=(sec[s.st]||0)+dm*60*s.guns; c.defaulted++; } else c.unfilled++; });
-    c.sec=sec; c.hrs=Object.values(sec).reduce((a,b)=>a+b,0)/3600; c.labor=c.hrs*(+RATES.labor||0); });
+function isTestJob(c){                                   // a job is a test job when a word in the list matches its job number, SKU or design
+  const toks=String(CORR.tests||'').split(/[,;\n]+/).map(t=>t.trim()).filter(Boolean);
+  return toks.some(t=>{ const tn=t.replace(/^job-/i,''); if(/^\d+$/.test(tn) && /^\d+$/.test(String(c.num))) return +tn===+c.num; if(String(c.num).toLowerCase()===tn.toLowerCase()) return true;
+    const re=new RegExp('(^|[^a-z0-9])'+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])','i'); return re.test(c.sku||'')||re.test(c.design||''); });
+}
+function shareTime(jc){                                  // one person with several steps open at once: each moment of the clock is shared equally between them (same person, same day, not left open overnight)
+  const g={}; jc.forEach(c=>c.steps.forEach(s=>{ if(!s.over && !c.test && s.clock>=60 && s.guns>0 && s.by){ const k=s.by+'|'+iso(new Date(s.a)); (g[k]||(g[k]=[])).push(s); } }));
+  Object.values(g).forEach(L=>{ const pts=[...new Set(L.flatMap(s=>[s.a,s.b]))].sort((x,y)=>x-y), sh=new Map(L.map(s=>[s,0]));
+    for(let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1], act=L.filter(s=>s.a<=a&&s.b>=b); act.forEach(s=>sh.set(s,sh.get(s)+(b-a)/1000/act.length)); }
+    L.forEach(s=>{ s.shr=Math.min(sh.get(s)*(s.sec/s.clock),CAP_SEC); s.nAt=L.filter(o=>o!==s&&o.a<s.b&&o.b>s.a).length; }); });
+}
+function finalize(jc){                                  // steps timed under the minimum, or left open overnight, are filled with the average for the same SKU and station (per gun), so the cost is not misstated. Both views are worked out: s.rawUsed (as scanned) and s.cUsed (corrected); CORR.on picks the one that is counted
+  const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, th=Math.max(+CORR.thresh||0,0)*60, allow=CORR.allow||{}, on=!!CORR.on, aggR={}, aggC={};
+  jc.forEach(c=>{ c.test=on&&isTestJob(c); c.steps.forEach(s=>{ s.over=s.clock>0 && (s.clock-s.wk)>th && !allow[s.st]; s.shr=null; s.nAt=0; s.short=s.sec<minS; }); });
+  if(on) shareTime(jc);
+  jc.forEach(c=>c.steps.forEach(s=>{ s.eff=(on&&s.shr!=null)?s.shr:s.sec; s.rawGood=s.guns>0&&!s.short; s.good=on?(s.rawGood&&!s.over):s.rawGood; s.v=on?s.eff:s.sec;
+    const put=(A,v)=>{ const k=c.sku+'|'+s.st, a=A[k]||(A[k]={sec:0,guns:0}); a.sec+=v; a.guns+=s.guns; };
+    if(s.rawGood) put(aggR,s.sec); if(on && !c.test && s.rawGood && !s.over) put(aggC,s.eff); }));
+  const fill=(A,c,s)=>{ const a=A[c.sku+'|'+s.st], dm=+(RATES.defMin||{})[s.st]||0;
+    if(a && a.guns>0 && s.guns>0) return [a.sec/a.guns*s.guns,'avg']; if(dm>0 && s.guns>0) return [dm*60*s.guns,'def']; return [0,'zero']; };
+  jc.forEach(c=>{ const bk=Object.values(c.bulkSec).reduce((a,b)=>a+b,0); let rawT=bk, corT=bk;
+    c.nSteps=c.steps.length; c.short=0; c.filled=0; c.defaulted=0; c.unfilled=0; c.nOver=0; c.nShared=0;
+    c.steps.forEach(s=>{ let how=''; s.rawUsed=s.sec; s.rawHow='';
+      if(s.short){ const [v,h]=fill(aggR,c,s); s.rawUsed=v; s.rawHow='short-'+h; }
+      s.cUsed=s.eff; s.cHow='';
+      if(s.over){ const [v,h]=fill(aggC,c,s); s.cUsed=v; s.cHow='over-'+h; }
+      else if(s.short){ const [v,h]=fill(aggC,c,s); s.cUsed=v; s.cHow='short-'+h; }
+      else if(s.shr!=null && Math.abs(s.shr-s.sec)>0.01*s.sec && Math.abs(s.shr-s.sec)>=1){ s.cHow='shared'; }
+      s.used=on?s.cUsed:s.rawUsed; s.how=on?s.cHow:s.rawHow; rawT+=s.rawUsed; corT+=s.cUsed;
+      if(s.short){ c.short++; if(/-avg$/.test(s.how)) c.filled++; else if(/-def$/.test(s.how)) c.defaulted++; else c.unfilled++; }
+      if(on){ if(s.over) c.nOver++; else if(s.how==='shared') c.nShared++; } });
+    const sec={...c.bulkSec}; c.steps.forEach(s=>{ sec[s.st]=(sec[s.st]||0)+s.used; });
+    c.hrsRaw=rawT/3600; c.hrsCorr=corT/3600; c.sec=sec; c.hrs=Object.values(sec).reduce((a,b)=>a+b,0)/3600; c.labor=c.hrs*(+RATES.labor||0); });
+}
+function corrStats(all){                                // what each rule did, for the Data corrections card (always the corrected view, whatever is shown)
+  const R={rawHrs:0,corrHrs:0,over:{n:0,b:0,a:0},shared:{n:0,b:0,a:0},test:{n:0,b:0},short:{n:0,b:0,a:0},steps:0};
+  all.forEach(c=>{ R.rawHrs+=c.hrsRaw; if(c.test){ R.test.n++; R.test.b+=c.hrsRaw; return; } R.corrHrs+=c.hrsCorr; R.steps+=c.steps.length;
+    c.steps.forEach(s=>{ if(s.over){ R.over.n++; R.over.b+=s.rawUsed/3600; R.over.a+=s.cUsed/3600; }
+      else if(s.short){ R.short.n++; R.short.b+=s.sec/3600; R.short.a+=s.cUsed/3600; }
+      else if(s.cHow==='shared'){ R.shared.n++; R.shared.b+=s.sec/3600; R.shared.a+=s.eff/3600; } }); });
+  return R;
 }
 function summarize(jobCosts, withRework){
   const bySku={};
@@ -193,7 +231,7 @@ function reconcile(days,daily){                         // only days that have t
 // ---------- absorbed cost: every paid hour lands somewhere. Unscanned work is spread over the jobs in proportion to their scanned time; idle time stays out of job cost ----------
 function absorbCalc(){
   const R=LAST&&LAST.rec; if(!R||!R.days||!(R.scan>0)) return null;
-  const pct=Math.min(Math.max(+RATES.idlePct||0,0),100), rest=Math.max(R.rest,0), idleNot=rest*pct/100, idleH=R.down+idleNot, raw=(R.clock-idleH)/R.scan, rate=+RATES.labor||0;
+  const pct=Math.min(Math.max(+RATES.idlePct||0,0),100), rest=Math.max(R.rest,0), idleNot=rest*pct/100, idleH=R.down+idleNot, raw=(R.clock-idleH)/(R.scan*((CORR.on&&LAST.corr&&LAST.corr.rawHrs>0&&LAST.corr.corrHrs>0)?LAST.corr.corrHrs/LAST.corr.rawHrs:1)), rate=+RATES.labor||0;
   return {pct, f:Math.max(raw,1), raw, held:raw<1, idleH, idleNot, workNot:rest-idleNot, down:R.down, ind:R.indTot, scan:R.scan, clock:R.clock, rate, idleUsd:idleH*rate, perGun:R.fin>0?idleH*rate/R.fin:null, fin:R.fin};
 }
 function absorbCard(R,rate){
@@ -239,7 +277,7 @@ function renderRec(){
 }
 async function loadRates(){
   try{ const c=await getDoc(doc(db,'sqdc_cfg','config')); if(c.exists()) RATES.labor=+c.data().labor_rate||0; }catch(e){}
-  try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; if(c.data().min_step!=null) RATES.minStep=+c.data().min_step; RATES.defMin={...(c.data().def_min||{})}; RATES.idlePct=Math.min(Math.max(+c.data().idle_pct||0,0),100); } }catch(e){}
+  try{ const c=await getDoc(doc(db,'sqdc_cfg','costing')); if(c.exists()){ { const d=c.data(); if(d.corr_thresh!=null) CORR.thresh=+d.corr_thresh||CORR.thresh; if(d.corr_tests!=null) CORR.tests=String(d.corr_tests); if(Array.isArray(d.corr_allow)) CORR.allow=Object.fromEntries(d.corr_allow.map(k=>[k,true])); } RATES.paint=+c.data().paint_ml||0; RATES.colors={...(c.data().colors||{})}; if(c.data().min_step!=null) RATES.minStep=+c.data().min_step; RATES.defMin={...(c.data().def_min||{})}; RATES.idlePct=Math.min(Math.max(+c.data().idle_pct||0,0),100); } }catch(e){}
   $('rLab').value=RATES.labor||''; $('rPaint').value=RATES.paint||''; $('rMin').value=RATES.minStep; renderDef();
 }
 async function saveRates(){
@@ -324,7 +362,8 @@ $('moneyCard').addEventListener('click',e=>{ const b=e.target.closest('[data-mv]
   const sk=e.target.closest('tr.ps'); if(sk){ const q=sk.dataset.s; if(openS.has(q)) openS.delete(q); else openS.add(q); renderMoney(!(+RATES.labor)&&!(+RATES.paint)); return; }
   const r=e.target.closest('tr.pj'); if(r){ const j=r.dataset.j; if(openJ.has(j)) openJ.delete(j); else openJ.add(j); renderMoney(!(+RATES.labor)&&!(+RATES.paint)); } });
 function recompute(){
-  if(!LAST) return; const jc=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); finalize(jc); LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render(); renderRec();
+  if(!LAST) return; const all=LAST.data.map(({j,boxes,flats})=>costJob(j,boxes,flats)); finalize(all); LAST.all=all; LAST.corr=corrStats(all);
+  const jc=CORR.on?all.filter(c=>!c.test):all; LAST.jc=jc; LAST.by=summarize(jc,$('cRew').checked); render(); renderRec();
 }
 // ---------- cost of poor quality: what rework cost (labor + paint on finished rework jobs). Independent of the "add rework jobs to their SKU" box ----------
 function copqCalc(jc){
@@ -341,7 +380,7 @@ function copqCalc(jc){
 function wastedCalc(jc){
   const pr=jc.filter(c=>c.kind!=='rework'), rw=jc.filter(c=>c.kind==='rework'), minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, A={};
   const put=(k,sec,g)=>{ const a=A[k]||(A[k]={sec:0,g:0}); a.sec+=sec; a.g+=g; };
-  pr.forEach(c=>{ c.steps.forEach(s=>{ if(s.sec>=minS && s.guns>0){ put(c.sku+'|'+s.st,s.sec,s.guns); put('*|'+s.st,s.sec,s.guns); } });
+  pr.forEach(c=>{ c.steps.forEach(s=>{ if(s.good && s.guns>0){ put(c.sku+'|'+s.st,s.v,s.guns); put('*|'+s.st,s.v,s.guns); } });
     Object.entries(c.bulkSec||{}).forEach(([st,sec])=>{ const g=(c.bulkGuns||{})[st]||0; if(sec>0 && g>0){ put(c.sku+'|'+st,sec,g); put('*|'+st,sec,g); } }); });
   const W={hrs:0,labor:0,ml:0,paint:0,usd:0,by:{},missing:0,anySku:0,jobs:0}, lab=+RATES.labor||0;
   rw.forEach(c=>{ const g={}; c.steps.forEach(s=>{ if(s.guns>0) g[s.st]=(g[s.st]||0)+s.guns; }); Object.entries(c.bulkGuns||{}).forEach(([st,n])=>{ if(n>0) g[st]=(g[st]||0)+n; });
@@ -374,6 +413,7 @@ function renderCopq(noRates){
     <tr style="border-top:2px solid var(--line)"><td><b>Total</b></td><td class="n"></td><td class="n"><b>${n2(W.hrs)}</b></td><td class="n"><b>${$$(wlA)}</b></td><td class="n"><b>${$$(W.paint)}</b></td><td class="n"><b>${$$(wasteA)}</b></td></tr></tbody></table></div></details>`:''}`;
 }
 function fpAbs(o,f){ return o.jobs.filter(c=>c.kind!=='rework'&&c.total>0&&c.good<c.total).reduce((a,c)=>a+(c.labor*f+c.paint)*(1-c.good/c.total),0); }   // first-pass failure cost with labor absorbed
+const n1h=v=>(Math.round(v*10)/10).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
   const scrapUsd=rows.reduce((a,o)=>a+(o.fp||0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
@@ -385,9 +425,10 @@ function render(){
    <div class="kpi"><div class="l">ABSORBED COST PER GUN</div><div class="v" style="${AB?'color:#7fd48c':''}">${good&&!noRates&&AB?usd((laborAll*abF+paintAll)/good):'—'}</div><div class="s">${AB?'labor + paint, unscanned time spread over jobs':'needs timeclock hours typed on the SQDC page'}</div></div>
    <div class="kpi"><div class="l">TOTAL JOB COST</div><div class="v" style="${AB?'color:#7fd48c':''}">${!noRates?usd(totAll):'—'}</div><div class="s">${AB?'all '+nJobsAll+' jobs · labor absorbed + paint':'all '+nJobsAll+' jobs · labor + paint, scanned time only'}</div></div>
    <div class="kpi"><div class="l">FIRST-PASS FAILURE COST</div><div class="v">${!noRates?usd(AB?scrapA:scrapUsd):'—'}</div><div class="s">work on guns that failed the first time${AB&&!noRates?'<br>scanned time only: '+usd(scrapUsd):''}</div></div>`;
-  renderCopq(noRates); renderMoney(noRates);
+  renderCorr(); renderCopq(noRates); renderMoney(noRates);
   const w=[]; if(noRates) w.push('No rates are set yet, so only hours are shown. Enter the labor rate and paint price above.'); else { if(!(+RATES.labor)) w.push('The labor rate is 0.'); if(!(+RATES.paint) && !Object.keys(RATES.colors).length) w.push('The paint price is 0, so paint cost shows $0.'); }
   if(rows.some(o=>o.bulk)) w.push('Bulk jobs have no start and finish for each gun. Their hours are estimated from the time between reports, so treat them as approximate (marked ~).');
+  if(!CORR.on) w.push('Showing costs as scanned. The data corrections are switched off.');
   { const ns=LAST.jc.reduce((a,c)=>a+c.nSteps,0), sh=LAST.jc.reduce((a,c)=>a+c.short,0), un=LAST.jc.reduce((a,c)=>a+c.unfilled,0), df=LAST.jc.reduce((a,c)=>a+c.defaulted,0);
     if(sh) w.push(`${sh} of ${ns} timed steps were under ${+RATES.minStep} min and were replaced: ${sh-df-un} with the average for that SKU and station`+(df?`, ${df} with your default minutes per gun (no average existed)`:'')+(un?`, ${un} count as 0 hours (no average and no default)`:'')+'.'); }
   if(LAST.jc.some(c=>c.noBom)) w.push('Some jobs have no BOM card on file, so their paint cost is missing.');
@@ -395,12 +436,40 @@ function render(){
   const head=['SKU','Good guns',...COLS,'Other','Hours / gun','Labor','Paint','First-pass fail','Total / gun','Absorbed labor','Absorbed / gun'].map((h,i)=>`<th class="${i?'n':''}">${esc(i>=2&&i<2+COLS.length+1?h.toUpperCase()+' h/gun':h.toUpperCase())}</th>`).join('');
   const per=(sec,g)=>g>0?n2(sec/3600/g):'–';
   const line=o=>{ const g=o.good, other=Object.entries(o.sec).filter(([st])=>!COLS.includes(st)).reduce((a,[,v])=>a+v,0);
-    return `<tr class="sku" data-k="${esc(o.sku)}"><td><b>${esc(o.sku)}</b>${o.bulk?' <span class="tag w">~ bulk</span>':''}<div class="who">${esc(o.design)}</div></td><td class="n">${n0(g)}</td>${COLS.map(c=>`<td class="n">${per(o.sec[c]||0,g)}</td>`).join('')}<td class="n">${per(other,g)}</td><td class="n">${g?n2(o.hrs/g):'–'}</td><td class="n">${g&&!noRates?usd(o.labor/g):'–'}</td><td class="n">${g&&!noRates?usd(o.paint/g):'–'}</td><td class="n">${o.scrap!=null&&!noRates?usd(AB?fpAbs(o,abF)/o.good:o.scrap):'–'}</td><td class="n tot">${o.perGun!=null&&!noRates?usd(o.perGun):'–'}</td><td class="n">${AB&&g&&!noRates?usd(o.labor*abF/g):'–'}</td><td class="n tot">${AB&&g&&!noRates?usd((o.labor*abF+o.paint)/g):'–'}</td></tr>`
+    return `<tr class="sku" data-k="${esc(o.sku)}"><td><b>${esc(o.sku)}</b>${o.bulk?' <span class="tag w">~ bulk</span>':''}${(()=>{ const nc=o.jobs.reduce((a,c)=>a+c.nOver+c.nShared,0), no=o.jobs.reduce((a,c)=>a+c.nOver,0); return CORR.on&&nc?` <span class="tag w" title="${no} left open overnight, ${nc-no} shared">${nc} corrected</span>`:''; })()}<div class="who">${esc(o.design)}${CORR.on&&o.jobs.some(c=>c.nOver+c.nShared)?` · as scanned ${n1h(o.jobs.reduce((a,c)=>a+c.hrsRaw,0))} h`:''}</div></td><td class="n">${n0(g)}</td>${COLS.map(c=>`<td class="n">${per(o.sec[c]||0,g)}</td>`).join('')}<td class="n">${per(other,g)}</td><td class="n">${g?n2(o.hrs/g):'–'}</td><td class="n">${g&&!noRates?usd(o.labor/g):'–'}</td><td class="n">${g&&!noRates?usd(o.paint/g):'–'}</td><td class="n">${o.scrap!=null&&!noRates?usd(AB?fpAbs(o,abF)/o.good:o.scrap):'–'}</td><td class="n tot">${o.perGun!=null&&!noRates?usd(o.perGun):'–'}</td><td class="n">${AB&&g&&!noRates?usd(o.labor*abF/g):'–'}</td><td class="n tot">${AB&&g&&!noRates?usd((o.labor*abF+o.paint)/g):'–'}</td></tr>`
      +(open.has(o.sku)?o.jobs.slice().sort((a,b)=>String(b.ended).localeCompare(String(a.ended))).map(c=>{ const o2=c.kind==='rework'; const other2=Object.entries(c.sec).filter(([st])=>!COLS.includes(st)).reduce((a,[,v])=>a+v,0);
         return `<tr class="job"><td>&nbsp;&nbsp;JOB-${esc(c.num)} ${o2?'<span class="tag">rework</span>':''}${c.bulk?' <span class="tag w">~ bulk</span>':''}</td><td class="n">${o2?'–':n0(c.good)+' / '+n0(c.total)}</td>${COLS.map(s=>`<td class="n">${o2||!c.good?n2((c.sec[s]||0)/3600):per(c.sec[s]||0,c.good)}</td>`).join('')}<td class="n">${o2||!c.good?n2(other2/3600):per(other2,c.good)}</td><td class="n">${o2||!c.good?n2(c.hrs)+' h':n2(c.hrs/c.good)}</td><td class="n">${!noRates?(o2||!c.good?usd(c.labor):usd(c.labor/c.good)):'–'}</td><td class="n">${!noRates?(o2||!c.good?usd(c.paint):usd(c.paint/c.good)):'–'}</td><td class="n">–</td><td class="n">${!noRates&&!o2&&c.good?usd((c.labor+c.paint)/c.good):(o2&&!noRates?usd(c.labor+c.paint)+' total':'–')}</td><td class="n">${AB&&!noRates?(o2||!c.good?usd(c.labor*abF):usd(c.labor*abF/c.good)):'–'}</td><td class="n">${AB&&!noRates?(!o2&&c.good?usd((c.labor*abF+c.paint)/c.good):usd(c.labor*abF+c.paint)+(o2?' total':'')):'–'}</td></tr>`; }).join(''):''); };
   $('tbl').innerHTML=`<tr>${head}</tr>`+(rows.length?rows.map(line).join(''):'<tr><td class="who" colspan="18">No finished jobs in this range.</td></tr>');
   renderColors();
 }
+function renderCorr(){
+  const R=LAST&&LAST.corr, el=$('corrCard'); if(!R){ el.hidden=true; return; } el.hidden=false;
+  const h=v=>n1h(v), usdh=v=>(+RATES.labor?' · '+usd(v*RATES.labor):''), nCorr=R.over.n+R.shared.n;
+  const row=(t,sub,n,b,a,set)=>`<tr><td><b>${t}</b><div class="who">${sub}</div></td><td class="n" data-l="Steps">${n}</td><td class="n" data-l="Hours as scanned">${b==null?'–':h(b)}</td><td class="n" data-l="Hours counted">${a==null?'–':h(a)}</td><td class="who">${set}</td></tr>`;
+  const allow=COLS.map(c=>`<label><input type="checkbox" data-al="${esc(c)}" ${(CORR.allow||{})[c]?'checked':''} style="width:auto"> ${esc(c)}</label>`).join('');
+  el.innerHTML=`<h3>Data corrections</h3>
+   <div class="who" style="margin-bottom:10px">Each rule only acts when the problem is there. Cleaner scanning means fewer corrections, so these counts should fall toward zero.</div>
+   <div class="row" style="margin-bottom:10px"><span class="who">Show costs</span><span class="seg"><button data-cm="0" class="${CORR.on?'':'on'}">As scanned</button><button data-cm="1" class="${CORR.on?'on':''}">Corrected</button></span></div>
+   <div class="kpis" style="margin:0 0 10px"><div class="kpi"><div class="l">LABOR HOURS COUNTED</div><div class="v">${h(CORR.on?R.corrHrs:R.rawHrs)} h</div><div class="s">${CORR.on?'corrected · '+h(R.rawHrs)+' h as scanned':'as scanned · '+h(R.corrHrs)+' h corrected'}</div></div>
+    <div class="kpi"><div class="l">STEPS CORRECTED</div><div class="v">${n0(nCorr)}</div><div class="s">${R.over.n} overnight + ${R.shared.n} shared, of ${n0(R.steps)}</div></div>
+    <div class="kpi"><div class="l">TEST JOBS LEFT OUT</div><div class="v">${R.test.n}</div><div class="s">${R.test.n?h(R.test.b)+' h':'none found'}</div></div></div>
+   <div class="tw"><table class="rr"><tr><th>Rule</th><th class="n">Steps</th><th class="n">Hours as scanned</th><th class="n">Hours counted</th><th>Setting</th></tr>
+   ${row('1. Left open overnight','A step with a night, weekend or long gap inside it. Replaced with the SKU and station average, else your default minutes per gun.',R.over.n,R.over.b,R.over.a,`Over <input type="number" id="cThr" min="30" step="10" value="${+CORR.thresh||0}" style="width:70px"> min of non-working time`)}
+   ${row('2. Flats worked together','The same person had several steps open at once. The time is shared equally between them.',R.shared.n,R.shared.b,R.shared.a,'Automatic')}
+   ${row('3. Test jobs','Left out of the costs. Matched by job number or a word in the SKU or design.',R.test.n+(R.test.n===1?' job':' jobs'),R.test.b,0,`<input id="cTests" value="${esc(CORR.tests||'')}" placeholder="TEST, 00054" style="width:140px">`)}
+   ${row('Too short (the rule already there)','Scanned in and out almost at once. Filled in from believable steps only.',R.short.n,R.short.b,R.short.a,`Under ${+RATES.minStep} min (set under Rates)`)}</table></div>
+   <div class="who" style="margin:12px 0 6px"><b>Stations that may run overnight</b> (off by default). Tick a station only if a step there can really run overnight, so it is not replaced.</div>
+   <div class="cp">${allow}</div>
+   <div class="who" id="cMsg" style="margin-top:6px"></div>`;
+}
+async function saveCorr(){
+  try{ await setDoc(doc(db,'sqdc_cfg','costing'),{corr_thresh:+CORR.thresh||0, corr_tests:CORR.tests||'', corr_allow:Object.keys(CORR.allow||{}).filter(k=>CORR.allow[k])},{merge:true}); }
+  catch(e){ console.error(e); const m=$('cMsg'); if(m) m.textContent='Could not save these settings. They apply to this screen only.'; }
+}
+$('corrCard').addEventListener('click',e=>{ const b=e.target.closest('[data-cm]'); if(!b) return; CORR.on=b.dataset.cm==='1'; if(LAST) recompute(); });
+$('corrCard').addEventListener('change',e=>{ const t=e.target; if(!t) return;
+  if(t.id==='cThr'){ CORR.thresh=Math.max(+t.value||0,30); } else if(t.id==='cTests'){ CORR.tests=t.value; } else if(t.dataset&&t.dataset.al){ CORR.allow=CORR.allow||{}; CORR.allow[t.dataset.al]=t.checked; } else return;
+  saveCorr(); if(LAST) recompute(); });
 function csv(){
   if(!LAST) return; const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const rows=[['SKU','Job','Kind','Good guns','Total guns','Process hours','Labor $','Paint mL','Paint $','Total $','Cost per good gun','Bulk','Rework $','Wasted work $','COPQ $','Absorbed labor $','Absorbed total $','COPQ absorbed $','Original job']];
   const AB=absorbCalc();
@@ -409,10 +478,11 @@ function csv(){
 }
 // ---------- one row per step, for checking the raw scan times (same jobs as the report). Changes no numbers ----------
 function stepRows(){
-  if(!LAST||!LAST.jc) return [];
-  const minS=(+RATES.minStep>=0?+RATES.minStep:2)*60, agg={};
-  LAST.jc.forEach(c=>c.steps.forEach(s=>{ if(s.sec>=minS && s.guns>0){ const k=c.sku+'|'+s.st, a=agg[k]||(agg[k]={sec:0,guns:0}); a.sec+=s.sec; a.guns+=s.guns; } }));   // same averages as finalize()
+  if(!LAST||!LAST.all) return [];
+  const smap=new Map(), cmap=new Map(); LAST.all.forEach(c=>c.steps.forEach(st=>{ smap.set(st.r,st); cmap.set(st.r,c); }));
   const when=t=>{ const d=new Date(t); return t&&!isNaN(d)?iso(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):''; }, m1=v=>Math.round(v*10)/10, out=[];
+  const WHY={'short-avg':'Too short or no times: replaced with the SKU and station average','short-def':'Too short or no times: replaced with your default minutes per gun','short-zero':'Too short or no times: no average or default, counted as 0',
+    'over-avg':'Left open overnight: replaced with the SKU and station average','over-def':'Left open overnight: replaced with your default minutes per gun','over-zero':'Left open overnight: no average or default, counted as 0'};
   LAST.data.forEach(({j,boxes,flats})=>{
     const sku=j.sku||'(none)', kind=j.kind||'production';
     const one=(o,level,label,part,key,r)=>{ if(!r) return;
@@ -421,11 +491,11 @@ function stepRows(){
       if(bulk){ work=bulkSec(r); used=work; note='Bulk: estimated from the gaps between '+((r.reports||[]).length)+' progress reports'; }
       else{ work=stepSec(r);
         if(r.state!=='done'){ used=0; note='Not finished, not counted'; }
-        else if(work>=minS){ used=work; if(work>=CAP_SEC) note='Counted at the 6 hour limit'; }
-        else{ const ag=agg[sku+'|'+stn], dm=+(RATES.defMin||{})[stn]||0;
-          if(ag&&ag.guns>0&&guns>0){ used=ag.sec/ag.guns*guns; note='Too short or no times: replaced with the SKU and station average'; }
-          else if(dm>0&&guns>0){ used=dm*60*guns; note='Too short or no times: replaced with your default minutes per gun'; }
-          else{ used=0; note='Too short or no times: no average or default, counted as 0'; } } }
+        else{ const st=smap.get(r), jc=cmap.get(r);
+          if(CORR.on && jc && jc.test){ used=0; note='Test job: left out of the costs'; }
+          else if(st){ used=st.used; note=WHY[st.how]||''; if(!note && st.how==='shared') note='Shared: '+(st.nAt+1)+' steps were open at once for this person, so the time is split ('+m1(st.sec/60)+' min scanned, '+m1(st.eff/60)+' min counted)';
+            if(!note && work>=CAP_SEC) note='Counted at the 6 hour limit'; }
+          else{ used=0; } } }
       out.push([j.num,kind,sku,level,label,part||'',stn,key,r.byName||r.by||'',when(r.start_at),when(r.end_at),r.state||'',el===''?'':m1(el),m1(work/60),m1(used/60),good,bad,guns>0?m1(work/60/guns):'',note]); };
     boxes.forEach(bx=>Object.entries(bx.stages||{}).forEach(([k,r])=>one(bx,'Box','Box '+(bx.label==null?'':bx.label),'',k,r)));
     flats.forEach(f=>Object.entries(f.stages||{}).forEach(([k,r])=>one(f,'Flat',(f.part||'')+(f.n?' '+f.n+'/'+f.of:''),f.part,k,r)));
@@ -460,6 +530,6 @@ onAuthStateChanged(auth, async u=>{
   if(!isAdminRole(role)){ $('app').hidden=true; $('blocked').hidden=false; return; }
   $('navBtns').innerHTML=navHtml('cost',role); $('blocked').hidden=true; $('app').hidden=false; loadRates();
 });
-window.__cost={stepRows,absorbCalc,moneyModel,allocShares,reconcile,costJob,summarize,stepSec,bulkSec,partAlloc,get RATES(){return RATES;},set RATES(v){RATES=v;},BOMC,run,get last(){return LAST;}};
+window.__cost={get CORR(){return CORR;},set CORR(v){CORR=v;},recompute,finalize,stepRows,absorbCalc,moneyModel,allocShares,reconcile,costJob,summarize,stepSec,bulkSec,partAlloc,get RATES(){return RATES;},set RATES(v){RATES=v;},BOMC,run,get last(){return LAST;}};
 </script>
 </body></html>
