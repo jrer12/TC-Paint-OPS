@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1c1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TC Floor">
+<link rel="apple-touch-icon" id="appIcon" href="">
+<title>TC Floor Scan</title>
+<style>
+  :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c;
+         --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
+  [hidden]{display:none !important;}
+  *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+  body{padding:env(safe-area-inset-top) 0 40px;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;} button,a{touch-action:manipulation;}
+  .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
+  #navRow{max-width:640px;margin:0 auto;padding:10px 14px 0;} #navRow .hnavs{flex-wrap:wrap;} #navRow a.hnav{flex:1 1 30%;min-width:0;box-sizing:border-box;padding:9px 6px;}
+
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
+  .top a#homeLink{color:var(--paper);text-decoration:none;font-size:1.15rem;font-weight:700;padding:6px 0;} .top .right{display:flex;align-items:center;gap:10px;}
+  .pill{background:var(--safety);border:none;color:#fff;border-radius:20px;padding:9px 14px;font-size:1rem;font-weight:700;min-height:44px;}
+  .avatar{width:44px;height:44px;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--paper);font-size:1rem;font-weight:700;}
+  #menu{position:absolute;right:14px;top:62px;z-index:60;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:220px;}
+  #menu .nm{font-weight:700;} #menu button{width:100%;min-height:48px;margin-top:8px;background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:10px;font-size:1rem;}
+  #app{position:relative;}
+  .stbox.inline .stin{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
+  .stbox.sheetmode{position:fixed;inset:0;background:transparent;display:none;align-items:flex-start;justify-content:center;z-index:55;} .stbox.sheetmode.open{display:flex;}
+  .stbox.sheetmode .stin{position:relative;width:100%;max-width:640px;padding:0 14px;box-sizing:border-box;background:none;border:none;margin:0;pointer-events:none;}
+  .stbox.sheetmode .stin .dim:first-child{display:none;} .stbox.sheetmode .stin>.dim:last-child{display:none;}
+  .stbox.sheetmode .chips{pointer-events:auto;position:absolute;right:14px;top:70px;flex-direction:column;flex-wrap:nowrap;gap:4px;margin:0;width:230px;max-height:calc(100vh - 90px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.55);}
+  .stbox.sheetmode .chip{border-radius:10px;text-align:left;width:100%;min-height:42px;padding:8px 14px;}
+  h2{font-size:1.1rem;margin:14px 0 6px;} .dim{color:var(--dim);font-size:.9rem;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
+  .code{font-family:var(--mono);color:var(--safety);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:24px;padding:11px 16px;min-height:46px;font-size:1rem;}
+  .chip.on{background:var(--safety);border-color:var(--safety);color:#fff;font-weight:700;}
+  .title{font-size:1.5rem;font-weight:800;line-height:1.15;} .sub{color:var(--dim);font-size:.92rem;margin-top:3px;}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;} .meta span{background:var(--card2);border-radius:8px;padding:6px 10px;font-size:.92rem;}
+  .step{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:8px;border:1px solid var(--line);margin:6px 0;background:var(--card2);}
+  .step .dot{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:800;background:var(--line);color:var(--dim);}
+  .step.done .dot{background:var(--ok);color:#fff;} .step.active{border-color:var(--safety);} .step.active .dot{background:var(--safety);color:#fff;}
+  .step.ready{border-color:var(--warn);} .step.ready .dot{background:var(--warn);color:#000;} .step.locked{opacity:.55;}
+  .step .nm{font-weight:700;font-size:1.05rem;} .step .lv{font-size:.75rem;color:var(--dim);margin-left:6px;font-weight:400;} .step .st{font-size:.9rem;color:var(--dim);margin-top:2px;}
+  .step.done{padding:7px 10px;align-items:center;} .step.done .dot{width:22px;height:22px;font-size:.7rem;} .step.done .nm{font-size:.95rem;} .step.done .lv{display:none;} .step.done .st{font-size:.82rem;margin-top:0;}
+  button.big,a.big{display:block;text-align:center;text-decoration:none;width:100%;min-height:60px;border:none;border-radius:12px;font-size:1.1rem;font-weight:800;background:var(--safety);color:#fff;margin-top:8px;}
+  button.big:not(.alt),a.big{line-height:1.2;} a.big{padding:19px 12px;background:var(--safety);color:#fff;} a.big.fin{background:#2d6a3e;}
+  button.big.alt{background:var(--card2);border:1px solid var(--line);color:var(--paper);font-weight:600;}
+  button.big.alt.rel{background:rgba(232,176,48,.14);border:1.5px solid #e0b030;color:#f5cf6a;} button.big.alt.rep{background:rgba(224,96,88,.14);border:1.5px solid #e06058;color:#ff9a92;}
+  button.big.danger{background:var(--bad);} button.big:disabled{opacity:.45;}
+  .banner{border-radius:12px;padding:14px;margin:10px 0;font-weight:700;font-size:1.1rem;}
+  .banner.bad{background:#4a2321;border:2px solid var(--bad);} .banner.bad .why{font-weight:400;margin-top:4px;font-size:.9rem;}
+  .banner.warn{background:#3d3217;border:1px solid var(--warn);} .banner.ok{background:#1f3322;border:1px solid var(--ok);}
+  input,select{width:100%;background:var(--card2);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 12px;font-size:1.1rem;margin-top:4px;}
+  label{display:block;font-size:.9rem;color:var(--dim);margin-top:10px;}
+  .stp{display:flex;gap:8px;align-items:stretch;margin-top:4px;} .stp input{margin-top:0;text-align:center;font-size:1.4rem;font-weight:700;min-width:0;}
+  .stp button{flex:none;width:60px;min-height:60px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--paper);font-size:1.8rem;font-weight:700;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .fvcard .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;}
+  .fvrow{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px;min-height:56px;} .fvrow.m{border-color:var(--bad);background:#3a2322;}
+  .fvrow .n{flex:1;min-width:0;font-size:1rem;line-height:1.2;} .fvrow .n small{display:block;color:var(--dim);font-size:.75rem;margin-top:2px;}
+  .fvseg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none;} .fvseg button{border:0;background:var(--card);color:var(--dim);min-width:76px;min-height:48px;font-size:.95rem;font-weight:700;}
+  .fvseg button.on.ok{background:var(--ok);color:#fff;} .fvseg button.on.no{background:var(--bad);color:#fff;}
+  .fvtag{flex:none;font-size:.78rem;border:1px solid var(--bad);color:#ff9a92;border-radius:12px;padding:4px 10px;}
+  .fvfoot{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--card);padding-top:8px;margin-top:10px;}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;}
+  .sheet .in{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;}
+  .nt{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;} .nt.ctq{border-color:var(--safety);}
+  .nt .nth{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px;flex-wrap:wrap;}
+  .ntag{font-size:.72rem;font-weight:800;border-radius:10px;padding:2px 9px;border:1px solid;} .ntag.c{color:var(--safety);border-color:var(--safety);} .ntag.i{color:#9fd9ad;border-color:#2f6b3f;background:#1b2f20;}
+  .ntx{white-space:pre-wrap;font-size:1.05rem;line-height:1.35;border-left:3px solid var(--safety);padding:8px 10px;background:var(--card);border-radius:4px;} .nt:not(.ctq) .ntx{border-left-color:var(--ok);}
+  .nimgbox{margin-top:8px;background:#111;border:1px solid var(--line);border-radius:8px;min-height:60px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-in;} .nimgbox img{max-width:100%;max-height:48vh;display:block;} .nimgbox .nofail{padding:18px;color:var(--dim);font-size:.9rem;cursor:default;}
+  .ntd{margin-top:6px;font-size:.8rem;}
+  #ntLb{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:90;display:none;align-items:center;justify-content:center;padding:10px;} #ntLb.on{display:flex;} #ntLb img{max-width:100%;max-height:100%;}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;} td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;}
+  .desc{white-space:pre-wrap;font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding-left:8px;margin:8px 0;max-height:150px;overflow:auto;}
+  body{padding-bottom:128px;}
+  #scanBar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:40;}
+  #scanBar .dock{max-width:612px;margin:0 auto;display:flex;gap:10px;} #scanBar .dock button{margin-top:0;min-height:68px;} #dockAct{flex:1;display:none;} #dockAct button{font-size:1.15rem;}
+  #scanBar.withact #dockAct{display:block;} #scanBar #scanBtn{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;font-size:1.15rem;} #scanBar #scanBtn svg{width:30px;height:30px;flex:none;}
+  #scanBar.withact #scanBtn{flex:none;width:68px;padding:0;} #scanBar.withact #scanTxt{display:none;}
+  .fday{background:#1f2a22;border:1px solid #2f4a37;border-radius:12px;padding:12px;margin:14px 0;} .fday .big1{font-size:1.15rem;font-weight:700;color:#9fd9ad;} .fday .g{display:grid;grid-template-columns:1fr auto auto;gap:6px 18px;margin-top:10px;font-size:1rem;} .fday .g .h{color:var(--dim);font-size:.8rem;} .fday .g span:nth-child(3n+2),.fday .g span:nth-child(3n){text-align:right;}
+  .wip{display:block;color:inherit;text-decoration:none;} .wip .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;} .wip .tm{color:#f4a261;font-weight:700;white-space:nowrap;} .wip a.big{margin-top:10px;}
+  #scanOv{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column;}
+  #scanOv video{flex:1;width:100%;object-fit:cover;min-height:0;}
+  #scanOv .bar{padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--card);}
+  #scanOv .aim{position:absolute;left:50%;top:38%;width:62vmin;height:62vmin;transform:translate(-50%,-50%);border:3px solid var(--safety);border-radius:14px;pointer-events:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);}
+  #toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90%;}
+  #toast.show{opacity:1;}
+  .center{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:var(--dim);}
+  .login{max-width:360px;width:100%;text-align:left;} .login h1{margin:0 0 12px;font-size:1.3rem;}
+  .msg{color:var(--bad);font-size:.85rem;min-height:1.2em;margin-top:8px;}
+</style>
+</head>
+<body>
+<div id="loading" class="center">Loading…</div>
+<div id="login" class="center" hidden><form class="login" id="loginForm">
+  <h1>Taylor Customs · Floor</h1>
+  <label>Email<input type="email" id="lgEmail" autocomplete="username" required></label>
+  <label>Password<input type="password" id="lgPass" autocomplete="current-password" required></label>
+  <button class="big" type="submit">Sign in</button><div class="msg" id="lgMsg"></div>
+  <button class="big alt" type="button" id="lgReset" style="min-height:40px;font-size:.85rem;">Email me a password reset</button>
+</form></div>
+<div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
+<div id="app" hidden>
+  <div class="top"><a id="homeLink" href="?">TC Floor</a><span class="right"><button class="pill" id="stPill" hidden></button><button class="avatar" id="menuBtn" aria-label="Menu"></button></span></div>
+  <div id="menu" hidden><div class="nm" id="whoName"></div><div class="dim" id="whoRole"></div><button id="soundBtn">Sound: on</button><button id="outBtn">Sign out</button></div>
+  <div id="navRow" hidden><div class="hnavs" id="navBtns"></div></div>
+  <div class="wrap">
+    <div class="stbox inline" id="stBox"><div class="stin"><div class="dim">I am working at</div><div class="chips" id="stationChips"></div>
+      <div class="dim">Saved on this phone. A flat that is not ready for your station is flagged and cannot be started.</div></div></div>
+    <div id="view"></div>
+  </div>
+</div>
+<div id="scanBar" hidden><div class="dock"><span id="dockAct"></span><button class="big" id="scanBtn" aria-label="Scan next flat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h1.5l1.5-2h6l1.5 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="scanTxt">Scan next flat</span></button></div></div>
+<div id="toast"></div>
+<div id="sheetHost"></div>
+<div id="ntLb"><img alt=""></div>
+
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="common.js is missing or did not load. Upload common.js next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
+<script type="module">
+import { doc, setDoc, collection, query, where, increment } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { db, auth, needCommon, isLeadRole, isAdminRole, defaultShift, shiftFromDoc, workSec as workSecC, navHtml, kindOf, feedsCompanyNumbers, HOLD_REASONS, getDoc, getDocs, onSnapshot, runTransaction } from "./common.js?v=5";
+needCommon(5);
+
+const STATIONS = ['Disassembly','CNC','Degrease','Blast','Paint','Laser','Assembly','QC'];
+// Wait time and time-in-step count only the minutes inside the shift (default 8:30 AM to 5:30 PM, Mon to Fri) and skip the break windows. Overnight and weekend gaps are not counted. An admin can change the hours on the SQDC page.
+let SHIFT=defaultShift();   // shift hours and breaks come from common.js; an admin can change them on the SQDC page
+const workSec=(a,b)=>workSecC(a,b,SHIFT);
+const stationOf = s => String(s).split(':')[0].trim();
+const vsKey = s => stationOf(s)==='Paint' && /stencil/i.test(s) ? 'Stencil' : stationOf(s);      // the flow map shows stencil work apart from the other paint steps      // "Paint: Base coat" belongs to the Paint station
+const DEFECTS_SEED = ['Paint Not Cured / Missing Catalyst','Missing Paint / Not Fully Painted','Scratched During Assembly','Heavy Paint / Runs',
+  'Stencil / Tape Masking Blowout','Stencil / Tape Masking Incorrect','Paint Dry Sprayed','Blast Media In Paint','Lasered Incorrectly',
+  'Paint Wrong Color','Paint Chips Off','Dropped on floor','Paint Overspray','Assembled Incorrectly','Manufacturer Defect'];
+const withNewReasons = list => { const l=list.slice(), has=x=>l.some(y=>String(y).toLowerCase()===x.toLowerCase()); ['Assembled Incorrectly'].forEach(x=>{ if(!has(x)){ const i=l.findIndex(y=>/manufacturer/i.test(y)); if(i<0) l.push(x); else l.splice(i,0,x); } }); return l; };   // reasons added after a saved list may already exist
+const inc = increment;
+const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'x';
+const pkey = e => String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');
+const MM_REASON = 'Parts mismatch';
+const dayKey = (d=new Date()) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const MAKER_STATIONS = ['CNC','Degrease','Blast','Paint','Laser'];
+// One small summary document per day for the admin SQDC page. Written after the step is saved and never awaited,
+// so a problem here can never stop a Start or Finish.
+function rollup(data){ try{ const p=setDoc(doc(db,'daily',dayKey()), {date:dayKey(), ...data}, {merge:true}); if(p && p.catch) p.catch(e=>console.warn('daily rollup skipped', e && e.code)); }catch(e){ console.warn('daily rollup skipped', e && e.code); } }
+const encId = s => encodeURIComponent(String(s)).replace(/\./g,'%2E');
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cget=(k,ttl)=>{ try{ const o=JSON.parse(localStorage.getItem('tcc_'+k)||'null'); if(o && Date.now()-o.t<ttl) return o.v; }catch(e){} return undefined; };
+const cset=(k,v)=>{ try{ localStorage.setItem('tcc_'+k,JSON.stringify({t:Date.now(),v})); }catch(e){} };
+const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
+const params = new URLSearchParams(location.search);
+const flatId = params.get('f'), boxId = params.get('b'); let finParam = params.get('fin')==='1';
+// ---------- phone feedback: vibration and a short beep (can be muted from the menu) ----------
+let soundOn=true; try{ soundOn=localStorage.getItem('tc_sound')!=='off'; }catch(e){}
+let audioCtx=null;
+function buzz(kind){ if(!soundOn) return;
+  try{ if(navigator.vibrate) navigator.vibrate(kind==='bad'?[180,90,180]:60); }catch(e){}
+  try{ const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; audioCtx=audioCtx||new AC(); const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=kind==='bad'?220:kind==='ok'?880:660; g.gain.value=.08; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+(kind==='bad'?.28:.12)); }catch(e){} }
+// ---------- keep the screen on while the page is open ----------
+let wakeLock=null;
+async function keepAwake(){ try{ if(navigator.wakeLock && document.visibilityState==='visible' && !wakeLock){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{ wakeLock=null; }); } }catch(e){ wakeLock=null; } }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && me) keepAwake(); });
+// ---------- home-screen install: name, icon and full-screen mode ----------
+(function(){ try{
+  const c=document.createElement('canvas'); c.width=c.height=180; const x=c.getContext('2d'); x.fillStyle='#e8590c'; x.fillRect(0,0,180,180); x.fillStyle='#fff'; x.font='bold 84px Arial,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('TC',90,96);
+  const u180=c.toDataURL('image/png'); $('appIcon').href=u180;
+  const c2=document.createElement('canvas'); c2.width=c2.height=512; const y=c2.getContext('2d'); y.fillStyle='#e8590c'; y.fillRect(0,0,512,512); y.fillStyle='#fff'; y.font='bold 240px Arial,sans-serif'; y.textAlign='center'; y.textBaseline='middle'; y.fillText('TC',256,272);
+  const u512=c2.toDataURL('image/png');
+  const man={name:'TC Floor Scan', short_name:'TC Floor', start_url:location.pathname, scope:location.pathname.replace(/[^/]*$/,''), display:'standalone', orientation:'portrait', background_color:'#1a1c1f', theme_color:'#1a1c1f',
+    icons:[{src:u180,sizes:'180x180',type:'image/png'},{src:u512,sizes:'512x512',type:'image/png',purpose:'any'}]};
+  const l=document.createElement('link'); l.rel='manifest'; l.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:'application/manifest+json'})); document.head.appendChild(l);
+}catch(e){ console.warn('install icon skipped', e); } })();
+let me = null, unsubs = [], station = '', defects = DEFECTS_SEED, ctx = {flat:null, box:null, sibs:[], bom:null, job:null}, blockedLogged = new Set();
+try{ station = localStorage.getItem('tc_station') || ''; }catch(e){}
+
+// ---------- my day: a private per-person summary (my_day/{my email}/days/{date}); only that person and admins can read it ----------
+const myDayRef = () => doc(db,'my_day',me.email,'days',dayKey());
+function myDayWrite(stage, good, bad){ try{ const st=stationOf(stage), p=setDoc(myDayRef(), {date:dayKey(), by:me.email, byName:me.name, n:inc(1), g:inc(good), b:inc(bad), st:{[st]:{n:inc(1), g:inc(good), b:inc(bad)}}}, {merge:true});
+    if(p && p.catch) p.catch(e=>console.warn('my day skipped', e && e.code)); }catch(e){ console.warn('my day skipped', e && e.code); }
+  try{ const k='myday_'+me.email+'_'+dayKey(), c=cget(k,12*3600e3); if(c){ c.n=(c.n||0)+1; c.g=(c.g||0)+good; c.b=(c.b||0)+bad; const s=stationOf(stage); c.st=c.st||{}; const o=c.st[s]=c.st[s]||{n:0,g:0,b:0}; o.n++; o.g+=good; o.b+=bad; cset(k,c); } }catch(e){} }     // keeps the home screen right without another read
+let myDay=null;
+async function loadMyDay(){ if(!me) return; const k='myday_'+me.email+'_'+dayKey(), c=cget(k,2*60*1000); if(c!==undefined){ myDay=c||{}; render(); return; }
+  try{ const s=await getDoc(myDayRef()); myDay=s.exists()?s.data():{}; cset(k,myDay); }catch(e){ console.warn('my day not loaded', e && e.code); myDay=myDay||{}; } render(); }
+const dayHtml = () => { const d=myDay; if(!d || !d.n) return '';
+  const rows=STATIONS.filter(s=>d.st&&d.st[s]&&d.st[s].n).map(s=>`<span>${esc(s)}</span><span>${d.st[s].n}</span><span>${d.st[s].g}</span>`).join('');
+  return `<div class="fday"><div class="dim">Finished today</div><div class="big1">${d.n} step${d.n===1?'':'s'} · ${d.g} unit${d.g===1?'':'s'}${d.b?` · ${d.b} bad`:''}</div><div class="g"><span class="h">Station</span><span class="h">Steps</span><span class="h">Units</span>${rows}</div></div>`; };
+// ---------- helpers ----------
+const jobWord = j => j.kind==='rework'?'REWORK ':j.kind==='prototype'?'PROTOTYPE ':j.kind==='rma'?'RMA ':'JOB ';
+const rec = (o,s) => (o && o.stages && o.stages[s]) || null;
+const isLead = () => me && isLeadRole(me.role);
+const isAdmin = () => me && isAdminRole(me.role);
+const fmtT = iso => { try{ return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
+function ladder(flat, box){
+  const L=[]; const bs=box.boxStages||{};
+  if(bs.disassembly!==false) L.push({stage:'Disassembly', level:'box'});
+  (flat.route||[]).forEach(s=>L.push({stage:s, level:'flat'}));
+  if(bs.assembly!==false) L.push({stage:'Assembly', level:'box'});
+  if(bs.qc===true && bs.assembly!==false) L.push({stage:'QC', level:'box'});      // final check, after Assembly
+  return L;
+}
+const recOf = (it, flat, box) => it.level==='box' ? rec(box, it.stage) : rec(flat, it.stage);
+const flatDone = f => (f.route||[]).every(s => (rec(f,s)||{}).state==='done');
+function statusOf(i, L, flat, box, sibs){
+  const r=recOf(L[i],flat,box);
+  if(r && r.state==='done') return 'done';
+  if(r && r.state==='in_progress') return 'active';
+  if(box && box.mm_hold && L[i].level==='box') return 'locked';                  // held for a parts mismatch until a lead closes it
+  for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box); if(!(p && p.state==='done')) return 'locked'; }
+  if(L[i].stage==='Assembly' && !sibs.every(flatDone)) return 'locked';
+  return 'ready';
+}
+const effQtyView = (flat, box, sibs) => boxId ? Math.min(gq(box), ...sibs.map(gq)) : gq(flat);
+function whyLocked0(i, L, flat, box, sibs){
+  if(box && box.mm_hold && L[i].level==='box') return 'Held for a parts mismatch. A lead has to close it in the planner.';
+  for(let k=0;k<i;k++){ const p=recOf(L[k],flat,box);
+    if(!(p && p.state==='done')) return p && p.state==='in_progress' ? `${L[k].stage} is still in progress (${p.byName||p.by}).` : `${L[k].stage} has not been logged.`; }
+  if(L[i].stage==='Assembly'){ const f=sibs.find(x=>!flatDone(x));
+    if(f){ const nx=(f.route||[]).find(s=>(rec(f,s)||{}).state!=='done'); return `Flat ${f.n}/${f.of} (${f.part}) still has ${nx} to do.`; } }
+  return 'Not ready.';
+}
+const whyLocked = (i, L, flat, box, sibs) => (flat && flat.__pool) ? poolWhy(i) : whyLocked0(i, L, flat, box, sibs);
+const gq = o => o.goodQty!=null ? o.goodQty : o.qty;
+const effQty = (it, flat, box, sibs) => it.level==='box' ? (it.stage==='Assembly' ? Math.min(gq(box), ...(sibs||[]).map(gq)) : gq(box)) : gq(flat);
+const pseudoFlat = box => ({id:box.id+'-box', job:box.job, box:box.idx, boxLabel:box.label, n:0, of:box.nFlats, part:'', qty:box.qty, route:[], stages:{}});
+
+// ---------- sign in ----------
+$('loginForm').addEventListener('submit', async e=>{
+  e.preventDefault(); $('lgMsg').textContent='';
+  try{ await signInWithEmailAndPassword(auth, $('lgEmail').value.trim(), $('lgPass').value); }
+  catch(err){ $('lgMsg').textContent = /invalid|wrong|user-not-found|credential/i.test(err.code||'') ? 'Email or password is incorrect.' : 'Could not sign in. Check your connection.'; }
+});
+$('lgReset').addEventListener('click', async ()=>{
+  const em=$('lgEmail').value.trim(); if(!em){ $('lgMsg').textContent='Type your email first.'; return; }
+  try{ await sendPasswordResetEmail(auth, em); $('lgMsg').textContent='If that email has an account, a reset link is on its way.'; }catch(e){ $('lgMsg').textContent='Could not send the reset email.'; }
+});
+const doOut = ()=>signOut(auth);
+$('outBtn').addEventListener('click', doOut); $('naOut').addEventListener('click', doOut);
+$('menuBtn').addEventListener('click', e=>{ e.stopPropagation(); $('menu').hidden=!$('menu').hidden; });
+document.addEventListener('click', e=>{ if(!$('menu').hidden && !e.target.closest('#menu')) $('menu').hidden=true; });
+$('soundBtn').addEventListener('click', e=>{ e.stopPropagation(); soundOn=!soundOn; try{ localStorage.setItem('tc_sound',soundOn?'on':'off'); }catch(err){} $('soundBtn').textContent='Sound: '+(soundOn?'on':'off'); if(soundOn) buzz('ok'); });
+const show = which => { ['loading','login','noaccess','app'].forEach(k=>{ $(k).hidden = k!==which; }); };
+
+onAuthStateChanged(auth, async user=>{
+  unsubs.forEach(u=>{ try{u();}catch(e){} }); unsubs=[]; me=null;
+  $('scanBar').hidden=true; closeScan();
+  if(!user){ show('login'); return; }
+  const email=String(user.email||'').toLowerCase();
+  let sdata=cget('staff_'+email, 10*60*1000);
+  if(!sdata){ let sd=null; try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
+    if(!sd || !sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
+    sdata=sd.data(); cset('staff_'+email, sdata); }
+  me={email, name:sdata.name||email, role:sdata.role||'operator'};
+  { const apply=d=>{ SHIFT=shiftFromDoc(d,SHIFT); };
+    const c=cget('shift',6*3600e3); if(c!==undefined){ if(c) apply(c); }
+    else getDoc(doc(db,'settings','shift')).then(s=>{ const d=s.exists()?s.data():null; cset('shift',d); if(d) apply(d); }).catch(()=>{}); }
+  { const nh=navHtml('scan',me.role); $('navBtns').innerHTML=nh; $('navRow').hidden=!nh; } $('whoName').textContent=me.name; $('whoRole').textContent=me.role; $('menuBtn').textContent=(me.name||'?').trim().charAt(0).toUpperCase(); $('soundBtn').textContent='Sound: '+(soundOn?'on':'off');
+  show('app'); $('scanBar').hidden=false; renderStations(); keepAwake(); start();
+});
+
+// ---------- in-page scanner ----------
+let scanStream=null, scanTimer=null;
+const idFromText = t => { const s0=String(t||''); let m=/(R?\d{5}-\d+-\d+)/i.exec(s0); if(m) return {k:'f', id:m[1].toUpperCase()};
+  m=/(R?\d{5}-\d+)(?!\d|-\d)/i.exec(s0); return m?{k:'b', id:m[1].toUpperCase()}:null; };
+function goFlat(x, cam){ buzz('ok'); const go=()=>{ closeScan(); location.href = location.pathname + '?' + x.k + '=' + encodeURIComponent(x.id); }; if(cam){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } setTimeout(go,160); } else go(); }
+function closeScan(){ if(scanTimer){ clearInterval(scanTimer); scanTimer=null; } if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } const o=$('scanOv'); if(o) o.remove(); }
+async function openScan(){
+  closeScan();
+  const ov=document.createElement('div'); ov.id='scanOv';
+  ov.innerHTML=`<video id="scanVid" playsinline muted autoplay></video><div class="aim"></div>
+    <div class="bar"><div class="dim" id="scanMsg">Point the camera at the QR code on the flat label.</div>
+    <div class="row2" style="margin-top:8px"><input id="scanManual" placeholder="or type code: 00012-1 (box) or 00012-1-2 (flat)" inputmode="text" autocapitalize="off"><button class="big alt" id="scanGo" style="margin-top:4px">Open</button></div>
+    <button class="big alt" id="scanClose">Cancel</button></div>`;
+  document.body.appendChild(ov);
+  $('scanClose').onclick=closeScan;
+  const go=()=>{ const id=idFromText($('scanManual').value); if(id) goFlat(id); else $('scanMsg').textContent='That code does not look right. It should look like 00012-1 (box) or 00012-1-2 (flat).'; };
+  $('scanGo').onclick=go; $('scanManual').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+  if(!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $('scanMsg').textContent='This browser cannot scan inside the page. Use your phone camera app on the label, or type the code below.'; return; }
+  try{
+    const det=new BarcodeDetector({formats:['qr_code']});
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
+    const v=$('scanVid'); if(!v){ closeScan(); return; } v.srcObject=scanStream; try{ await v.play(); }catch(e){}
+    let busy=false;
+    scanTimer=setInterval(async()=>{ if(busy||!$('scanVid')) return; busy=true;
+      try{ const r=await det.detect(v); for(const c of r){ const id=idFromText(c.rawValue); if(id){ goFlat(id,true); return; } } }catch(e){} busy=false; },250);
+  }catch(e){ console.error(e); const m=$('scanMsg'); if(m) m.textContent = (e && e.name==='NotAllowedError') ? 'Camera permission is off. Allow the camera for this site, or type the code below.' : 'Could not start the camera. Type the code below instead.'; }
+}
+$('scanBtn').addEventListener('click', openScan);
+
+// ---------- stations ----------
+function renderStations(){
+  $('stationChips').innerHTML = STATIONS.map(s=>`<button class="chip ${s===station?'on':''}" data-st="${esc(s)}">${esc(s)}</button>`).join('') + (station?`<button class="chip" data-st="">Clear</button>`:'');
+  const pill=$('stPill'), box=$('stBox'); pill.hidden=!station; pill.textContent=station?station+' ▾':'';       // once a station is set it shrinks to a pill in the header
+  box.classList.toggle('inline',!station); box.classList.toggle('sheetmode',!!station); if(!station) box.classList.remove('open');
+}
+$('stPill').addEventListener('click',()=>{ const r=$('stPill').getBoundingClientRect(); $('stationChips').style.top=Math.round(r.bottom+6)+'px'; $('stBox').classList.toggle('open'); });
+$('stBox').addEventListener('click', e=>{ if(e.target===$('stBox')) $('stBox').classList.remove('open'); });
+$('stationChips').addEventListener('click', e=>{
+  const b=e.target.closest('[data-st]'); if(!b) return; station=b.dataset.st; try{ localStorage.setItem('tc_station',station); }catch(err){}
+  $('stBox').classList.remove('open'); renderStations(); render();
+});
+
+// ---------- data ----------
+function start(){
+  { const c=cget('defects',30*60*1000); if(Array.isArray(c)&&c.length) defects=withNewReasons(c); else getDoc(doc(db,'settings','defect_reasons')).then(s=>{ if(s.exists() && Array.isArray(s.data().list) && s.data().list.length){ defects=withNewReasons(s.data().list); cset('defects',defects); } cset('defects',defects); }).catch(()=>{}); }
+  if(!flatId && !boxId){ homeStart(); return; }
+  const m=boxId ? /^(R?\d{5})-(\d+)$/.exec(boxId) : /^(R?\d{5})-(\d+)-(\d+)$/.exec(flatId); if(!m){ $('view').innerHTML='<div class="banner bad">This label code is not valid.</div>'; return; }
+  const job=m[1], boxIdx=+m[2];
+  ctx={flat:null, box:null, sibs:[], bom:null, job:null, pool:null}; $('view').innerHTML='<div class="dim">Loading flat…</div>';
+  const err=e=>{ console.error(e); $('view').innerHTML='<div class="banner bad">Could not load this flat. '+esc(e.code==='permission-denied'?'You do not have access.':'Check your connection.')+'</div>'; };
+  unsubs.push(onSnapshot(doc(db,'boxes',job+'-'+boxIdx), s=>{ ctx.box = s.exists()?s.data():null; if(boxId) ctx.flat = ctx.box?pseudoFlat(ctx.box):null; render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('job','==',job), where('box','==',boxIdx)), s=>{
+    const a=[]; s.forEach(d=>a.push(d.data())); a.sort((x,y)=>x.n-y.n); ctx.sibs=a; if(!boxId) ctx.flat=a.find(f=>f.id===flatId)||null;
+    if(ctx.flat && ctx.flat.pool_id && !ctx.pool) watchPool(err);
+    render(); }, err));
+  const gotJob=jd=>{ ctx.job=jd; render();
+    if(jd.sku){ const cb=cget('bom_'+jd.sku, 30*60*1000); if(cb){ ctx.bom=cb; render(); }
+      else getDoc(doc(db,'bom_cards',encId(jd.sku))).then(b=>{ ctx.bom=b.exists()?b.data():{}; cset('bom_'+jd.sku, ctx.bom); render(); }).catch(()=>{ ctx.bom={}; }); } };
+  { const cj=cget('job_'+job, 30*60*1000); if(cj) gotJob(cj); else getDoc(doc(db,'jobs',job)).then(d=>{ const jd=d.exists()?d.data():{}; if(d.exists()) cset('job_'+job, jd); gotJob(jd); }).catch(()=>{ ctx.job={}; }); }
+}
+let myWork={flats:[],boxes:[],bflats:[],bboxes:[]};
+setInterval(()=>{ if(me && !flatId && !boxId && !$('sheetHost').firstChild) render(); }, 30000);      // keeps the running timers fresh
+let finished=null;      // set after Finish: a green confirmation shows above the step list, so the next step on this flat can be started without re-scanning
+
+// ---------- shared flats: one flat for the same part in several boxes (parts without serial numbers) ----------
+// Each box still has its own flat record. The shared label's QR opens the first one; this page then loads every box's flat for the pool and
+// starts, releases and finishes them together. Bad parts come off the last box first.
+const stripBoxSteps = box => ({...box, boxStages:{disassembly:(box.boxStages||{}).disassembly!==false, assembly:false, qc:false}});
+function watchPool(err){
+  const f=ctx.flat; if(!f || !f.pool_id || !f.pool) return;
+  const P=ctx.pool={id:f.pool_id, ids:f.pool.members||[], flats:[], boxes:{}, ready:false, vflat:null, vbox:null};
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('pool_id','==',f.pool_id)), s=>{
+    const a=[]; s.forEach(d=>{ const x=d.data(); if(P.ids.includes(x.id)) a.push(x); }); a.sort((x,y)=>P.ids.indexOf(x.id)-P.ids.indexOf(y.id)); P.flats=a; buildPoolView(); render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db,'boxes'), where('job','==',f.job)), s=>{ const m={}; s.forEach(d=>{ const x=d.data(); m[x.idx]=x; }); P.boxes=m; buildPoolView(); render(); }, err));
+}
+function poolMembers(){ const P=ctx.pool; return P ? P.flats.map(f=>({flat:f, box:P.boxes[f.box]})) : []; }
+function buildPoolView(){
+  const P=ctx.pool; if(!P) return; const mem=poolMembers();
+  P.ready = mem.length===P.ids.length && mem.every(m=>m.box);
+  if(!P.ready){ P.vflat=P.vbox=null; return; }
+  const head=mem[0].flat, hb=mem[0].box, stages={}, bstages={};
+  (head.route||[]).forEach(st=>{ const recs=mem.map(m=>rec(m.flat,st)); const first=recs[0];
+    if(recs.every(r=>r&&r.state==='done')) stages[st]={...first, state:'done', good:recs.reduce((n,r)=>n+(+r.good||0),0), bad:recs.reduce((n,r)=>n+(+r.bad||0),0), end_at:recs.map(r=>r.end_at).sort().pop()};
+    else { const act=recs.find(r=>r&&r.state==='in_progress'); if(act) stages[st]=act; else if(first) stages[st]=first; } });
+  const dis=mem.map(m=>rec(m.box,'Disassembly')); if(dis.every(r=>r&&r.state==='done')) bstages.Disassembly=dis[0]; else { const a=dis.find(r=>r&&r.state==='in_progress'); if(a) bstages.Disassembly=a; }
+  P.vflat={...head, __pool:true, boxLabel:head.pool.range, n:head.pool.idx, of:head.pool.of, qty:mem.reduce((n,m)=>n+(+m.flat.qty||0),0), goodQty:mem.reduce((n,m)=>n+gq(m.flat),0), stages};
+  P.vbox={...stripBoxSteps(hb), stages:bstages, stopped:mem.some(m=>m.box.stopped), mm_hold:false};
+}
+function poolWhy(i){
+  const P=ctx.pool; for(const m of poolMembers()){ const L=ladder(m.flat,stripBoxSteps(m.box)), st=statusOf(i,L,m.flat,stripBoxSteps(m.box),[]); if(st==='locked') return 'Box '+m.box.label+': '+whyLocked0(i,L,m.flat,stripBoxSteps(m.box),[]); }
+  return 'Not ready.';
+}
+function poolAlloc(bad){          // bad parts come off the last box first
+  const out=[]; let left=bad; poolMembers().slice().reverse().forEach(m=>{ if(left<=0) return; const take=Math.min(left,gq(m.flat)); if(take>0){ out.push({label:m.box.label, n:take}); left-=take; } }); return out;
+}
+async function loadPoolFresh(tx){
+  const hs=await tx.get(doc(db,'flats',flatId)); if(!hs.exists()) throw new Error('Flat not found'); const head=hs.data();
+  if(!head.pool_id || !head.pool) throw new Error('This flat is not a shared flat');
+  const mem=[], boxes={};
+  for(const id of head.pool.members){ const fs=id===head.id?hs:await tx.get(doc(db,'flats',id)); if(!fs.exists()) throw new Error('A flat in this shared flat is missing. See a lead.');
+    const f=fs.data(), bid=f.job+'-'+f.box; if(!(bid in boxes)){ const bs=await tx.get(doc(db,'boxes',bid)); if(!bs.exists()) throw new Error('Box not found'); boxes[bid]=bs.data(); if(boxes[bid].stopped) throw new Error('This job was stopped. See a lead.'); }
+    mem.push({fr:doc(db,'flats',id), flat:f, box:boxes[bid]}); }
+  return mem;
+}
+async function poolStart(stage, override, ctq){
+  if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null; const mem=await loadPoolFresh(tx); const r={state:'in_progress', by:me.email, byName:me.name, start_at:new Date().toISOString()}; if(override) r.override={by:me.email, reason:override}; if(ctq) r.ctq={by:me.email, byName:me.name||'', at:r.start_at, n:ctq.n, v:ctq.v};
+    const ends=[];
+    for(const m of mem){ const vb=stripBoxSteps(m.box), L=ladder(m.flat,vb), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('This flat has no '+stage+' step');
+      if(L[i].level!=='flat') throw new Error('Scan the box label for '+stage); const s=statusOf(i,L,m.flat,vb,[]); if(s!=='ready' && !(override && isAdmin() && s==='locked')) throw new Error(s==='locked'?'Box '+m.box.label+': '+whyLocked0(i,L,m.flat,vb,[]):'Already started');
+      Object.values(m.flat.stages||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); }); Object.values(m.box.stages||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); }); }
+    for(const m of mem){ const prev=rec(m.flat,stage), rr={...r}; if(prev && prev.history) rr.history=prev.history; tx.update(m.fr,{['stages.'+stage]:rr, cur:stage, curBy:me.email, status:'in_progress'}); }
+    const head=mem[0].flat; evSet(tx, override?'override':'start', head, stage, (override||'')+(override?' · ':'')+(ctq?'CTQ note confirmed · ':'')+'shared flat '+head.pool.idx+'/'+head.pool.of+', boxes '+head.pool.range);
+    const st=stationOf(stage); ru={};
+    if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400){ const ws=Math.round(workSec(last,Date.parse(r.start_at))); ru.wait={[st]:{sec:inc(ws), n:inc(1)}}; if(st==='Paint') ru.vw={[vsKey(stage)]:{sec:inc(ws), n:inc(1)}}; } }
+    if(override) ru.ovr={[st]:inc(1)};
+  });
+  if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
+}
+async function poolRelease(stage, why){
+  await runTransaction(db, async tx=>{
+    const mem=await loadPoolFresh(tx); const r0=rec(mem[0].flat,stage);
+    for(const m of mem){ const r=rec(m.flat,stage); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+      if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can release this step'); }
+    const now=new Date().toISOString();
+    for(const m of mem){ const r=rec(m.flat,stage); tx.update(m.fr,{['stages.'+stage]:{state:'released', history:[...(r.history||[]), {by:r.by, byName:r.byName||'', start_at:r.start_at, released_at:now, released_by:me.email, why:why||''}]}, cur:null, curBy:null}); }
+    evSet(tx,'release',mem[0].flat,stage,(why||'')+(r0.by!==me.email?' (released by lead, started by '+(r0.byName||r0.by)+')':'')+' · shared flat');
+  });
+  if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
+}
+async function poolFinish(stage, good, bad, reason, note){
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null; const mem=await loadPoolFresh(tx);
+    for(const m of mem){ const r=rec(m.flat,stage); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress'); if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step'); }
+    const qtys=mem.map(m=>gq(m.flat)), qty=qtys.reduce((a,b)=>a+b,0);
+    if(good<0||bad<0||good+bad!==qty) throw new Error('Good + bad must equal '+qty);
+    if(bad>0 && !reason) throw new Error('Pick a defect reason');
+    const per=mem.map(()=>0); { let left=bad; for(let k=mem.length-1;k>=0 && left>0;k--){ per[k]=Math.min(left,qtys[k]); left-=per[k]; } }      // bad parts come off the last box first
+    const now=new Date().toISOString(), r0=rec(mem[0].flat,stage), st=stationOf(stage), pk=pkey(r0.by), pname=r0.byName||r0.by||'';
+    const secRaw=r0.start_at?(Date.parse(now)-Date.parse(r0.start_at))/1000:0, sec=Math.max(0,Math.min(r0.start_at?(()=>{ const w=workSec(Date.parse(r0.start_at),Date.parse(now)); return w>0?w:(secRaw>0&&secRaw<21600?secRaw:0); })():0,21600));
+    mem.forEach((m,k)=>{ const r=rec(m.flat,stage), g=qtys[k]-per[k], b=per[k];
+      const done={...r, state:'done', end_at:now, good:g, bad:b, reason:b>0?reason:'', note:b>0?(note||''):'', finished_by:me.email, pool_id:m.flat.pool_id};
+      const last=(m.flat.route||[]).every(x=>x===stage || (rec(m.flat,x)||{}).state==='done');
+      tx.update(m.fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:g, status:last?'done':'in_progress'});
+      if(b>0){ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+        tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:[{station:st,by:r.by,byName:r.byName||r.by}].filter(x=>MAKER_STATIONS.includes(x.station)), job:m.flat.job, box:m.flat.box, boxLabel:m.flat.boxLabel||m.box.label, flat:m.flat.id, part:m.flat.part,
+          sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:'flat', qty_bad:b, qty_good:g, reason, note:note||'', pool_id:m.flat.pool_id, rework:(reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); } });
+    const skuCode=(ctx.job||{}).sku||'', cz={}; if(bad>0 && MAKER_STATIONS.includes(st)){ cz[st]={[pk]:{name:pname, n:inc(bad)}}; }
+    ru={st:{[st]:{g:inc(good),b:inc(bad),n:inc(1),q:inc(good+bad),sec:inc(Math.round(sec))}}, ppl:{[pk]:{name:pname, st:{[st]:{g:inc(good),b:inc(bad),n:inc(1)}}}}, sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(bad), fin:inc(0)}}};
+    if(bad>0) ru.rsn={[slug(reason)]:{label:reason, n:inc(bad), st:{[st]:inc(bad)}}};
+    if(Object.keys(cz).length) ru.cz=cz;
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};
+    else if(st==='Paint') ru.vs={[vsKey(stage)]:{g:inc(good), b:inc(bad), n:inc(1), sec:inc(Math.round(sec))}};
+    evSet(tx,'finish',mem[0].flat,stage,`good ${good} bad ${bad} · shared flat ${mem[0].flat.pool.idx}/${mem[0].flat.pool.of}, boxes ${mem[0].flat.pool.range}${bad?' · '+reason:''}`);
+  });
+  if(ru) rollup(ru);
+  myDayWrite(stage, good, bad);
+}
+
+// ---------- bulk jobs: counted steps, no flats to close ----------
+// One box, one flat per part. At every step people report how many came out good and bad, as many times as they like.
+// A step can take up to what the step before it has passed as good and not yet been counted here. A step closes by itself
+// when everything that can reach it has been counted as good or bad.
+function bulkNodes(box, sibs){
+  const bs=box.boxStages||{}, total=+box.qty||0, nodes=[];
+  const mk=(key,stage,level,holder,pred,inflow,up,pot)=>{ const r=rec(holder,stage), g=r?(+r.good||0):0, b=r?(+r.bad||0):0;
+    const n={key,stage,level,holder,rec:r,good:g,bad:b,proc:g+b,inflow,up,pot,pred,done:!!(r&&r.state==='done')}; n.avail=Math.max(inflow-n.proc,0); nodes.push(n); return n; };
+  let dis=null; if(bs.disassembly!==false) dis=mk('Dis','Disassembly','box',box,null,total,true,total);
+  const last={};
+  sibs.forEach(f=>{ let prev=dis; (f.route||[]).forEach(st=>{ prev=mk('f:'+f.id+':'+st,st,'flat',f,prev,prev?prev.good:total,prev?prev.done:true,prev?prev.pot-prev.bad:total); }); last[f.id]=prev||dis; });
+  let tail=null;
+  if(bs.assembly!==false){ const ls=sibs.map(f=>last[f.id]);
+    const inflow=ls.length?Math.min(...ls.map(x=>x?x.good:total)):total, up=ls.every(x=>x?x.done:true), pot=ls.length?Math.min(...ls.map(x=>x?x.pot-x.bad:total)):total;
+    tail=mk('Asm','Assembly','box',box,ls.find(x=>x)||null,inflow,up,pot);
+    if(bs.qc===true) tail=mk('QC','QC','box',box,tail,tail.good,tail.done,tail.pot-tail.bad); }
+  return nodes;
+}
+function bulkSettle(box, sibs){                     // closes every step that has nothing left to count; one close can free the next, so it repeats
+  for(let k=0;k<40;k++){ let ch=false;
+    for(const n of bulkNodes(box,sibs)){ if(n.done || !n.up) continue;
+      if(n.inflow===n.proc && (n.rec || n.inflow===0)){ const h=n.holder, now=new Date().toISOString(); h.stages=h.stages||{};
+        h.stages[n.stage]={...(n.rec||{by:'system',byName:'System',start_at:now,good:0,bad:0}), state:'done', end_at:now}; ch=true; break; } }
+    if(!ch) break; }
+}
+const bkMine = () => { const {flat,box,sibs}=ctx; return bulkNodes(box,sibs).filter(n=>n.level==='box' || n.holder.id===flat.id); };
+const bkState = n => n.done ? 'done' : n.avail>0 ? (n.proc>0?'counting':'ready') : (n.proc>0?'counting':'locked');
+function bkLine(n){
+  if(n.done) return `Done · good ${n.good}${n.bad?`, <b style="color:var(--bad)">bad ${n.bad}</b>`:''}`;
+  const left=Math.max(n.pot-n.proc,0), lr=n.rec&&(n.rec.reports||[]).slice(-1)[0];
+  let h=n.proc>0?`<b style="color:#fff">${n.proc} of ${n.pot} done</b> · ${n.good} good${n.bad?`, <span style="color:var(--bad)">${n.bad} bad</span>`:''} · ${left} left`:`0 of ${n.pot} done`;
+  if(n.avail>0) h+=`<div style="color:#7fd48c"><b>${n.avail} ready now</b>${!n.up?' · more can arrive from '+esc(n.pred?n.pred.stage:'the step before'):''}</div>`;
+  else if(n.proc>0) h+=`<div class="dim">Nothing ready right now${!n.up?' · waiting on '+esc(n.pred?n.pred.stage:'the step before'):''}</div>`;
+  else h+=`<div class="dim">Waiting on ${esc(n.pred?n.pred.stage:'the step before')}. Nothing ready yet.</div>`;
+  if(lr) h+=`<div class="dim">Last report: ${esc(lr.byName||lr.by)}, ${lr.good} good${lr.bad?', '+lr.bad+' bad':''}, ${esc(fmtT(lr.at))}</div>`;
+  return h;
+}
+function renderBulk(){
+  const {flat,box}=ctx, jb=ctx.job||{}, nodes=bkMine(), st=nodes.map(bkState);
+  const mineHere=nodes.filter(n=>stationOf(n.stage)===station);
+  const ready=nodes.filter(n=>!n.done&&n.avail>0), pick=ready.find(n=>station&&stationOf(n.stage)===station)||(isLead()?ready[0]:null);       // the station you are at comes first; a lead with no step here gets the first one that is ready
+  let act=pick?`<button class="big" data-bkrep="${esc(pick.key)}">Report progress · ${esc(pick.stage)}</button>`:null;
+  setDock(act);
+  let banner='';
+  if(station && !finished){
+    if(!mineHere.length) banner=`<div class="banner bad">This label has no ${esc(station)} step.</div>`;
+    else if(mineHere.every(n=>n.done)) banner=`<div class="banner">${esc(station)} is finished for this job.</div>`;
+    else { const n=mineHere.find(x=>!x.done&&x.avail>0); banner=n?`<div class="banner ok">Ready for ${esc(station)}: ${n.avail} can be counted now.</div>`:`<div class="banner bad">Nothing ready for ${esc(station)} yet<div class="why">Waiting on ${esc((mineHere.find(x=>!x.done)||{}).pred?mineHere.find(x=>!x.done).pred.stage:'the step before')}.</div></div>`; }
+  }
+  const bar=n=>{ const pc=n.pot>0?Math.round(100*n.proc/n.pot):0; return `<div style="height:8px;background:#2a2e33;border-radius:4px;margin:8px 0 4px;overflow:hidden"><div style="height:100%;width:${pc}%;background:var(--safety,#e8590c)"></div></div>`; };
+  $('view').innerHTML=`${banner}
+    ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)}: ${finished.good} good${finished.bad?`, <span style="color:#f0b6b2">${finished.bad} bad</span>`:''} counted</div>`:''}
+    <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
+      <div class="meta"><span>JOB ${esc(flat.job)}</span><span><b>BULK</b></span><span><b>${esc(String(flat.part).toUpperCase())}</b></span><span>${esc(box.qty)} guns</span></div></div>
+    <h2>Steps</h2>
+    ${nodes.map((n,i)=>`<div class="step ${st[i]==='counting'?'active':st[i]}"><div class="dot">${st[i]==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(n.stage)}<span class="lv">${n.level==='box'?'whole job':'this part'}</span></div><div class="st">${bkLine(n)}</div>${(n.proc>0&&!n.done)?bar(n):''}${(isLead()&&!n.done&&n.avail>0&&(!pick||pick.key!==n.key))?`<button class="big alt" style="margin-top:8px;padding:10px" data-bkrep="${esc(n.key)}">Report ${esc(n.stage)}</button>`:''}</div></div>`).join('')}`;
+}
+function openBulkReport(key){
+  const n=bkMine().find(x=>x.key===key); if(!n || n.done) return; const av=n.avail; if(av<1){ toast('Nothing is ready for '+n.stage+' yet'); return; }
+  const parts=(ctx.job&&ctx.job.parts)||[];
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Report progress · ${esc(n.stage)}</div><div class="dim">${av} can be counted now. <b>${n.proc} of ${n.pot} done so far.</b></div>
+    <label for="bkGood">Good</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer good">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="bkGood" value="${av}" min="0" max="${av}"><button type="button" data-stp="1" aria-label="One more good">+</button></div>
+    <label for="bkBad">Bad</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer bad">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="bkBad" value="0" min="0" max="${av}"><button type="button" data-stp="1" aria-label="One more bad">+</button></div>
+    <div id="bkDef" hidden>
+      ${n.level==='box'?`<label>Part that is bad<select id="bkPart"><option value="">— choose —</option>${parts.map(x=>`<option>${esc(x)}</option>`).join('')}<option value="(whole gun)">Whole gun</option></select></label>`:''}
+      <label>Defect reason<select id="bkReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>
+      <label>Note (optional)<input type="text" id="bkNote" maxlength="140"></label></div>
+    <div class="msg" id="bkMsg"></div>
+    <button class="big" id="bkSave">Save report</button><button class="big alt" id="bkCancel">Cancel</button></div></div>`;
+  const g=$('bkGood'), b=$('bkBad'), sync=()=>{ const gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0); $('bkDef').hidden=bv===0; $('bkSave').textContent=gv+bv>0?`Save report · ${gv+bv} counted`:'Save report'; };
+  g.addEventListener('input',sync); b.addEventListener('input',sync); sync();
+  $('bkCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('bkSave').addEventListener('click',()=>{ const gv=+g.value||0, bv=+b.value||0, reason=$('bkReason')?$('bkReason').value:'', part=$('bkPart')?$('bkPart').value:'', note=$('bkNote')?$('bkNote').value.trim():'';
+    if(gv+bv<1){ $('bkMsg').textContent='Enter how many are good or bad.'; return; }
+    if(gv+bv>av){ $('bkMsg').textContent='Only '+av+' can be counted now.'; return; }
+    if(bv>0 && !reason){ $('bkMsg').textContent='Pick a defect reason for the bad ones.'; return; }
+    if(bv>0 && n.level==='box' && !part){ $('bkMsg').textContent='Pick the part that is bad.'; return; }
+    $('bkSave').disabled=true;
+    guard(async()=>{ try{ await bulkReport(key, gv, bv, reason, part, note); }catch(e){ $('bkSave').disabled=false; throw e; } $('sheetHost').innerHTML=''; buzz(bv?'bad':'ok'); finished={stage:n.stage, good:gv, bad:bv}; render(); }); });
+}
+async function bulkReport(key, good, bad, reason, partSel, note){
+  let ru=null, stage='';
+  await runTransaction(db, async tx=>{
+    ru=null; const {fr, br, flat, box, sibs}=await loadFresh(tx);
+    if(box.stopped) throw new Error('This job was stopped. See a lead.');
+    const nodes=bulkNodes(box,sibs), n=nodes.find(x=>x.key===key); if(!n) throw new Error('This step is not on this job');
+    if(!isLead() && stationOf(n.stage)!==station) throw new Error('Set your station to '+stationOf(n.stage)+' first');
+    if(n.done) throw new Error(n.stage+' is already finished'); if(good<0||bad<0||good+bad<1) throw new Error('Enter how many are good or bad');
+    if(good+bad>n.avail) throw new Error('Only '+n.avail+' can be counted now. Refresh and try again.');
+    if(bad>0 && !reason) throw new Error('Pick a defect reason');
+    stage=n.stage; const before=new Map(); const snap=h=>before.set(h.id,JSON.stringify(h.stages||{})); snap(box); sibs.forEach(snap);
+    const now=new Date().toISOString(), prev=n.rec, h=n.holder; h.stages=h.stages||{};
+    h.stages[n.stage]={...(prev||{by:me.email, byName:me.name, start_at:now}), state:'in_progress', good:n.good+good, bad:n.bad+bad, reports:[...((prev&&prev.reports)||[]).slice(-80), {at:now, by:me.email, byName:me.name, good, bad}]};
+    bulkSettle(box,sibs);
+    const after=bulkNodes(box,sibs), self=after.find(x=>x.key===key), lastBox=after.filter(x=>x.level==='box').slice(-1)[0], upd=new Map();
+    const stagesDiff=holder=>{ const a=JSON.parse(before.get(holder.id)||'{}'), o={}; Object.entries(holder.stages||{}).forEach(([k,v])=>{ if(JSON.stringify(a[k])!==JSON.stringify(v)) o['stages.'+k]=v; }); return o; };
+    sibs.forEach(f=>{ const o=stagesDiff(f), lastN=after.filter(x=>x.level==='flat'&&x.holder.id===f.id).slice(-1)[0], allDone=after.filter(x=>x.level==='flat'&&x.holder.id===f.id).every(x=>x.done);
+      if(lastN) o.goodQty=lastN.good; o.status=allDone?'done':'in_progress'; if(f.id===(n.level==='flat'?n.holder.id:null)){ o.cur=self.done?null:n.stage; o.curBy=self.done?null:me.email; } upd.set('f:'+f.id,[doc(db,'flats',f.id),o]); });
+    { const o=stagesDiff(box); if(lastBox) o.goodQty=lastBox.good; else { const ls=after.filter(x=>x.level==='flat'); if(ls.length) o.goodQty=Math.min(...sibs.map(f=>{ const a=after.filter(x=>x.level==='flat'&&x.holder.id===f.id).slice(-1)[0]; return a?a.good:box.qty; })); }
+      o.status='in_progress'; if(n.level==='box'){ o.cur=self.done?null:n.stage; o.curBy=self.done?null:me.email; } upd.set('box',[br,o]); }
+    upd.forEach(([ref,o])=>{ if(Object.keys(o).length) tx.update(ref,o); });
+    const st=stationOf(n.stage), pk=pkey(me.email), pname=me.name||me.email, jobx=ctx.job||{}, skuCode=jobx.sku||'';
+    if(bad>0){ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), isFlat=n.level==='flat';
+      tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:MAKER_STATIONS.includes(st)?[{station:st,by:me.email,byName:me.name}]:[], job:flat.job, box:box.idx, boxLabel:box.label||'', flat:isFlat?n.holder.id:'', part:isFlat?n.holder.part:(partSel||'(whole gun)'),
+        sku:skuCode, design:jobx.design||'', stage:n.stage, level:isFlat?'flat':'box', qty_bad:bad, qty_good:n.good+good, reason, note:note||'', bulk:true, rework:(reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); }
+    ru={st:{[st]:{g:inc(good),b:inc(bad),q:inc(good+bad)}}, ppl:{[pk]:{name:pname, st:{[st]:{g:inc(good),b:inc(bad)}}}}, sku:{[slug(skuCode)]:{label:skuCode, design:jobx.design||'', bad:inc(bad), fin:inc(0)}}};
+    if(bad>0){ ru.rsn={[slug(reason)]:{label:reason, n:inc(bad), st:{[st]:inc(bad)}}}; if(MAKER_STATIONS.includes(st)) ru.cz={[st]:{[pk]:{name:pname, n:inc(bad)}}}; }
+    evSet(tx,'report',flat,n.stage,`good ${good} bad ${bad} · bulk${bad?' · '+reason:''}${self.done?' · step closed':''}`);
+  });
+  if(ru && feedsCompanyNumbers(ctx.job)) rollup(ru);
+  myDayWrite(stage, good, bad);
+}
+function bulkHome(){                              // bulk jobs with something to count at this station (or anywhere, when no station is picked)
+  const out=[], seenBox=new Set();
+  (myWork.bflats||[]).slice().sort((a,b)=>String(a.job).localeCompare(String(b.job))||a.n-b.n).forEach(f=>{
+    const box=(myWork.bboxes||[]).find(b=>b.job===f.job && b.idx===f.box); if(!box || box.stopped) return;
+    const sibs=(myWork.bflats||[]).filter(x=>x.job===f.job && x.box===f.box).sort((a,b)=>a.n-b.n);
+    const nodes=bulkNodes(box,sibs).filter(n=>(n.level==='flat'&&n.holder.id===f.id) || (n.level==='box'&&!seenBox.has(f.job+'|'+n.key)));
+    const rel=nodes.filter(n=>!n.done && (n.avail>0||n.proc>0) && (!station || stationOf(n.stage)===station));
+    nodes.forEach(n=>{ if(n.level==='box') seenBox.add(f.job+'|'+n.key); });
+    rel.forEach(n=>{ out.push(`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(n.stage)} · ${n.level==='flat'?esc(String(f.part).toUpperCase()):'WHOLE JOB'}</b><span class="tm">BULK</span></div>
+      <div class="dim">JOB ${esc(f.job)} · ${n.proc} of ${n.pot} done${n.avail>0?' · <b style="color:#7fd48c">'+n.avail+' ready</b>':' · nothing ready right now'}</div></a>
+      ${n.avail>0?`<a class="big fin" href="?f=${esc(f.id)}">Report progress</a>`:''}</div>`); });
+  });
+  return out.length?`<h2>Bulk jobs to count</h2>${out.join('')}`:'';
+}
+function homeStart(){
+  $('view').innerHTML=''; loadMyDay();
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.flats=a; render(); }, e=>console.error(e)));
+  unsubs.push(onSnapshot(query(collection(db,'boxes'), where('curBy','==',me.email)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.boxes=a; render(); }, e=>console.error(e)));
+  unsubs.push(onSnapshot(query(collection(db,'flats'), where('bulk','==',true), where('open','==',true)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.bflats=a; render(); }, e=>console.error(e)));
+  unsubs.push(onSnapshot(query(collection(db,'boxes'), where('bulk','==',true), where('open','==',true)), s=>{ const a=[]; s.forEach(d=>a.push(d.data())); myWork.bboxes=a; render(); }, e=>console.error(e)));
+  render();
+}
+
+// ---------- rendering ----------
+function setDock(act){ const bar=$('scanBar'); $('dockAct').innerHTML=act||''; bar.classList.toggle('withact',!!act); $('scanBtn').classList.toggle('alt', !!act || !!finished); }     // the one next action sits at the bottom, in thumb reach
+function render(){
+  if(!me) return;
+  if(!flatId && !boxId){
+    setDock(null);
+    const run=(o)=>{ const r=o&&o.stages&&o.cur?o.stages[o.cur]:null; return r&&r.start_at?r:null; };
+    const tm=r=>{ if(!r) return ''; const m=Math.round(workSec(Date.parse(r.start_at),Date.now())/60); return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' working'; };
+    const seenPool=new Set(), wipFlats=myWork.flats.filter(f=>{ if(f.bulk) return false; if(!f.pool_id) return true; if(seenPool.has(f.pool_id)) return false; seenPool.add(f.pool_id); return true; });
+    const items=[...wipFlats.map(f=>`<div class="card wip"><a href="?f=${esc(f.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">${esc(String(f.part).toUpperCase())}</b><span class="tm">${tm(run(f))}</span></div><div class="dim">${esc(f.cur)}</div><div class="dim">${f.pool_id?`JOB ${esc(f.job)} · BOXES ${esc(f.pool.range)} · SHARED FLAT ${f.pool.idx}/${f.pool.of}`:`JOB ${esc(f.job)} · BOX ${esc(f.boxLabel)} · FLAT ${f.n}/${f.of}`}</div></a><a class="big fin" href="?f=${esc(f.id)}&fin=1">Finish ${esc(f.cur)}</a></div>`),
+      ...myWork.boxes.filter(b=>!b.bulk).map(b=>`<div class="card wip"><a href="?b=${esc(b.id)}" style="display:block;color:inherit;text-decoration:none"><div class="top2"><b style="font-size:1.15rem">Whole box ${esc(b.label)}</b><span class="tm">${tm(run(b))}</span></div><div class="dim">${esc(b.cur)}</div><div class="dim">JOB ${esc(b.job)}</div></a><a class="big fin" href="?b=${esc(b.id)}&fin=1">Finish ${esc(b.cur)}</a></div>`)];
+    const bulkHtml=bulkHome();
+    $('view').innerHTML = `${bulkHtml}<h2>Your work in progress</h2>${items.join('') || '<div class="dim">Nothing started yet. Press Scan next flat and point the camera at the QR code on a flat label.</div>'}${fivesCard()}${dayHtml()}`;
+    return;
+  }
+  let {flat, box, sibs} = ctx; if(!flat || !box){ if(ctx.box===null && ctx.flat===null && sibs) {} return; }
+  if(ctx.pool){ if(!ctx.pool.ready){ $('view').innerHTML='<div class="dim">Loading the shared flat…</div>'; setDock(null); return; } flat=ctx.pool.vflat; box=ctx.pool.vbox; sibs=[]; }
+  if(box.stopped){ setDock(null); const jb0=ctx.job||{};
+    $('view').innerHTML=`<div class="banner bad" style="font-size:1.1rem">JOB STOPPED<div class="why">This job was stopped${jb0.stop_reason?': '+esc(jb0.stop_reason):''}. Do not work on it. See a lead.</div></div>
+      <div class="card"><div class="title">${esc(jb0.design||jb0.sku||'')}</div><div class="meta"><span>${jobWord(jb0)}${esc(flat.job)}</span><span>BOX ${esc(flat.boxLabel)}</span></div></div>`; return; }
+  if(boxId && box.bulk){ setDock(null); $('view').innerHTML='<div class="banner bad">This is a bulk job<div class="why">Scan a part label to count progress. There is no box label for bulk jobs.</div></div>'; return; }
+  if(flat.bulk){ renderBulk(); return; }
+  const L=ladder(flat, box), st=L.map((_,i)=>statusOf(i,L,flat,box,sibs));
+  { let act=null; for(let i=0;i<L.length && !act;i++){ const r=recOf(L[i],flat,box); if(flat.__pool && L[i].level==='box') continue;
+      if(st[i]==='active' && (r.by===me.email || isLead())) act=`<button class="big" data-finish="${esc(L[i].stage)}" data-level="${L[i].level}">Finish ${esc(L[i].stage)}</button>`;
+      else if(st[i]==='ready' && (isLead() || stationOf(L[i].stage)===station)) act=`<button class="big" data-start="${esc(L[i].stage)}" data-level="${L[i].level}">Start ${esc(L[i].stage)}</button>`; }
+    setDock(act); }
+  const myIdxs = station ? L.map((x,i)=>stationOf(x.stage)===station?i:-1).filter(i=>i>=0) : [];
+  const myIdx = station ? (myIdxs.length ? (myIdxs.find(i=>st[i]!=='done') ?? myIdxs[myIdxs.length-1]) : -1) : -2;
+  let banner='';
+  if(station && !finished){
+    let why='';
+    if(myIdx<0) why = boxId ? `A box scan is for the whole-box steps (Disassembly, Assembly, QC). Scan a flat label for ${station}.` : `This flat has no ${station} step.`;
+    else if(st[myIdx]==='done') why=`${station} is already done on this flat.`;
+    else if(st[myIdx]==='locked') why=whyLocked(myIdx,L,flat,box,sibs);
+    if(why){
+      const key=flat.id+'|'+station; if(((myIdx<0 && !boxId) || (myIdx>=0 && st[myIdx]==='locked')) && !blockedLogged.has(key)){ blockedLogged.add(key); buzz('bad'); logEvent('blocked', station, why); }
+      banner=`<div class="banner bad">FLAGGED — cannot start ${esc(station)}<div class="why">${esc(why)}</div>
+        ${isAdmin() && myIdx>=0 && st[myIdx]==='locked' ? `<button class="big danger" data-override="${esc(L[myIdx].stage)}">Admin override: start ${esc(L[myIdx].stage)} anyway</button>`:''}</div>`;
+    }else if(st[myIdx]==='ready' || st[myIdx]==='active'){ banner=`<div class="banner ok">Ready for ${esc(station)}.</div>`; }
+  }
+  const jb = ctx.job||{};
+  const qtyNow = effQtyView(flat, box, sibs);
+  const bomHtml = ctx.bom && (ctx.bom.description || (ctx.bom.colors||[]).length)
+    ? `<h2>BOM</h2><div class="card">${ctx.bom.description?`<div class="desc">${esc(ctx.bom.description)}</div>`:''}
+       ${(ctx.bom.colors||[]).length?`<table><tbody>${ctx.bom.colors.map(c=>`<tr><td class="code">${esc(c.code)}</td><td>${esc(c.name||'')}</td><td>${esc(c.part||'')}</td></tr>`).join('')}</tbody></table>`:''}</div>` : '';
+  $('view').innerHTML = `
+    ${banner}
+    ${boxId&&box.mm_hold?`<div class="banner" style="background:#231d3a;border:1px solid #5b46a8;color:#d9d0ff;font-weight:700">MISMATCH · held until a lead closes it<div class="why">${esc(box.mm_part||'')}${box.mm_belongs?' · belongs to '+esc(box.mm_belongs):''}${box.mm_note?' · '+esc(box.mm_note):''}</div></div>`:''}
+    ${flat.__pool?`<div class="banner" style="background:#2a2420;border:1px solid #6b4a1e;color:#e9c98f">Shared flat · one start and one finish covers boxes ${esc(flat.boxLabel)}<div class="why">Bad parts are taken off the last box first.</div></div>`:''}
+    ${jb.kind==='rework'?`<div class="banner warn">REWORK · original job ${esc((jb.origJobs||[]).join(', '))}</div>`:''}
+    ${jb.kind==='prototype'?`<div class="banner" style="background:#2a2740;border:1px solid #7f77dd;color:#afa9ec;font-weight:700">PROTOTYPE · not a production job<div class="why">${esc(jb.proto_name||'')}${jb.colors?' · colors: '+esc(jb.colors):''}</div></div>`:''}
+    ${jb.kind==='rma'?`<div class="banner" style="background:#12302a;border:1px solid #1d9e75;color:#5dcaa5;font-weight:700">RMA ${esc(jb.rma_no||'')} · SN ${esc(jb.serial||'')} · ${esc(jb.reason||'')}<div class="why">${jb.work==='repair'?'REPAIR: '+esc(jb.repair||'see a lead for the repair needed'):'REPAINT · match '+esc(jb.color||'the unit')}${jb.notes?' · '+esc(jb.notes):''}</div></div>`:''}
+    <div class="card"><div class="title">${esc(jb.design||jb.sku||'')}</div><div class="sub"><span class="code">${esc(jb.sku||'')}</span> ${esc([jb.mfr,jb.model].filter(Boolean).join(' '))}</div>
+      <div class="meta"><span>${jobWord(jb)}${esc(flat.job)}</span><span>${flat.__pool?'BOXES':'BOX'} ${esc(flat.boxLabel)}</span>${boxId?`<span>${flat.of} flat${flat.of===1?'':'s'}</span>${(box.cases||[]).length>1?`<span>cases ${esc(box.cases.map(c=>c.label+' ('+c.qty+')').join(', '))}</span>`:''}`:`<span>${flat.__pool?'SHARED FLAT':'FLAT'} ${flat.n}/${flat.of}</span><span><b>${esc(String(flat.part).toUpperCase())}</b></span>`}<span>${qtyNow} parts${qtyNow!==flat.qty?` (of ${flat.qty})`:''}</span></div></div>
+    ${finished ? `<div class="banner ok" style="font-size:1.05rem">✓ ${esc(finished.stage)} finished — good ${finished.good}${finished.bad?`, <span style="color:#f0b6b2">bad ${finished.bad}</span>`:''}</div>`:''}
+    ${stationPanels(L, st, flat, box)}
+    <h2>Steps</h2>
+    ${L.map((it,i)=>stepHtml(it,i,st[i],L,flat,box,sibs)).join('')}
+    ${boxId?flatsTable(sibs, box):''}
+    ${bomHtml}`;
+  if(finParam && ctx.sibs.length){ finParam=false;      // arrived from the Finish button on the home screen
+    const i=L.findIndex((x,k)=>st[k]==='active' && (recOf(x,flat,box).by===me.email || isLead())); if(i>=0) setTimeout(()=>openFinish(L[i].stage, L[i].level),0); }
+}
+function flatsTable(sibs, box){
+  const dis=(box.boxStages||{}).disassembly!==false && (rec(box,'Disassembly')||{}).state!=='done';
+  return `<h2>Flats in this box</h2>`+(sibs.length?sibs.map(f=>{
+    const nx=(f.route||[]).find(x=>(rec(f,x)||{}).state!=='done'), r=nx?rec(f,nx):null;
+    const line = !nx ? '✓ all steps done' : dis ? 'waiting for Disassembly' : (r && r.state==='in_progress') ? `${esc(nx)} in progress — ${esc(r.byName||r.by)}` : `next: ${esc(nx)}`;
+    return `<a class="card" style="display:block;color:inherit;text-decoration:none" href="?f=${esc(f.id)}"><b>${esc(f.part)}</b> · FLAT ${f.n}/${f.of} · ${gq(f)} parts<div class="dim">${line}</div></a>`; }).join(''):'<div class="dim">No flats found.</div>');
+}
+function stepHtml(it,i,s,L,flat,box,sibs){
+  const r=recOf(it,flat,box); let line='', btn='';
+  if(s==='done'){ line=`Done by ${esc(r.byName||r.by)} · ${esc(fmtT(r.end_at))} · good ${r.good}${r.bad?`, <b style="color:var(--bad)">bad ${r.bad}</b>`:''}${r.override?' · override':''}${(r.late||[]).length?` · <b style="color:var(--bad)">${r.late.reduce((n,x)=>n+x.qty,0)} reported later</b>`:''}`;
+    if(isLead() && (+r.good||0)>0) btn=`<button class="big alt rep" data-late="${esc(it.stage)}" style="min-height:40px;font-size:.9rem">Report bad guns found after this step</button>`; }
+  else if(s==='active'){ line=`In progress — ${esc(r.byName||r.by)} since ${esc(fmtT(r.start_at))}`;
+    if(r.by===me.email || isLead()) btn=`<button class="big alt rel" data-release="${esc(it.stage)}" style="min-height:48px;font-size:.95rem">Release — hand back so someone else can start</button>`; }
+  else if(s==='ready'){
+    if(!isLead() && stationOf(it.stage)!==station){ line = station ? `Ready — but you are set to ${esc(station)}. Change your station above to start ${esc(stationOf(it.stage))}.` : `Ready — pick your station above to start ${esc(it.stage)}.`; }
+    else if(flat.__pool && it.level==='box'){ line='Done on each box. Scan the box label for this step.'; }
+    else { line='Ready to start — use the button at the bottom'; } }
+  else line=esc(whyLocked(i,L,flat,box,sibs));
+  return `<div class="step ${s}"><div class="dot">${s==='done'?'✓':i+1}</div><div style="flex:1"><div class="nm">${esc(it.stage)}<span class="lv">${it.level==='box'?'whole box':'this flat'}</span></div><div class="st">${line}</div>${btn}</div></div>`;
+}
+
+// ---------- station instructions (written on the BOM card in the planner) ----------
+const noteImgOk = u => { u=String(u||'').trim(); return !!u && /^(https?:\/\/|photos\/)/i.test(u) && !/\.\.|\s/.test(u); };
+const notesOf = (bom, stage) => ((bom&&bom.station_notes)||[]).filter(n=>n && n.station===stationOf(stage) && (String(n.text||'').trim() || noteImgOk(n.img)));
+function notesForView(stage){          // QC with no picture of its own shows the Assembly picture
+  const list=notesOf(ctx.bom, stage).slice();
+  if(stationOf(stage)==='QC' && !list.some(n=>noteImgOk(n.img))){ const a=notesOf(ctx.bom,'Assembly').find(n=>noteImgOk(n.img)); if(a) list.push({station:'QC', text:a.text||'', img:a.img, imp:'info', when:'during', upd:a.upd, fromAssembly:true}); }
+  return list;
+}
+function noteCard(n){
+  const ctq=n.imp==='ctq', pic=['Assembly','QC'].includes(n.station) && noteImgOk(n.img);
+  const title = pic ? 'How it should look in the case' : esc(n.station)+' instructions for this SKU';
+  let when=''; if(n.upd){ const d=new Date(n.upd); if(!isNaN(d)) when=`<div class="dim ntd">Last changed by a lead on ${esc(d.toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</div>`; }
+  return `<div class="nt ${ctq?'ctq':''}"><div class="nth"><span class="ntag ${ctq?'c':'i'}">${ctq?'CTQ':'Info'}</span><span>${title}</span></div>
+    ${String(n.text||'').trim()?`<div class="ntx">${esc(String(n.text).trim())}</div>`:''}
+    ${noteImgOk(n.img)?`<div class="nimgbox"><img src="${esc(String(n.img).trim())}" alt="" data-nimg="1"></div>`:''}${when}</div>`;
+}
+document.addEventListener('error', e=>{ const i=e.target; if(i && i.dataset && i.dataset.nimg){ const b=i.closest('.nimgbox'); if(b) b.innerHTML='<div class="nofail">Picture would not load</div>'; } }, true);
+document.addEventListener('click', e=>{ const i=e.target.closest && e.target.closest('.nimgbox img'); if(i){ $('ntLb').querySelector('img').src=i.src; $('ntLb').classList.add('on'); } else if(e.target.closest && e.target.closest('#ntLb')) $('ntLb').classList.remove('on'); });
+function stationPanels(L, st, flat, box){      // notes for the step in progress, and notes marked "while working" for a step that is ready here
+  const out=[], seen=new Set();
+  L.forEach((it,i)=>{ const stn=stationOf(it.stage); if(seen.has(stn)) return; const s=st[i], mine=isLead()||stn===station;
+    if(s==='active') { seen.add(stn); notesForView(it.stage).forEach(n=>out.push(noteCard(n))); }
+    else if(s==='ready' && mine){ seen.add(stn); notesForView(it.stage).filter(n=>n.imp!=='ctq' && n.when==='during').forEach(n=>out.push(noteCard(n))); } });
+  return out.join('');
+}
+async function freshNotes(stage){            // read at the moment of Start, so a CTQ note written a minute ago is never missed
+  if(!ctx.job) throw new Error('Still loading. Try again in a moment.');
+  const sku=ctx.job.sku; if(!sku) return [];
+  try{ const b=await getDoc(doc(db,'bom_cards',encId(sku))); ctx.bom=b.exists()?b.data():{}; cset('bom_'+sku, ctx.bom); }
+  catch(e){ console.error(e); throw new Error('Could not load the station instructions. Check your connection and try again.'); }
+  return notesOf(ctx.bom, stage);
+}
+async function startFlow(stage){
+  const notes=(await freshNotes(stage)).filter(n=>n.imp==='ctq' || n.when!=='during');
+  if(!notes.length){ await doStart(stage,null); buzz('ok'); toast(stage+' started'); return; }
+  const ctq=notes.filter(n=>n.imp==='ctq'), isC=ctq.length>0;
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in">${notes.map(noteCard).join('')}
+    <button class="big" id="ntGo">${isC?'I have read this and I am ready':'Got it. Start '+esc(stage)}</button>
+    ${isC?'<div class="dim" style="text-align:center;margin-top:6px">Your name and the time are saved when you tap. The step starts right after.</div>':''}
+    <button class="big alt" id="ntCancel" style="min-height:48px;font-size:.95rem">Cancel</button></div></div>`;
+  $('ntCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('ntGo').addEventListener('click',async()=>{ const b=$('ntGo'); b.disabled=true;
+    try{ await doStart(stage,null,isC?{n:ctq.length, v:ctq.map(x=>x.upd||'').join(',')}:null); $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' started'); render(); }
+    catch(e){ console.error(e); buzz('bad'); toast(e&&e.message&&!/permission/i.test(e.message)?e.message:(e&&e.code==='permission-denied'?'Not allowed for your role':'Could not save. Try again.')); b.disabled=false; } });
+}
+
+// ---------- actions ----------
+async function logEvent(type, stage, detail){
+  const {flat}=ctx; if(!flat||!me) return;
+  try{ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await setDoc(doc(db, type==='blocked'?'blocked_scans':'events', id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); }
+  catch(e){ console.error('event not saved', e); }
+}
+const evSet = (tx, type, flat, stage, detail) => { const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  tx.set(doc(db,'events',id),{id, at:new Date().toISOString(), by:me.email, byName:me.name, type, job:flat.job, box:flat.box, flat:flat.id, stage, detail:detail||''}); };
+
+async function loadFresh(tx){
+  if(boxId){
+    const br=doc(db,'boxes',boxId), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
+    const box=bs.data(), sibs=[]; if(box.stopped) throw new Error('This job was stopped. See a lead.');
+    for(let n=1;n<=box.nFlats;n++){ const s=await tx.get(doc(db,'flats',box.job+'-'+box.idx+'-'+n)); if(s.exists()) sibs.push(s.data()); }
+    return {fr:null, br, flat:pseudoFlat(box), box, sibs};
+  }
+  const fr=doc(db,'flats',flatId), fs=await tx.get(fr); if(!fs.exists()) throw new Error('Flat not found');
+  const flat=fs.data(), br=doc(db,'boxes',flat.job+'-'+flat.box), bs=await tx.get(br); if(!bs.exists()) throw new Error('Box not found');
+  const box=bs.data(), sibs=[]; if(box.stopped) throw new Error('This job was stopped. See a lead.');
+  for(let n=1;n<=box.nFlats;n++){ if(n===flat.n) sibs.push(flat); else { const s=await tx.get(doc(db,'flats',flat.job+'-'+flat.box+'-'+n)); if(s.exists()) sibs.push(s.data()); } }
+  return {fr, br, flat, box, sibs};
+}
+async function doStart(stage, override, ctq){
+  if(ctx.pool) return poolStart(stage, override, ctq);
+  if(!isLead() && stationOf(stage)!==station) throw new Error('Set your station to '+stationOf(stage)+' first');
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null;
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage);
+    if(i<0) throw new Error('This flat has no '+stage+' step');
+    const s=statusOf(i,L,flat,box,sibs);
+    if(s!=='ready' && !(override && isAdmin() && s==='locked')) throw new Error(s==='locked'?whyLocked(i,L,flat,box,sibs):'Already started');
+    const r={state:'in_progress', by:me.email, byName:me.name, start_at:new Date().toISOString()}; if(override) r.override={by:me.email, reason:override}; if(ctq) r.ctq={by:me.email, byName:me.name||'', at:r.start_at, n:ctq.n, v:ctq.v};
+    { const prev=recOf(L[i],flat,box); if(prev && prev.history) r.history=prev.history; }      // keep who had it before a release
+    if(L[i].level==='box') tx.update(br,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
+    else tx.update(fr,{['stages.'+stage]:r, cur:stage, curBy:me.email, status:'in_progress'});
+    evSet(tx, override?'override':'start', flat, stage, (override||'')+(ctq?(override?' · ':'')+'CTQ note confirmed':''));
+    { const ends=[], add=o=>Object.values((o&&o.stages)||{}).forEach(x=>{ if(x&&x.state==='done'&&x.end_at) ends.push(Date.parse(x.end_at)); });
+      add(flat); add(box); if(L[i].level==='box') sibs.forEach(add);
+      const st=stationOf(stage); ru={};
+      if(ends.length){ const last=Math.max(...ends), raw=(Date.parse(r.start_at)-last)/1000; if(raw>0 && raw<7*86400) { const ws=Math.round(workSec(last,Date.parse(r.start_at))); ru.wait={[st]:{sec:inc(ws), n:inc(1)}}; if(st==='Paint') ru.vw={[vsKey(stage)]:{sec:inc(ws), n:inc(1)}}; } }
+      if(override) ru.ovr={[st]:inc(1)}; }
+  });
+  if(ru && Object.keys(ru).length && feedsCompanyNumbers(ctx.job)) rollup(ru);
+}
+async function doRelease(stage, why){        // hands an in-progress step back to "ready"; the earlier start stays in the history
+  if(ctx.pool) return poolRelease(stage, why);
+  await runTransaction(db, async tx=>{
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+    if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can release this step');
+    const now=new Date().toISOString(), rel={state:'released', history:[...(r.history||[]), {by:r.by, byName:r.byName||'', start_at:r.start_at, released_at:now, released_by:me.email, why:why||''}]};
+    if(L[i].level==='box') tx.update(br,{['stages.'+stage]:rel, cur:null, curBy:null});
+    else tx.update(fr,{['stages.'+stage]:rel, cur:null, curBy:null});
+    evSet(tx,'release',flat,stage,(why||'')+(r.by!==me.email?' (released by lead, started by '+(r.byName||r.by)+')':''));
+  });
+  if(feedsCompanyNumbers(ctx.job)) rollup({rel:{[stationOf(stage)]:inc(1)}});
+}
+async function doFinish(stage, good, bad, reason, note, lines, held, holdWhy, mm){
+  held=+held||0;
+  if(ctx.pool){ if(held>0) throw new Error('Parts on a shared flat cannot be held. Finish the good ones, or release the step.'); return poolFinish(stage, good, bad, reason, note); }
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null;
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='in_progress') throw new Error('This step is not in progress');
+    if(r.by!==me.email && !isLead()) throw new Error('Only '+(r.byName||r.by)+' or a lead can finish this step');
+    const qty=effQty(L[i],flat,box,sibs); if(good<0||bad<0||held<0||good+bad+held!==qty) throw new Error('Good + bad'+(held?' + held':'')+' must equal '+qty);
+    const isBox=L[i].level==='box';
+    if(held>0){ if(!HOLD_REASONS.includes(holdWhy) && !(holdWhy===MM_REASON && isBox && stage==='Assembly')) throw new Error('Pick why the units are held'); if(holdWhy===MM_REASON && !(mm && mm.part)) throw new Error('Pick the part that does not match the box'); if(isBox && stage!=='Assembly' && stage!=='QC') throw new Error('Units can only be held at Assembly, QC or a flat step'); }
+    let defs=[];
+    if(bad>0){
+      defs = isBox ? (lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':l.part, reason:l.reason})) : [{qty:bad, part:flat.part, reason}];
+      if(!defs.length || defs.some(d=>!d.reason)) throw new Error('Pick a defect reason');
+      if(defs.some(d=>!d.part)) throw new Error('Pick which part is bad');
+      if(defs.some(d=>d.qty<=0) || defs.reduce((n,d)=>n+d.qty,0)!==bad) throw new Error('The defect quantities must add up to '+bad);
+    }
+    const reasons=[...new Set(defs.map(d=>d.reason))].join('; ');
+    const done={...r, state:'done', end_at:new Date().toISOString(), good, bad, reason:reasons, note:bad>0?(note||''):'', finished_by:me.email, ...(held>0?{held, hold_reason:holdWhy}:{})};
+    if(isBox){
+      const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
+      const upd={['stages.'+stage]:done, cur:null, curBy:null, status: L[L.length-1].stage===stage?'done':'in_progress'};
+      upd.goodQty = (stage==='Assembly'||stage==='QC') ? good : gq(box)-mfr;
+      tx.update(br, upd);
+      if(stage==='Disassembly') sibs.forEach(f=>{ const sub=defs.filter(d=>d.part==='(whole gun)'||d.part===f.part).reduce((n,d)=>n+d.qty,0); if(sub>0) tx.update(doc(db,'flats',f.id),{goodQty:gq(f)-sub}); });
+    }else{
+      const last=(flat.route||[]).every(s=>s===stage || (rec(flat,s)||{}).state==='done');
+      tx.update(fr,{['stages.'+stage]:done, cur:null, curBy:null, goodQty:good, status:last?'done':'in_progress'});
+    }
+    const st=stationOf(stage), pk=pkey(r.by), pname=r.byName||r.by||'', secRaw=r.start_at?(Date.parse(done.end_at)-Date.parse(r.start_at))/1000:0, sec=Math.max(0,Math.min(r.start_at?(()=>{ const w=workSec(Date.parse(r.start_at),Date.parse(done.end_at)); return w>0?w:(secRaw>0&&secRaw<21600?secRaw:0); })():0,21600));   // shift time minus breaks; a step done entirely outside shift hours (overtime) keeps its real time
+    const finalStep=isBox && L[L.length-1].stage===stage, skuCode=(ctx.job||{}).sku||'', cz={}, rsn={};
+    const makers=d=>{ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!MAKER_STATIONS.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
+      if(d.part==='(whole gun)') return out;
+      if(isBox) sibs.filter(f=>f.part===d.part).forEach(f=>Object.entries(f.stages||{}).forEach(([k,x])=>{ if(x&&x.state==='done') add(stationOf(k),x.by,x.byName); }));
+      else add(st,r.by,r.byName); return out; };
+    defs.forEach(d=>{ const o=rsn[slug(d.reason)]=rsn[slug(d.reason)]||{label:d.reason,n:0}; o.n+=d.qty; });
+    const ruRsn={}; Object.entries(rsn).forEach(([k,o])=>{ ruRsn[k]={label:o.label, n:inc(o.n), st:{[st]:inc(o.n)}}; });
+    defs.forEach(d=>{ makers(d).forEach(m=>{ const k=pkey(m.by); cz[m.station]=cz[m.station]||{}; cz[m.station][k]={name:m.byName, n:inc(d.qty)}; }); });
+    ru={st:{[st]:{g:inc(good),b:inc(bad),n:inc(1),q:inc(good+bad),sec:inc(Math.round(sec))}}, ppl:{[pk]:{name:pname, st:{[st]:{g:inc(good),b:inc(bad),n:inc(1)}}}},
+        sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(bad), fin:inc(finalStep?good:0)}}};
+    if(finalStep) ru.fin=inc(good);
+    if(Object.keys(ruRsn).length) ru.rsn=ruRsn;
+    if(Object.keys(cz).length) ru.cz=cz;
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{n:inc(1), sec:inc(Math.round(sec)), g:inc(good), b:inc(bad)}}};      // prototypes and RMAs are counted on their own, not in yield, waits or delivery
+    else if(st==='Paint') ru.vs={[vsKey(stage)]:{g:inc(good), b:inc(bad), n:inc(1), sec:inc(Math.round(sec))}};
+    if(held>0 && feedsCompanyNumbers(ctx.job)) ru.held={[slug(holdWhy)]:{label:holdWhy, u:inc(held), n:inc(1)}};
+    if(held>0 && holdWhy===MM_REASON && feedsCompanyNumbers(ctx.job)) ru.mm={rep:{u:inc(held), n:inc(1)}};
+    if(held>0){ const sid='S'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);       // the units stay where they are until a lead approves a split label
+      tx.set(doc(db,'split_requests',sid),{id:sid, status:'waiting', at:done.end_at, by:me.email, byName:me.name, job:flat.job, box:box.idx, boxLabel:flat.boxLabel||box.label, level:L[i].level, flat:isBox?'':flat.id, n:isBox?0:flat.n, of:isBox?box.nFlats:flat.of, part:isBox?'':flat.part, stage, qty:held, of_qty:qty, reason:holdWhy, start_at:r.start_at||'', design:(ctx.job||{}).design||'', sku:(ctx.job||{}).sku||'', jkind:kindOf(ctx.job), ...(holdWhy===MM_REASON?{kind:'mismatch', mm_part:mm.part, mm_belongs:mm.belongs||'', mm_note:mm.note||''}:{})}); }
+    defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+      tx.set(doc(db,'defects',id),{id, at:done.end_at, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
+        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:good, reason:d.reason, note:note||'', rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
+    evSet(tx,'finish',flat,stage,`good ${good} bad ${bad}${held?' held '+held+' ('+holdWhy+')':''}${bad?' · '+defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', '):''}`);
+  });
+  if(ru) rollup(ru);
+  myDayWrite(stage, good, bad);
+}
+window.__scan = {doStart, doFinish, doRelease, doReport, workSec, setShift:s=>{SHIFT=s;}, fivesSend, openFives};
+
+// ---------- 5S tool check: optional, Disassembly and Assembly only. A missing tool becomes an alert the admins see on the SQDC page ----------
+const FIVES_STATIONS=['Disassembly','Assembly'];
+const FIVES_DEFAULT=['Ball peen hammer','Nylon / brass hammer','Flathead screwdriver','Bit driver with T10 bit','1/16 roll pin punch','3/32 roll pin punch','5/64 roll pin punch','Brass punch','90 degree pick','Bluing bottle','Oil bottle','Q-tips','Donut','Armorer mat','Needle nose pliers','1.5 mm hex wrench','Glock front sight tool'];
+const fivesSlug=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'tool';
+const fivesId=(st,t)=>fivesSlug(st)+'__'+fivesSlug(t);          // one alert document per station and tool, so the same tool cannot be reported twice
+const fvWhen=iso=>{ const d=new Date(iso); if(isNaN(d)) return ''; const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); return d.toDateString()===new Date().toDateString() ? 'today '+t : d.toLocaleDateString([], {month:'short',day:'numeric'})+' '+t; };
+const fivesCard=()=> FIVES_STATIONS.includes(station) ? `<div class="card fvcard"><div class="top2"><b style="font-size:1.1rem">5S tool check</b><span class="dim">optional</span></div><div class="dim">Missing a tool at ${esc(station)}? Check the bench and let the admins know.</div><button class="big alt" data-fives="1">Start 5S check</button></div>` : '';
+async function openFives(){
+  const st=station; if(!me || !FIVES_STATIONS.includes(st)) return;
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="dim">Loading the tool list…</div></div></div>`;
+  let list=FIVES_DEFAULT.slice(), open={};
+  try{
+    const [ls, as]=await Promise.all([getDoc(doc(db,'settings','fives')), getDocs(query(collection(db,'fives_alerts'), where('status','==','open')))]);
+    if(ls.exists() && Array.isArray(ls.data().list)){ const l=ls.data().list.map(x=>String(x).trim()).filter(Boolean); if(l.length) list=l; }
+    as.forEach(d=>{ const a=d.data(); if(a && a.station===st) open[fivesSlug(a.tool)]=a; });
+  }catch(e){ console.error(e); $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="banner bad">Could not load the check<div class="why">${esc(e&&e.code==='permission-denied'?'You do not have access.':'Check your connection and try again.')}</div></div><button class="big alt" id="fvClose">Close</button></div></div>`; $('fvClose').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; }); return; }
+  const rows=list.map((t,i)=>{ const o=open[fivesSlug(t)];
+    return o ? `<div class="fvrow m" data-open="1"><span class="n">${esc(t)}<small>Already reported · ${esc(o.byName||o.by||'')} · ${esc(fvWhen(o.at))}</small></span><span class="fvtag">Reported</span></div>`
+             : `<div class="fvrow" data-i="${i}"><span class="n">${esc(t)}</span><div class="fvseg"><button type="button" class="ok on" data-fv="ok">Here</button><button type="button" class="no" data-fv="miss">Missing</button></div></div>`; }).join('');
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">5S tool check · ${esc(st)}</div><div class="dim">Tap <b>Missing</b> for anything you cannot find. Everything else counts as here.</div>
+    ${rows}
+    <label for="fvNote" style="margin-top:12px">Note for the admins (optional)</label><input type="text" id="fvNote" maxlength="200" placeholder="For example: not on the bench">
+    <div class="fvfoot"><div class="msg" id="fvMsg"></div><button class="big" id="fvSend">Send 5S check</button><button class="big alt" id="fvCancel">Cancel</button></div></div></div>`;
+  const miss=()=>[...document.querySelectorAll('#sheetHost .fvrow[data-i]')].filter(r=>r.querySelector('.no.on')).map(r=>list[+r.dataset.i]);
+  const sync=()=>{ const n=miss().length; $('fvSend').textContent=n?`Send 5S check · ${n} missing`:'Send 5S check · all here'; };
+  $('sheetHost').querySelector('.sheet').addEventListener('click',e=>{ const b=e.target.closest('button[data-fv]'); if(!b) return; const row=b.closest('.fvrow'), miss1=b.dataset.fv==='miss';
+    row.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); row.classList.toggle('m',miss1); sync(); });
+  sync();
+  $('fvCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('fvSend').addEventListener('click',()=>{ const mlist=miss(), note=$('fvNote').value.trim().slice(0,200); $('fvSend').disabled=true; $('fvCancel').disabled=true;
+    guard(async()=>{ let r; try{ r=await fivesSend(st,list,mlist,note); }catch(e){ $('fvSend').disabled=false; $('fvCancel').disabled=false; throw e; }
+      $('sheetHost').innerHTML=''; buzz(r.reported.length?'bad':'ok');
+      toast(r.reported.length ? `5S check sent · ${r.reported.length} reported missing` : (r.dup.length ? '5S check sent · already reported' : '5S check sent · all tools here')); }); });
+}
+async function fivesSend(st, list, missing, note){
+  const now=new Date().toISOString(), d0=new Date(), ym=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0');
+  const reported=[], dup=[];
+  await runTransaction(db, async tx=>{
+    reported.length=0; dup.length=0;
+    const refs=missing.map(t=>doc(db,'fives_alerts',fivesId(st,t))), snaps=[];
+    for(const r of refs) snaps.push(await tx.get(r));                         // every read comes before the first write
+    missing.forEach((t,i)=>{ const s=snaps[i];
+      if(s.exists() && s.data().status==='open'){ dup.push(t); return; }      // somebody reported it a moment ago
+      tx.set(refs[i], {id:refs[i].id, station:st, tool:t, status:'open', by:me.email, byName:me.name||me.email, at:now, note:note||'', resolved_by:'', resolved_at:''}); reported.push(t); });
+    const cid='C'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    tx.set(doc(db,'fives_checks',cid), {id:cid, station:st, by:me.email, byName:me.name||me.email, at:now, total:list.length, missing:missing.slice(), new_missing:reported.slice(), note:note||''});
+    tx.set(doc(db,'fives_state',fivesSlug(st)), {station:st, last_at:now, last_by:me.email, last_byName:me.name||me.email, last_missing:missing.length, months:{[ym]:increment(1)}}, {merge:true});
+  });
+  return {reported, dup};
+}
+
+const guard = async (fn) => { try{ await fn(); }catch(e){ console.error(e); buzz('bad'); toast(e && e.message && !/permission/i.test(e.message) ? e.message : (e && e.code==='permission-denied' ? 'Not allowed for your role' : 'Could not save — try again')); } };
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.start) guard(()=>startFlow(t.dataset.start));
+  else if(t.dataset.finish) openFinish(t.dataset.finish, t.dataset.level);
+  else if(t.dataset.bkrep) openBulkReport(t.dataset.bkrep);
+  else if(t.dataset.fives) openFives();
+  else if(t.dataset.stp){ const inp=t.closest('.stp').querySelector('input'), mn=inp.min!==''?+inp.min:0, mx=inp.max!==''?+inp.max:Infinity;
+    inp.value=Math.min(mx,Math.max(mn,(+inp.value||0)+(+t.dataset.stp))); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true})); }
+  else if(t.dataset.late) openLate(t.dataset.late);
+  else if(t.dataset.release){ const why=prompt('Release '+t.dataset.release+' so someone else can start it? Add a short reason (optional).'); if(why!==null) guard(async()=>{ await doRelease(t.dataset.release, why.trim()); toast(t.dataset.release+' released'); render(); }); }
+  else if(t.dataset.override){ const why=prompt('Reason for overriding '+t.dataset.override+'? (required)'); if(why && why.trim()) guard(async()=>{ await doStart(t.dataset.override, why.trim()); toast('Override recorded'); }); else toast('An override needs a reason'); }
+});
+
+// ---------- lead/admin: report bad guns on a step that was already finished ----------
+async function doReport(stage, lines, note){
+  if(!isLead()) throw new Error('Only leads and admins can do this');
+  let ru=null;
+  await runTransaction(db, async tx=>{
+    ru=null;
+    const {fr, br, flat, box, sibs}=await loadFresh(tx); const L=ladder(flat,box), i=L.findIndex(x=>x.stage===stage); if(i<0) throw new Error('No such step');
+    const r=recOf(L[i],flat,box); if(!r || r.state!=='done') throw new Error('This step is not finished');
+    const isBox=L[i].level==='box';
+    const defs=(lines||[]).map(l=>({qty:+l.qty||0, part:l.reason==='Manufacturer Defect'?'(whole gun)':(isBox?l.part:flat.part), reason:l.reason}));
+    const total=defs.reduce((n,d)=>n+d.qty,0);
+    if(!defs.length || defs.some(d=>!d.reason)) throw new Error('Pick a defect reason');
+    if(defs.some(d=>!d.part)) throw new Error('Pick which part is bad');
+    if(defs.some(d=>d.qty<=0) || total<=0) throw new Error('Enter how many are bad');
+    if(total>(+r.good||0)) throw new Error('Only '+(+r.good||0)+' good guns are left on this step');
+    const now=new Date().toISOString(), reasons=[...new Set(defs.map(d=>d.reason))].join('; ');
+    const late=[...(r.late||[]), {at:now, by:me.email, byName:me.name, qty:total, reasons, note:note||''}];
+    const upd={...r, good:(+r.good||0)-total, bad:(+r.bad||0)+total, late, reason:[r.reason,reasons].filter(Boolean).join('; ')};
+    const mfr=defs.filter(d=>d.part==='(whole gun)').reduce((n,d)=>n+d.qty,0);
+    if(isBox){ const bu={['stages.'+stage]:upd, goodQty:Math.max(0,gq(box)-total)}; tx.update(br,bu);
+      if(stage==='Disassembly') sibs.forEach(f=>{ const sub=defs.filter(d=>d.part==='(whole gun)'||d.part===f.part).reduce((n,d)=>n+d.qty,0); if(sub>0) tx.update(doc(db,'flats',f.id),{goodQty:Math.max(0,gq(f)-sub)}); }); }
+    else tx.update(fr,{['stages.'+stage]:upd, goodQty:Math.max(0,gq(flat)-total)});
+    const st=stationOf(stage), finalStep=isBox && L[L.length-1].stage===stage, skuCode=(ctx.job||{}).sku||'', cz={}, rsn={};
+    const makers=d=>{ const out=[], seen={}; const add=(s,by,nm)=>{ if(!by||!MAKER_STATIONS.includes(s)||seen[s+by]) return; seen[s+by]=1; out.push({station:s,by,byName:nm||by}); };
+      if(d.part==='(whole gun)') return out;
+      if(isBox) sibs.filter(f=>f.part===d.part).forEach(f=>Object.entries(f.stages||{}).forEach(([k,x])=>{ if(x&&x.state==='done') add(stationOf(k),x.by,x.byName); }));
+      else add(st,r.by,r.byName); return out; };
+    defs.forEach(d=>{ const o=rsn[slug(d.reason)]=rsn[slug(d.reason)]||{label:d.reason,n:0}; o.n+=d.qty; });
+    const ruRsn={}; Object.entries(rsn).forEach(([k,o])=>{ ruRsn[k]={label:o.label, n:inc(o.n), st:{[st]:inc(o.n)}}; });
+    defs.forEach(d=>{ makers(d).forEach(m=>{ const k=pkey(m.by); cz[m.station]=cz[m.station]||{}; cz[m.station][k]={name:m.byName, n:inc(d.qty)}; }); });
+    ru={st:{[st]:{g:inc(-total),b:inc(total)}}, sku:{[slug(skuCode)]:{label:skuCode, design:(ctx.job||{}).design||'', bad:inc(total), fin:inc(finalStep?-total:0)}}, rsn:ruRsn};
+    if(finalStep) ru.fin=inc(-total);
+    if(!feedsCompanyNumbers(ctx.job)) ru={kinds:{[kindOf(ctx.job)]:{g:inc(-total), b:inc(total)}}};
+    if(Object.keys(cz).length) ru.cz=cz;
+    defs.forEach((d,k)=>{ const id='D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+k;
+      tx.set(doc(db,'defects',id),{id, at:now, by:me.email, byName:me.name, made_by:makers(d), job:flat.job, box:flat.box, boxLabel:flat.boxLabel||box.label, flat:isBox?'':flat.id, part:d.part,
+        sku:(ctx.job||{}).sku||'', design:(ctx.job||{}).design||'', stage, level:L[i].level, qty_bad:d.qty, qty_good:upd.good, reason:d.reason, note:note||'', late:true, reported_by:me.email, rework:(d.reason==='Manufacturer Defect'?'return_to_mfr':'waiting')}); });
+    evSet(tx,'late_defect',flat,stage,`${total} bad found after finish: ${defs.map(d=>d.qty+' '+d.part+' '+d.reason).join(', ')}`);
+  });
+  if(ru) rollup(ru);
+}
+function openLate(stage){
+  const {flat,box,sibs}=ctx, L=ladder(flat,box), it=L.find(x=>x.stage===stage), r=recOf(it,flat,box), isBox=it.level==='box', good=+r.good||0;
+  const parts=(ctx.job&&ctx.job.parts)||[]; let lines=[{qty:1,part:isBox&&parts.length===1?parts[0]:'',reason:''}];
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Report bad guns · ${esc(stage)}</div>
+    <div class="dim">${esc(stage)} was finished with ${good} good. Add the ones found bad afterwards. They go to Rework waiting and the step's good count drops.</div>
+    <div id="ltLines"></div><button class="big alt" id="ltAdd" style="min-height:40px;font-size:.9rem">+ Add another reason${isBox?' or part':''}</button>
+    <label>Note (optional)<input type="text" id="ltNote" maxlength="140"></label><div class="msg" id="ltMsg"></div>
+    <button class="big" id="ltSave">Report</button><button class="big alt" id="ltCancel">Cancel</button></div></div>`;
+  const draw=()=>{ $('ltLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0"><label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1" max="${good}"><button type="button" data-stp="1" aria-label="One more">+</button></div><div>
+      ${isBox?`<label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:`<div class="dim">${esc(flat.part)}</div>`}</div>
+      <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      ${lines.length>1?`<button class="big alt" data-ltrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
+  draw();
+  $('ltLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') draw(); });
+  $('ltLines').addEventListener('click',e=>{ const t=e.target.closest('[data-ltrm]'); if(t){ lines.splice(+t.dataset.ltrm,1); draw(); } });
+  $('ltAdd').addEventListener('click',()=>{ lines.push({qty:1,part:'',reason:''}); draw(); });
+  $('ltCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('ltSave').addEventListener('click',()=>{
+    if(lines.some(l=>!l.reason)){ $('ltMsg').textContent='Pick a reason on every line.'; return; }
+    if(isBox && lines.some(l=>l.reason!=='Manufacturer Defect' && !l.part)){ $('ltMsg').textContent='Pick the part on every line.'; return; }
+    const tot=lines.reduce((n,l)=>n+(+l.qty||0),0); if(lines.some(l=>!(+l.qty>0))||tot>good){ $('ltMsg').textContent='Enter a quantity on every line, no more than '+good+' in total.'; return; }
+    $('ltSave').disabled=true;
+    guard(async()=>{ await doReport(stage,lines,$('ltNote').value.trim()); $('sheetHost').innerHTML=''; toast(tot+' reported to Rework waiting'); }).finally(()=>{ const s=$('ltSave'); if(s) s.disabled=false; });
+  });
+}
+function openFinish(stage, level){
+  const V=ctx.pool?{flat:ctx.pool.vflat, box:ctx.pool.vbox, sibs:[]}:ctx, {flat,box,sibs}=V, L=ladder(flat,box), it=L.find(x=>x.stage===stage), qty=effQty(it,flat,box,sibs), isBox=it.level==='box';
+  const parts=(ctx.job&&ctx.job.parts)||[];
+  let lines=[{qty:0,part:'',reason:''}];
+  $('sheetHost').innerHTML=`<div class="sheet"><div class="in"><div class="title">Finish ${esc(stage)}</div><div class="dim">${qty} guns went in. How many came out good?</div>
+    <label for="fnGood">Good</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer good">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnGood" value="${qty}" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more good">+</button></div>
+    <label for="fnBad">Bad</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer bad">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnBad" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more bad">+</button></div>
+    <label for="fnHeld">Held <span class="dim">(not finished, not bad)</span></label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer held">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" id="fnHeld" value="0" min="0" max="${qty}"><button type="button" data-stp="1" aria-label="One more held">+</button></div>
+    <div id="fnHold" class="card" hidden style="border-color:#b8871f;background:#2d2410"><b style="color:#f5c04a" id="fnHoldT"></b><div class="dim" id="fnHoldHint">They stay here. A lead approves a split label.</div>
+      <label>Why are they held?<select id="fnHoldWhy"><option value="">— choose —</option>${[...HOLD_REASONS, ...(isBox&&stage==='Assembly'?[MM_REASON]:[])].map(h=>`<option>${esc(h)}</option>`).join('')}</select></label>
+      <div id="fnMm" hidden><label>Which part doesn't match the box?<select id="fnMmPart"><option value="">— choose —</option>${[...new Set((ctx.sibs||[]).map(f=>f.part))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+        <label>Belongs to box (if you know)<input type="text" id="fnMmBel" maxlength="40" placeholder="Box number or job"></label>
+        <label>Note (serial numbers, where you found them)<input type="text" id="fnMmNote" maxlength="200"></label></div></div>
+    <div id="fnPool" class="dim" hidden style="margin-top:8px"></div>
+    <div id="fnDef" hidden>
+      ${isBox?'<div class="dim" style="margin-top:10px">Which part is bad, and why? Add a line for each different part or reason.</div><div id="fnLines"></div><button class="big alt" id="fnAdd" style="min-height:40px;font-size:.9rem">+ Add another part or reason</button>'
+        :`<label>Defect reason<select id="fnReason"><option value="">— choose —</option>${defects.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`}
+      <label>Note (optional)<input type="text" id="fnNote" maxlength="140"></label></div>
+    <div class="msg" id="fnMsg"></div>
+    <button class="big" id="fnSave">Save &amp; finish</button><button class="big alt" id="fnCancel">Cancel</button></div></div>`;
+  const g=$('fnGood'), b=$('fnBad'), h=$('fnHeld'), canHold=!ctx.pool && (!isBox || stage==='Assembly' || stage==='QC'); if(!canHold){ h.closest('.stp').previousElementSibling.hidden=true; h.closest('.stp').hidden=true; }
+  const drawLines=()=>{ if(!isBox) return; $('fnLines').innerHTML=lines.map((l,i)=>`<div class="card" style="padding:8px;margin:6px 0">
+      <label>How many</label><div class="stp"><button type="button" data-stp="-1" aria-label="One fewer">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-ln="${i}" data-f="qty" value="${l.qty}" min="1"><button type="button" data-stp="1" aria-label="One more">+</button></div>
+      <div><label>Part<select data-ln="${i}" data-f="part" ${l.reason==='Manufacturer Defect'?'disabled':''}><option value="">— part —</option>${parts.map(p=>`<option ${l.part===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
+      <label>Reason<select data-ln="${i}" data-f="reason"><option value="">— choose —</option>${defects.map(d=>`<option ${l.reason===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      ${l.reason==='Manufacturer Defect'?'<div class="dim">Manufacturer defects go back to the manufacturer, not to rework.</div>':''}
+      ${lines.length>1?`<button class="big alt" data-lnrm="${i}" style="min-height:36px;font-size:.8rem">Remove this line</button>`:''}</div>`).join(''); };
+  const sync=(from)=>{ let gv=Math.max(0,+g.value||0), bv=Math.max(0,+b.value||0), hv=canHold?Math.max(0,+h.value||0):0;
+    hv=Math.min(hv,qty);
+    if(from==='bad'){ bv=Math.min(bv,qty-hv); gv=qty-hv-bv; } else if(from==='good'){ gv=Math.min(gv,qty-hv); bv=qty-hv-gv; } else { bv=Math.min(bv,qty-hv); gv=qty-hv-bv; }
+    g.value=gv; b.value=bv; h.value=hv; $('fnDef').hidden = bv===0; $('fnHold').hidden = hv===0; if(ctx.pool){ const al=bv>0?poolAlloc(bv):[]; $('fnPool').hidden=!al.length; $('fnPool').textContent=al.length?'Bad parts come off the last box first: '+al.map(x=>'box '+x.label+' will be '+x.n+' short').join(', ')+' until rework comes back.':''; } $('fnHoldT').textContent=hv+' held, not bad';
+    $('fnSave').innerHTML = hv>0 ? `Finish ${gv+bv} &middot; send ${hv} to a lead` : 'Save &amp; finish';
+    if(isBox && lines.length===1){ lines[0].qty=bv; drawLines(); } };
+  g.addEventListener('input',()=>sync('good')); b.addEventListener('input',()=>sync('bad')); h.addEventListener('input',()=>sync('held'));
+  if(isBox){ drawLines();
+    $('fnLines').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.ln; if(Number.isNaN(i)) return; lines[i][t.dataset.f]=t.dataset.f==='qty'?(+t.value||0):t.value; if(t.dataset.f==='reason') drawLines(); });
+    $('fnLines').addEventListener('click',e=>{ const t=e.target.closest('[data-lnrm]'); if(t){ lines.splice(+t.dataset.lnrm,1); if(lines.length===1) lines[0].qty=+b.value||0; drawLines(); } });
+    $('fnAdd').addEventListener('click',()=>{ lines.push({qty:0,part:'',reason:''}); drawLines(); }); }
+  $('fnHoldWhy').addEventListener('change',()=>{ const m=$('fnHoldWhy').value===MM_REASON; $('fnMm').hidden=!m; $('fnHoldHint').textContent=m?'Only these guns are held. A lead makes a MISMATCH label and closes it when the parts are sorted out.':'They stay here. A lead approves a split label.'; });
+  $('fnCancel').addEventListener('click',()=>{ $('sheetHost').innerHTML=''; });
+  $('fnSave').addEventListener('click',()=>{
+    const gv=+g.value, bv=+b.value, hv=+h.value||0, holdWhy=$('fnHoldWhy').value, reason=$('fnReason')?$('fnReason').value:'';
+    if(hv>0 && !holdWhy){ $('fnMsg').textContent='Pick why the units are held.'; return; }
+    const mm = hv>0 && holdWhy===MM_REASON ? {part:$('fnMmPart').value, belongs:$('fnMmBel').value.trim(), note:$('fnMmNote').value.trim()} : null;
+    if(mm && !mm.part){ $('fnMsg').textContent='Pick the part that does not match the box.'; return; }
+    if(bv>0 && !isBox && !reason){ $('fnMsg').textContent='Pick a defect reason for the bad guns.'; return; }
+    if(bv>0 && isBox){
+      if(lines.some(l=>!l.reason)){ $('fnMsg').textContent='Pick a reason on every line.'; return; }
+      if(lines.some(l=>l.reason!=='Manufacturer Defect' && !l.part)){ $('fnMsg').textContent='Pick the part on every line.'; return; }
+      if(lines.reduce((n,l)=>n+(+l.qty||0),0)!==bv || lines.some(l=>!(+l.qty>0))){ $('fnMsg').textContent='The line quantities must add up to '+bv+'.'; return; }
+    }
+    $('fnSave').disabled=true;
+    guard(async()=>{ await doFinish(stage,gv,bv,reason,$('fnNote')?$('fnNote').value.trim():'',isBox?lines:null,hv,holdWhy,mm); finished={stage,good:gv,bad:bv}; $('sheetHost').innerHTML=''; buzz('ok'); toast(stage+' finished'+(bv?` — ${bv} bad`:'')+(hv?(mm?` — ${hv} held for a parts mismatch, sent to a lead`:` — ${hv} held, sent to a lead for a split label`):'')); render(); }).finally(()=>{ const s=$('fnSave'); if(s) s.disabled=false; });
+  });
+}
+</script>
+</body>
+</html>
