@@ -67,14 +67,16 @@ td.tot{font-weight:700;color:var(--safety)}
 <div id="out" hidden>
  <div class="kpis" id="kpis"></div>
  <div class="warnb" id="warnB" hidden></div>
- <div class="card" id="corrCard"></div>
- <div class="card" id="unCard" hidden></div>
  <div class="card" id="copqCard" hidden></div>
  <div class="card" id="moneyCard" hidden></div>
  <div class="card"><h3>Cost per good gun, by SKU</h3><div class="tw"><table id="tbl"></table></div>
   <div class="who" style="margin-top:8px">Tap a SKU to see its jobs. Hours per gun = process hours ÷ good guns. First-pass fail is the part of the total spent on guns that did not come out good the first time (rework jobs are not part of it). Those guns were usually reworked, not thrown away, so this is not scrap; it is already inside the total.</div></div>
 </div>
 <div id="recOut" hidden></div>
+<div id="out2" hidden>
+ <div class="card" id="corrCard"></div>
+ <div class="card" id="unCard" hidden></div>
+</div>
 <div class="note" id="note"></div>
 </main>
 <script type="module">
@@ -420,7 +422,7 @@ const n1h=v=>(Math.round(v*10)/10).toLocaleString('en-US',{minimumFractionDigits
 function render(){
   const by=LAST.by, rows=Object.values(by).sort((a,b)=>b.good-a.good), good=rows.reduce((a,o)=>a+o.good,0), cost=rows.reduce((a,o)=>a+o.cost,0), hrs=rows.reduce((a,o)=>a+o.hrs,0);
   const scrapUsd=rows.reduce((a,o)=>a+(o.fp||0),0), nJobs=rows.reduce((a,o)=>a+o.jobs.length,0);
-  $('out').hidden=false; $('csvBtn').hidden=false; $('stepsBtn').hidden=false;
+  $('out').hidden=false; $('out2').hidden=false; $('csvBtn').hidden=false; $('stepsBtn').hidden=false;
   const noRates=!(+RATES.labor)&&!(+RATES.paint), AB=absorbCalc(), abF=AB?AB.f:null, nJobsAll=LAST.jc.length, totAll=LAST.jc.reduce((a,c)=>a+c.labor*(AB?AB.f:1)+c.paint,0), scrapA=rows.reduce((a,o)=>a+fpAbs(o,abF||1),0), paintAll=rows.reduce((a,o)=>a+o.paint,0), laborAll=rows.reduce((a,o)=>a+o.labor,0);
   $('kpis').innerHTML=`<div class="kpi"><div class="l">GOOD GUNS</div><div class="v">${n0(good)}</div><div class="s">${rows.length} SKU${rows.length===1?'':'s'} · ${nJobs} job${nJobs===1?'':'s'}</div></div>
    <div class="kpi"><div class="l">HOURS PER GUN</div><div class="v">${good?n2(hrs/good):'—'}</div><div class="s">process time only</div></div>
