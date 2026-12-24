@@ -26,6 +26,7 @@
   .pill{font-size:.7rem;font-weight:700;border-radius:10px;padding:2px 9px;border:1px solid var(--warn);color:var(--warn);white-space:nowrap;} .pill.ok{border-color:var(--ok);color:#bfe3bf;}
   .log{font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding:2px 0 2px 10px;margin:6px 0;}
   .grp{font-weight:800;margin:16px 0 2px;} .grp small{color:var(--dim);font-weight:600;}
+  .qlabel{display:none;} @media print{ body.lblprint > *:not(.qlabel){display:none !important;} body.lblprint .qlabel{display:flex !important;background:#fff;color:#000;align-items:center;gap:14px;padding:10px;font-family:Arial,sans-serif;} body.lblprint{background:#fff !important;} .qlabel svg{width:1.6in;height:1.6in;} .qlabel .sn{font-size:16pt;font-weight:800;} .qlabel .mi{font-size:11pt;}}
   a.unit{display:block;text-decoration:none;color:var(--paper);} #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2e3238;border:1px solid var(--line);border-radius:10px;padding:12px 18px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;} #toast.show{opacity:1;}
 </style>
 </head>
@@ -43,20 +44,110 @@
   <div class="wrap" id="view"></div>
 </div>
 <div id="toast"></div>
+<div class="qlabel" id="qlabel"></div>
 <script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="Could not load common.js. Upload it next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
 <script type="module">
-import { doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { doc, collection, query, where, setDoc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { db, auth, needCommon, getDoc, getDocs, runTransaction } from "./common.js?v=5";
 needCommon(5);
+/* Minimal QR Code encoder (byte mode, versions 1-6, error correction L or M). Written for the Paint Ops Planner. */
+const QRX=(function(){
+  const EXP=new Array(512), LOG=new Array(256);
+  (function(){ let x=1; for(let i=0;i<255;i++){ EXP[i]=x; LOG[x]=i; x<<=1; if(x&256) x^=0x11d; } for(let i=255;i<512;i++) EXP[i]=EXP[i-255]; })();
+  const mul=(a,b)=>(a&&b)?EXP[LOG[a]+LOG[b]]:0;
+  function rsGen(n){ let g=[1]; for(let i=0;i<n;i++){ const ng=new Array(g.length+1).fill(0); for(let j=0;j<g.length;j++){ ng[j]^=g[j]; ng[j+1]^=mul(g[j],EXP[i]); } g=ng; } return g; }
+  function rsEnc(data,n){ const g=rsGen(n), res=new Array(n).fill(0); for(const b of data){ const f=b^res.shift(); res.push(0); for(let i=0;i<n;i++) res[i]^=mul(g[i+1],f); } return res; }
+  // [ec codewords per block, blocks in group 1, data cw per block (g1), blocks in group 2, data cw per block (g2)]
+  const T={1:{L:[7,1,19,0,0],M:[10,1,16,0,0]},2:{L:[10,1,34,0,0],M:[16,1,28,0,0]},3:{L:[15,1,55,0,0],M:[26,1,44,0,0]},
+           4:{L:[20,1,80,0,0],M:[18,2,32,0,0]},5:{L:[26,1,108,0,0],M:[24,2,43,0,0]},6:{L:[18,2,68,0,0],M:[16,4,27,0,0]}};
+  const ALIGN={2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34]};
+  const MASKS=[(r,c)=>(r+c)%2===0,(r,c)=>r%2===0,(r,c)=>c%3===0,(r,c)=>(r+c)%3===0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0,
+               (r,c)=>(r*c)%2+(r*c)%3===0,(r,c)=>((r*c)%2+(r*c)%3)%2===0,(r,c)=>((r+c)%2+(r*c)%3)%2===0];
+  function penalty(m){
+    const n=m.length; let p=0;
+    for(let pass=0;pass<2;pass++){
+      for(let a=0;a<n;a++){
+        let run=1, line=[]; for(let b=0;b<n;b++) line.push(pass?m[b][a]:m[a][b]);
+        for(let b=1;b<n;b++){ if(line[b]===line[b-1]) run++; else { if(run>=5) p+=3+run-5; run=1; } }
+        if(run>=5) p+=3+run-5;
+        for(let b=0;b+10<n;b++){
+          const w=line.slice(b,b+11).join('');
+          if(w==='10111010000'||w==='00001011101') p+=40;
+        }
+      }
+    }
+    for(let r=0;r<n-1;r++) for(let c=0;c<n-1;c++){ const v=m[r][c]; if(v===m[r][c+1]&&v===m[r+1][c]&&v===m[r+1][c+1]) p+=3; }
+    let dark=0; m.forEach(row=>row.forEach(v=>{ if(v) dark++; }));
+    p+=10*Math.floor(Math.abs(dark*100/(n*n)-50)/5);
+    return p;
+  }
+  function make(text, level){
+    level=level||'M';
+    const bytes=Array.from(new TextEncoder().encode(String(text)));
+    let v=0; for(let k=1;k<=6;k++){ const t=T[k][level]; if(bytes.length<=t[1]*t[2]+t[3]*t[4]-2){ v=k; break; } }
+    if(!v) throw new Error('Text is too long for the QR code');
+    const [ec,b1,d1,b2,d2]=T[v][level], dcw=b1*d1+b2*d2;
+    const bits=[], put=(val,len)=>{ for(let i=len-1;i>=0;i--) bits.push((val>>i)&1); };
+    put(4,4); put(bytes.length,8); bytes.forEach(b=>put(b,8));
+    put(0,Math.min(4,dcw*8-bits.length)); while(bits.length%8) bits.push(0);
+    const data=[]; for(let i=0;i<bits.length;i+=8){ let x=0; for(let j=0;j<8;j++) x=(x<<1)|bits[i+j]; data.push(x); }
+    for(let p=0;data.length<dcw;p++) data.push(p%2?0x11:0xEC);
+    const blocks=[]; let pos=0; for(let i=0;i<b1+b2;i++){ const len=i<b1?d1:d2; blocks.push(data.slice(pos,pos+len)); pos+=len; }
+    const ecs=blocks.map(b=>rsEnc(b,ec)), out=[];
+    for(let i=0;i<Math.max(d1,d2);i++) blocks.forEach(b=>{ if(i<b.length) out.push(b[i]); });
+    for(let i=0;i<ec;i++) ecs.forEach(e=>out.push(e[i]));
+    const n=17+4*v, M=Array.from({length:n},()=>new Array(n).fill(0)), F=Array.from({length:n},()=>new Array(n).fill(false));
+    const setF=(r,c,val)=>{ M[r][c]=val; F[r][c]=true; };
+    const finder=(r0,c0)=>{ for(let r=-1;r<=7;r++) for(let c=-1;c<=7;c++){
+      const rr=r0+r, cc=c0+c; if(rr<0||cc<0||rr>=n||cc>=n) continue;
+      const inR=r>=0&&r<=6&&c>=0&&c<=6;
+      setF(rr,cc,(inR&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4)))?1:0); } };
+    finder(0,0); finder(0,n-7); finder(n-7,0);
+    const AL=ALIGN[v]||[];
+    AL.forEach(r=>AL.forEach(c=>{ if(F[r][c]) return; for(let dr=-2;dr<=2;dr++) for(let dc=-2;dc<=2;dc++) setF(r+dr,c+dc,Math.max(Math.abs(dr),Math.abs(dc))!==1?1:0); }));
+    for(let i=8;i<n-8;i++){ setF(6,i,i%2===0?1:0); setF(i,6,i%2===0?1:0); }
+    for(let i=0;i<9;i++){ F[8][i]=true; F[i][8]=true; }
+    for(let i=0;i<8;i++){ F[8][n-1-i]=true; F[n-1-i][8]=true; }
+    const bitAt=i=>{ const b=out[i>>3]; return b===undefined?0:(b>>(7-(i&7)))&1; };
+    let idx=0, up=true;
+    for(let col=n-1;col>0;col-=2){ if(col===6) col--;
+      for(let k=0;k<n;k++){ const r=up?n-1-k:k; for(let c=col;c>col-2;c--) if(!F[r][c]) M[r][c]=bitAt(idx++); }
+      up=!up; }
+    const lvl=level==='L'?1:0;
+    function withMask(mask){
+      const m=M.map(row=>row.slice());
+      for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(!F[r][c] && MASKS[mask](r,c)) m[r][c]^=1;
+      const d=(lvl<<3)|mask; let rem=d; for(let i=0;i<10;i++) rem=(rem<<1)^((rem>>9)*0x537);
+      const fb=((d<<10)|rem)^0x5412, g=i=>(fb>>i)&1;
+      for(let i=0;i<=5;i++) m[i][8]=g(i);
+      m[7][8]=g(6); m[8][8]=g(7); m[8][7]=g(8);
+      for(let i=9;i<15;i++) m[8][14-i]=g(i);
+      for(let i=0;i<8;i++) m[8][n-1-i]=g(i);
+      for(let i=8;i<15;i++) m[n-15+i][8]=g(i);
+      m[n-8][8]=1;
+      return m;
+    }
+    let best=null, bestP=1e9;
+    for(let k=0;k<8;k++){ const m=withMask(k), p=penalty(m); if(p<bestP){ bestP=p; best=m; } }
+    return best;
+  }
+  function svg(text, opts){
+    opts=opts||{}; const q=opts.quiet==null?3:opts.quiet, m=make(text,opts.level), n=m.length, s=n+2*q; let d='';
+    for(let r=0;r<n;r++){ let c=0; while(c<n){ if(m[r][c]){ let e=c; while(e<n&&m[r][e]) e++; d+=`M${c+q} ${r+q}h${e-c}v1h-${e-c}z`; c=e; } else c++; } }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s} ${s}" shape-rendering="crispEdges"><rect width="${s}" height="${s}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+  return {make, svg};
+})();
 const $=id=>document.getElementById(id), COL='shelf_units';
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const DT=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); };
 const DAY=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}); };
+const lines=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
 const toast=m=>{ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400); };
 const show=w=>['loading','login','noaccess','app'].forEach(k=>{ $(k).hidden=k!==w; });
 let me=null, U=null;
-const uid=new URLSearchParams(location.search).get('u');
+const uid0=new URLSearchParams(location.search).get('u'); let uidNow=uid0; const uid=uid0;
 
 $('loginForm').addEventListener('submit', async e=>{ e.preventDefault(); $('lgMsg').textContent='';
   try{ await signInWithEmailAndPassword(auth,$('lgEmail').value.trim(),$('lgPass').value); }
@@ -69,23 +160,46 @@ onAuthStateChanged(auth, async user=>{
   try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
   if(!sd||!sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
   me={email, name:sd.data().name||email, role:sd.data().role||'operator'};
-  show('app'); uid?await openUnit():await openList();
+  show('app'); uid0?await openUnit():await openList();
 });
 
 async function openList(){
   const v=$('view'); v.innerHTML='<div class="dim" style="padding:16px 0">Reading the shelf…</div>';
   let rows=[]; try{ const sn=await getDocs(query(collection(db,COL),where('status','==','shelf'))); sn.forEach(d=>rows.push(d.data())); }catch(e){ console.error(e); v.innerHTML='<div class="card">Could not read the shelf. Check your connection and refresh.</div>'; return; }
   rows.sort((a,b)=>String(a.brand).toLowerCase().localeCompare(String(b.brand).toLowerCase())||String(a.model).toLowerCase().localeCompare(String(b.model).toLowerCase())||String(a.serial).localeCompare(String(b.serial),undefined,{numeric:true}));
-  v.innerHTML=`<h2 style="margin-top:6px">Units on the shelf <span class="dim">· ${rows.length}</span></h2><div class="dim">Scan a unit's QR code, or find it here.</div><input id="q" placeholder="Search serial, model or part…" style="margin-top:10px"><div id="lst"></div>`;
+  v.innerHTML=`<h2 style="margin-top:6px">Units on the shelf <span class="dim">· ${rows.length}</span></h2><div class="dim">Scan a unit's QR code, or find it here.</div><button class="big" id="addUnit">+ Add a unit to the shelf</button><div id="addForm"></div><input id="q" placeholder="Search serial, model or part…" style="margin-top:14px"><div id="lst"></div>`;
+  $('addUnit').onclick=()=>addForm(rows);
   const draw=()=>{ const q=$('q').value.trim().toLowerCase(), L=rows.filter(u=>!q||[u.brand,u.model,u.serial,...(u.missing||[]).map(m=>m.text)].join(' ').toLowerCase().includes(q)); let last='';
     $('lst').innerHTML=L.length?L.map(u=>{ const g=u.brand+'||'+u.model; let h=''; if(g!==last){ last=g; h=`<div class="grp">${esc(u.brand)} · ${esc(u.model)}</div>`; }
       return h+`<a class="unit item" href="?u=${encodeURIComponent(u.id)}"><span class="code">${esc(u.serial)}</span> <span class="dim">· ${esc((u.missing||[]).map(m=>m.text).join(', ')||'nothing listed')}</span></a>`; }).join(''):'<div class="card dim">Nothing matches.</div>'; };
   $('q').addEventListener('input',draw); draw();
 }
 
+function addForm(rows){
+  const B=[...new Set(rows.map(u=>u.brand))].sort(), M=[...new Set(rows.map(u=>u.model))].sort();
+  $('addUnit').hidden=true;
+  $('addForm').innerHTML=`<div class="card"><h2 style="margin-top:0">Add a unit</h2>
+    <label>Brand</label><input id="afBrand" list="dlB" placeholder="e.g. Glock"><label>Model</label><input id="afModel" list="dlM" placeholder="e.g. 19 Gen5"><label>Serial number</label><input id="afSerial" placeholder="exactly as stamped" autocapitalize="characters">
+    <label>Missing or broken parts (one per line)</label><textarea id="afMiss" placeholder="Slide&#10;Barrel"></textarea><label>Note (optional)</label><input id="afNote">
+    <datalist id="dlB">${B.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlM">${M.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <button class="big" id="afSave">Put on the shelf</button><button class="big alt" id="afCancel">Cancel</button><div class="msg" id="afMsg"></div></div>`;
+  $('afCancel').onclick=()=>{ $('addForm').innerHTML=''; $('addUnit').hidden=false; };
+  $('afSave').onclick=async()=>{
+    const brand=$('afBrand').value.trim(), model=$('afModel').value.trim(), serial=$('afSerial').value.trim(), texts=lines($('afMiss').value), notes=$('afNote').value.trim(), msg=$('afMsg');
+    if(!brand||!model||!serial){ msg.textContent='Brand, model and serial number are all needed.'; return; }
+    const dup=rows.find(u=>u.serial.toLowerCase()===serial.toLowerCase());
+    if(dup && !confirm(`${serial} is already on the shelf (${dup.brand} ${dup.model}). Add it again anyway?`)) return;
+    const now=new Date().toISOString(), id='R'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
+    const d={id,brand,model,serial,missing:texts.map(t=>({text:t,at:now,by:me.email})),taken:[],notes,status:'shelf',added_at:now,added_by:me.email,added_name:me.name,updated_at:now,
+      history:[{at:now,by:me.email,name:me.name,text:'Put on the shelf'+(texts.length?'. Missing: '+texts.join(', '):'')}]};
+    $('afSave').disabled=true;
+    try{ await setDoc(doc(db,COL,id),JSON.parse(JSON.stringify(d))); U=d; history.replaceState(null,'','?u='+encodeURIComponent(id)); uidNow=id; draw(); toast('Added to the shelf. Print its QR label below.'); }
+    catch(e){ console.error(e); $('afSave').disabled=false; msg.textContent='Could not save. Check your connection and try again.'; }
+  };
+}
 async function openUnit(){
   const v=$('view'); v.innerHTML='<div class="dim" style="padding:16px 0">Loading…</div>';
-  try{ const sn=await getDoc(doc(db,COL,uid)); if(!sn.exists()){ v.innerHTML='<div class="card"><b>That unit was not found.</b><p class="dim">Its code may be from a deleted entry. <a href="shelf.html" style="color:var(--safety)">See the shelf list</a></p></div>'; return; } U=sn.data(); }
+  try{ const sn=await getDoc(doc(db,COL,uidNow)); if(!sn.exists()){ v.innerHTML='<div class="card"><b>That unit was not found.</b><p class="dim">Its code may be from a deleted entry. <a href="shelf.html" style="color:var(--safety)">See the shelf list</a></p></div>'; return; } U=sn.data(); }
   catch(e){ console.error(e); v.innerHTML='<div class="card">Could not load the unit. Check your connection and refresh.</div>'; return; }
   draw();
 }
@@ -104,21 +218,29 @@ function draw(){
       <h2>Something else is missing?</h2><input id="addMiss" placeholder="Type the part, for example: recoil spring"><button class="big alt" id="addBtn">Add to missing list</button>
       <h2>Add a note</h2><input id="noteIn" placeholder="e.g. barrel has a crack"><button class="big alt" id="noteBtn">Save note</button>
       <button class="big done" id="doneBtn" style="margin-top:22px">Mark completed (remove from shelf)</button>`}
+    <button class="big alt" id="lblBtn" style="margin-top:14px">Print QR label for this unit</button>
     <div class="msg" id="msg"></div>
     <h2>History</h2>${[...(u.history||[])].reverse().map(h=>`<div class="log">${esc(DT(h.at))} · ${esc(h.name||h.by)} · ${esc(h.text)}</div>`).join('')}
     <p style="margin-top:24px"><a href="shelf.html" style="color:var(--safety)">All units on the shelf</a></p>`;
+  $('lblBtn').onclick=printLabel;
   if(!done){ $('tkBtn').onclick=takeParts; $('addBtn').onclick=addMissing; $('noteBtn').onclick=addNote; $('doneBtn').onclick=complete; }
+}
+function printLabel(){
+  const url=new URL('shelf.html',location.href).href+'?u='+encodeURIComponent(U.id);
+  $('qlabel').innerHTML=QRX.svg(url,{level:'M'})+`<div><div class="sn">${esc(U.serial)}</div><div class="mi">${esc(U.brand)} ${esc(U.model)}</div><div class="mi">Missing: ${esc((U.missing||[]).map(m=>m.text).join(', ')||'nothing listed')}</div></div>`;
+  const st=document.createElement('style'); st.id='lblPage'; st.textContent='@page{size:letter;margin:.5in}'; document.head.appendChild(st); document.body.classList.add('lblprint');
+  const done=()=>{ document.body.classList.remove('lblprint'); const x=$('lblPage'); if(x) x.remove(); window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done); window.print();
 }
 async function change(mut){          // one safe read-change-write; it always starts from the latest copy so two people don't overwrite each other
   const now=new Date().toISOString(); let res=null;
-  await runTransaction(db, async tx=>{ const ref=doc(db,COL,uid), sn=await tx.get(ref); if(!sn.exists()) throw new Error('gone'); const u=sn.data();
+  await runTransaction(db, async tx=>{ const ref=doc(db,COL,uidNow), sn=await tx.get(ref); if(!sn.exists()) throw new Error('gone'); const u=sn.data();
     if(u.status==='done') throw new Error('done'); const r=mut(u,now,{by:me.email,name:me.name}); if(!r) return;
     const ev=r.events.map(t=>({at:now,by:me.email,name:me.name,text:t})); tx.update(ref,{...r.set,updated_at:now,history:[...(u.history||[]),...ev]}); res={...u,...r.set,history:[...(u.history||[]),...ev]}; });
   return res;
 }
 async function run(fn,okMsg){ $('msg').textContent=''; try{ const r=await fn(); if(r){ U=r; draw(); toast(okMsg); } }
   catch(e){ console.error(e); if(e&&e.message==='done'){ await openUnit(); toast('Someone already completed this unit'); } else $('msg').textContent='Could not save. Check your connection and try again.'; } }
-const lines=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
 function takeParts(){ const parts=lines($('tkParts').value).join(', '), why=$('tkFor').value.trim(); if(!parts){ $('msg').textContent='Type the parts you are taking.'; return; }
   run(()=>change((u,now,w)=>({set:{taken:[...(u.taken||[]),{parts,for:why,at:now,by:w.by,name:w.name}]}, events:[`Took ${parts}`+(why?' for '+why:'')]})),'Saved. Parts logged'); }
 function addMissing(){ const t=lines($('addMiss').value); if(!t.length){ $('msg').textContent='Type the missing part.'; return; }
