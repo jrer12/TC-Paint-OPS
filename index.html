@@ -179,6 +179,15 @@
   table.plan .pl-sub{color:var(--paper-dim);font-size:.7rem;margin-top:2px;font-family:var(--sans);}
   table.plan .pl-todo{font-weight:700;color:var(--paper);}
   table.plan td.dt{font-family:var(--mono);font-size:.74rem;}
+  table.plan.arch th:nth-child(3),table.plan.arch td:nth-child(3),table.plan.arch th:nth-child(9),table.plan.arch td:nth-child(9),table.plan.arch th:nth-child(10),table.plan.arch td:nth-child(10),table.plan.arch th:nth-child(11),table.plan.arch td:nth-child(11),table.plan.arch th:nth-child(12),table.plan.arch td:nth-child(12){display:none;}
+  .ap-cust{display:inline-block;font-size:.62em;font-weight:600;color:var(--paper-dim);border:1px solid var(--steel-600);border-radius:10px;padding:1px 9px;margin-left:8px;vertical-align:middle;letter-spacing:.01em;}
+  .cust-sub{color:var(--paper);font-weight:600;}
+  .hu-ov{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:flex;align-items:center;justify-content:center;padding:14px;}
+  .hu{background:var(--steel-900);border:1px solid var(--warn);border-radius:12px;padding:18px;max-width:520px;width:100%;box-shadow:0 10px 30px #0008;}
+  .hu h3{margin:0 0 8px;font-size:1.05rem;} .hu p{margin:6px 0;color:var(--paper-dim);font-size:.9rem;line-height:1.4;}
+  .hu-tag{display:inline-block;font-size:.68rem;font-weight:800;border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:1px 8px;margin-right:8px;vertical-align:middle;}
+  .hu table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.82rem;} .hu th{font-size:.64rem;text-transform:uppercase;color:var(--steel-400);text-align:left;padding:4px 6px;} .hu td{padding:6px;border-top:1px solid var(--steel-700);}
+  .hu-btns{display:flex;gap:10px;margin-top:14px;justify-content:flex-end;}
   table.plan .none{color:var(--steel-500,#6b6b66);}
   table.plan .btn{width:100%;padding:6px 4px;font-size:.74rem;white-space:nowrap;}
   table.plan .colors-cell{max-width:none;}
@@ -359,6 +368,22 @@
   }
   .pl-done{display:inline-block;background:#2f4a2f;color:#bfe3bf;border-radius:6px;padding:3px 7px;font-size:.72rem;line-height:1.25;font-weight:700;text-align:center} .pl-done small{display:block;font-weight:500;font-size:.68rem;opacity:.9}
   .archbtn{margin-top:4px;width:100%}
+  table.rptab{width:100%;border-collapse:collapse;font-size:.84rem;} table.rptab th{font-size:.64rem;text-transform:uppercase;color:var(--steel-400);text-align:left;padding:6px;border-bottom:1px solid var(--steel-600);} table.rptab td{padding:8px 6px;border-top:1px solid var(--steel-700);vertical-align:top;}
+  table.rptab tr.rpgrp td{background:var(--steel-800);font-weight:800;border-top:2px solid var(--steel-600);padding:6px;} table.rptab tr.rpgrp small{color:var(--steel-400);font-weight:600;margin-left:6px;}
+  .rppill{font-size:.66rem;font-weight:700;border-radius:10px;padding:1px 8px;border:1px solid var(--warn);color:var(--warn);white-space:nowrap;}
+  .rpform label{display:block;font-size:.72rem;color:var(--steel-400);margin:8px 0 3px;} .rpform input,.rpform textarea{width:100%;} .rpform textarea{min-height:90px;background:var(--steel-800);border:1px solid var(--steel-600);color:var(--paper);border-radius:6px;padding:8px;font-family:inherit;font-size:.9rem;}
+  .rpgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;} @media(max-width:700px){.rpgrid{grid-template-columns:1fr;}}
+  .rplog{font-size:.76rem;color:var(--paper-dim);border-left:2px solid var(--steel-600);padding:2px 0 2px 10px;margin:5px 0;}
+  #repairSheet{display:none;}
+  #repairSheet{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:10pt;}
+  #repairSheet h1{font-size:15pt;margin:0 0 2px;} #repairSheet .sub{color:#555;font-size:9pt;margin-bottom:6px;}
+  #repairSheet .rbr{font-weight:800;background:#ddd;padding:3px 7px;margin:12px 0 4px;font-size:11pt;break-after:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact;} #repairSheet .rmd{font-weight:700;margin:7px 0 3px;break-after:avoid;}
+  #repairSheet .rcards{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;} #repairSheet .rcard{border:1px solid #888;padding:6px;display:flex;gap:8px;align-items:center;break-inside:avoid;} #repairSheet .rcard svg{width:.95in;height:.95in;flex:none;} #repairSheet .rcard .sn{font-weight:800;font-size:11pt;} #repairSheet .rcard .mi{font-size:9pt;line-height:1.3;} #repairSheet .rcard .tk{font-size:8.5pt;color:#555;}
+  @media print{
+    body.repairprint > *:not(#repairSheet){display:none !important;}
+    body.repairprint #repairSheet{display:block !important;}
+    body.repairprint{background:#fff !important;margin:0 !important;padding:0 !important;}
+  }
 </style>
 </head>
 <body>
@@ -392,6 +417,7 @@
     <button class="tabbtn" data-tab="history" id="histTabBtn" style="display:none"><span class="tl">Completed &amp; History</span><span class="ts">History</span></button>
     <button class="tabbtn" data-tab="inventory"><span class="tl">Paint Inventory</span><span class="ts">Inventory</span></button>
     <button class="tabbtn" data-tab="bom"><span class="tl">BOM Library</span><span class="ts">BOM</span></button>
+    <button class="tabbtn" data-tab="repairs" id="rpTabBtn" style="display:none">Repairs</button>
     <button class="tabbtn" data-tab="data"><span class="tl">Data &amp; Import</span><span class="ts">Data</span></button>
   </div>
 
@@ -408,7 +434,7 @@
       <h2>Schedule <span class="h2sub" id="visibleCount"></span></h2>
       <div class="toolbar no-print">
         <div class="seg" id="archSeg" title="Finished rows move to the archive 3 days after they are complete"><button data-a="open" class="active">Open <span id="archNOpen"></span></button><button data-a="arch">Archive <span id="archNArch"></span></button></div>
-        <button class="btn no-print" id="planExport" type="button" title="Download the Open and Archive lists as one Excel file">⬇ Export to Excel</button>
+        <button class="btn no-print" id="planExport" type="button" title="Download the Open and Archive lists as one Excel file (this reads the whole archive)">⬇ Export to Excel</button>
         <label>Month</label>
         <select id="monthFilter"><option value="">All</option></select>
         <label><input type="checkbox" id="unmatchedOnlyFilter" style="margin-right:4px;">Needs a match</label>
@@ -420,7 +446,7 @@
           <thead>
             <tr>
               <th>Design</th><th>MOD SKU</th><th>BOM card</th>
-              <th title="The day this row was added to the plan">Added</th><th title="The day the first job was created from this row">Job created</th>
+              <th title="The day this line was added to the plan (it can be changed on the Edit tab)">Date</th><th title="The day the first job was created from this row">Job created</th>
               <th style="text-align:right;" title="On the schedule">Ordered</th>
               <th style="text-align:right;" title="Finished: schedule figure plus scans">Done</th>
               <th style="text-align:right;" title="Running in jobs, plus guns waiting on or in rework">In jobs</th>
@@ -459,7 +485,7 @@
       </div>
       <div class="table-scroll" style="max-height:480px;">
         <table>
-          <thead><tr><th>Month</th><th>MOD SKU</th><th>Gun / design</th><th style="text-align:right;">Ordered</th><th style="text-align:right;">Done</th><th style="text-align:right;">Left</th><th>Type</th><th style="text-align:right;">Priority</th><th>List</th><th></th></tr></thead>
+          <thead><tr><th>Date added</th><th>MOD SKU</th><th>Gun / design</th><th style="text-align:right;">Ordered</th><th style="text-align:right;">Done</th><th style="text-align:right;">Left</th><th>Type</th><th style="text-align:right;">Priority</th><th>List</th><th></th></tr></thead>
           <tbody id="seBody"></tbody>
         </table>
       </div>
@@ -660,6 +686,21 @@
       <div id="apReworkList"></div>
       <div id="apList"></div>
       <div class="footnote" style="margin-top:12px;">Pictures come from Orion's Orion Exclusives page and are matched by SKU where possible. If a picture is missing or wrong, choose the right Orion item on the card, or paste an image link. Paint estimates use the same per-part allowances as the Build Plan.</div>
+    </div>
+  </div>
+
+  <div class="tabpage" id="tab-repairs">
+    <div class="panel">
+      <h2>Repairs <span class="h2sub" id="rpMeta">broken and missing-part units on the shelf</span></h2>
+      <div class="toolbar no-print">
+        <div class="seg" id="rpSeg"><button data-s="shelf" class="active">On shelf</button><button data-s="done">Completed</button></div>
+        <select id="rpBrand"><option value="">All brands</option></select>
+        <input type="text" id="rpSearch" placeholder="Search serial, model or part..." style="min-width:220px;">
+        <button class="btn-ghost" id="rpRefresh">Refresh</button>
+        <span style="margin-left:auto;display:flex;gap:8px;"><button class="btn-ghost" id="rpPrint" title="Prints every unit on the shelf (the brand filter applies), sorted by brand and model, with a QR code for each serial number">Print sheet</button><button class="btn" id="rpAdd">+ Add unit</button></span>
+      </div>
+      <div class="panel rpform" id="rpForm" style="display:none;margin:10px 0;"></div>
+      <div class="table-scroll"><table class="rptab"><thead><tr><th>Serial</th><th>Missing / broken</th><th>Parts taken</th><th>On shelf</th><th></th></tr></thead><tbody id="rpBody"></tbody></table></div>
     </div>
   </div>
 
@@ -1245,6 +1286,24 @@ function defaultParts(row){
   return set;
 }
 function rsKey(row){ return row.uid || (row.month+'||'+row.mod_sku); }
+// ---------- plan date: the day a line was added to the Build Plan (editable); replaces the old month ----------
+const MONTHS_L=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad2=n=>String(n).padStart(2,'0'), ymdOf=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+function monthFirst(m){ const mm=String(m||'').match(/^([A-Za-z]+)\s+(\d{4})$/); if(!mm) return ''; const i=MONTHS_L.findIndex(x=>x.toLowerCase().slice(0,3)===mm[1].toLowerCase().slice(0,3)); return i<0?'':mm[2]+'-'+pad2(i+1)+'-01'; }
+function planDate(r){ if(r.plan_date && /^\d{4}-\d{2}-\d{2}$/.test(r.plan_date)) return r.plan_date; if(r.added_at){ const d=new Date(r.added_at); if(!isNaN(d)) return ymdOf(d); } return monthFirst(r.month)||''; }
+const planYm=r=>planDate(r).slice(0,7);
+const ymLabel=ym=>{ const [y,m]=String(ym).split('-'); return (MONTHS_L[(+m||1)-1]||'')+' '+y; };
+const fmtPD=ymd=>{ if(!ymd) return ''; const [y,m,d]=ymd.split('-').map(Number), x=new Date(y,m-1,d); return x.toLocaleDateString([], x.getFullYear()===new Date().getFullYear()?{month:'short',day:'numeric'}:{month:'short',day:'numeric',year:'2-digit'}); };
+const prioOf=r=>(r.priority===null||r.priority===undefined||r.priority==='')?9999:+r.priority;
+const cmpPlanRows=(a,b)=>planDate(a).localeCompare(planDate(b)) || (prioOf(a)-prioOf(b));      // date first, then priority; ties keep the schedule order
+const customerOf=r=>String((r&&r.customer)||'').trim();
+function headsUp(title, bodyHtml, okLabel){
+  return new Promise(res=>{ const ov=document.createElement('div'); ov.className='hu-ov';
+    ov.innerHTML=`<div class="hu" role="dialog" aria-modal="true"><h3><span class="hu-tag">HEADS UP</span>${title}</h3>${bodyHtml}<div class="hu-btns"><button class="btn-ghost" data-hu="0">Cancel</button><button class="btn" data-hu="1">${okLabel}</button></div></div>`;
+    const done=v=>{ ov.remove(); document.removeEventListener('keydown',kd); res(v); }, kd=e=>{ if(e.key==='Escape') done(false); };
+    ov.addEventListener('click',e=>{ const b=e.target.closest('[data-hu]'); if(b) done(b.dataset.hu==='1'); else if(e.target===ov) done(false); });
+    document.addEventListener('keydown',kd); document.body.appendChild(ov); ov.querySelector('[data-hu="0"]').focus(); });
+}
 
 let rowState = [];
 // The parts painted come from the BOM card (set in the BOM Library). Cards without a parts list keep the schedule-row defaults.
@@ -1298,10 +1357,13 @@ function colorAllocationForSku(sku, checkedParts){
 // ---------------- render: schedule/build plan ----------------
 const monthFilter = document.getElementById('monthFilter');
 function populateMonthFilter(){
-  const keepMonth = monthFilter.value;
-  monthFilter.innerHTML = '<option value="">All</option>';
-  [...new Set(APP.schedule.map(r=>r.month))].forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; monthFilter.appendChild(o); });
-  if([...monthFilter.options].some(o=>o.value===keepMonth)) monthFilter.value=keepMonth;
+  const keep=monthFilter.value;
+  if(APP.archView){                                           // archive: the last 24 months, read one month at a time
+    const d=new Date(), o=[]; for(let i=0;i<24;i++){ const x=new Date(d.getFullYear(), d.getMonth()-i, 1), ym=x.getFullYear()+'-'+pad2(x.getMonth()+1); o.push(`<option value="${ym}">${ymLabel(ym)}</option>`); }
+    monthFilter.innerHTML=o.join(''); monthFilter.value=[...monthFilter.options].some(x=>x.value===keep)?keep:monthFilter.options[0].value; return; }
+  const cnt={}; APP.schedule.forEach(r=>{ if(r.archived) return; const ym=planYm(r); if(ym) cnt[ym]=(cnt[ym]||0)+1; });
+  monthFilter.innerHTML='<option value="">All</option>'+Object.keys(cnt).sort().reverse().map(ym=>`<option value="${ym}">${ymLabel(ym)} (${cnt[ym]})</option>`).join('');
+  if([...monthFilter.options].some(o=>o.value===keep)) monthFilter.value=keep;
 }
 // ================= SCHEDULE EDITOR =================
 const SE_TYPES = ['PAINT','PAINT, LASER','LASER','OTHER'];
@@ -1319,27 +1381,31 @@ function rowNeedsAttention(r){
   const eff = APP.rowStateMap[rsKey(r)]?.matchedSku ?? r.matched_sku;
   return {noType, noMatch: !eff};
 }
+function seBaseRows(){                          // complete and archived lines are not listed on the Edit tab
+  const PL=planNow(); return APP.schedule.filter(r=>!r.archived && !planComplete(PL[rsKey(r)]));
+}
 function seRowsFiltered(){
   const m=document.getElementById('seMonth').value, f=document.getElementById('seFilter').value;
   const q=(document.getElementById('seSearch').value||'').trim().toLowerCase();
-  return APP.schedule.filter(r=>{
-    if(m && r.month!==m) return false;
+  return seBaseRows().filter(r=>{
+    if(m && planYm(r)!==m) return false;
     if(f==='attn'){ const a=rowNeedsAttention(r); if(!(a.noType||a.noMatch)) return false; }
     if(f==='site' && !r.site_edited) return false;
     if(!q) return true;
-    return [r.mod_sku,r.design,r.mfr,r.model].join(' ').toLowerCase().includes(q);
+    return [r.mod_sku,r.design,r.mfr,r.model,r.customer].join(' ').toLowerCase().includes(q);
   });
 }
 function populateSeMonth(){
-  const sel=document.getElementById('seMonth'), cur=sel.value;
-  sel.innerHTML='<option value="">All</option>'+[...new Set(APP.schedule.map(r=>r.month))].map(m=>`<option value="${escH(m)}">${escH(m)}</option>`).join('');
-  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'';
+  const sel=document.getElementById('seMonth'), cur=sel.value, cnt={};
+  seBaseRows().forEach(r=>{ const ym=planYm(r); if(ym) cnt[ym]=(cnt[ym]||0)+1; });
+  sel.innerHTML='<option value="">All dates</option>'+Object.keys(cnt).sort().reverse().map(ym=>`<option value="${ym}">${ymLabel(ym)} (${cnt[ym]})</option>`).join('');
+  if([...sel.options].some(o=>o.value===cur)) sel.value=cur;
 }
 function renderSchedEditor(){
   const body=document.getElementById('seBody'); if(!body) return;
   populateSeMonth();
-  const attn=APP.schedule.filter(r=>{ const a=rowNeedsAttention(r); return a.noType||a.noMatch; }).length;
-  document.getElementById('schedEdMeta').textContent=`${APP.schedule.length} rows · ${attn} need attention · ${APP.schedule.filter(r=>r.site_edited).length} edited here`;
+  const base=seBaseRows(), attn=base.filter(r=>{ const a=rowNeedsAttention(r); return a.noType||a.noMatch; }).length;
+  document.getElementById('schedEdMeta').textContent=`${base.length} open rows · ${attn} need attention · ${base.filter(r=>r.site_edited).length} edited here · finished and archived rows are not listed`;
   const rows=seRowsFiltered();
   body.innerHTML = rows.length ? rows.map(r=>{
     const key=rsKey(r), a=rowNeedsAttention(r);
@@ -1347,10 +1413,10 @@ function renderSchedEditor(){
     const typeVal=String(r.type||'');
     const opts=['',...SE_TYPES]; if(typeVal && !opts.includes(typeVal)) opts.push(typeVal);
     return `<tr data-key="${escH(key)}">
-      <td>${escH(String(r.month).replace(' 2026',''))}</td>
+      <td><input type="date" style="width:140px;color-scheme:dark;" data-sef="plan_date" value="${escH(planDate(r))}" title="The day this line was added to the Build Plan. Change it if the line belongs to another day."></td>
       <td><span class="code">${escH(r.mod_sku)}</span>${r.site_edited?' <span class="flag mixed">edited</span>':''}
         ${a.noMatch?'<div class="no-match">no BOM card</div>':''}</td>
-      <td>${escH(r.mfr||'')} ${escH(r.model||'')}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(r.design||'')}</div></td>
+      <td>${escH(r.mfr||'')} ${escH(r.model||'')}<div style="color:var(--paper-dim);font-size:.72rem;">${escH(r.design||'')}</div>${customerOf(r)?`<div class="cust-sub" style="font-size:.72rem;">${escH(customerOf(r))}</div>`:''}</td>
       <td class="num"><input type="number" min="0" style="width:70px;" data-sef="ordered" value="${r.ordered??''}"></td>
       <td class="num"><input type="number" min="0" style="width:70px;" data-sef="completed" value="${r.completed??''}"></td>
       <td class="num">${left}</td>
@@ -1384,8 +1450,7 @@ function dropPartsState(key){ if(APP.rowStateMap[key]){ delete APP.rowStateMap[k
 let seEdit=null;   // {origKey|null, row}
 function openSeEditor(key){
   const base = key ? APP.schedule.find(r=>rsKey(r)===key) : null;
-  const curMonth = document.getElementById('seMonth').value || (APP.schedule.length ? APP.schedule[APP.schedule.length-1].month : '');
-  const row = base ? {...base} : {month:curMonth, section:'MAIN', mfr:'', model:'', design:'', mod_sku:'', ordered:null, completed:0, frames:'', slides:'', controls:'', type:'PAINT', comments:'', priority:null};
+  const row = base ? {...base, plan_date:planDate(base)} : {plan_date:ymdOf(new Date()), month:ymLabel(ymdOf(new Date()).slice(0,7)), customer:'', section:'MAIN', mfr:'', model:'', design:'', mod_sku:'', ordered:null, completed:0, frames:'', slides:'', controls:'', type:'PAINT', comments:'', priority:null};
   seEdit={origKey:key||null, row, origFlags: base ? JSON.stringify([base.type,base.frames,base.slides,base.controls,base.comments]) : null};
   renderSeEditor();
   const p=document.getElementById('seEditorPanel'); p.style.display='block'; p.scrollIntoView({behavior:'smooth',block:'start'});
@@ -1395,12 +1460,12 @@ function renderSeEditor(){
   const r=seEdit.row, isNew=!seEdit.origKey;
   const yn=v=>['','YES','NO'].map(o=>`<option value="${o}" ${String(v||'').toUpperCase()===o?'selected':''}>${o||'—'}</option>`).join('');
   const typeVal=String(r.type||''); const opts=['',...SE_TYPES]; if(typeVal && !opts.includes(typeVal)) opts.push(typeVal);
-  const months=[...new Set(APP.schedule.map(x=>x.month))];
   const [m]=matchBomSku(r.mod_sku||'');
   p.innerHTML=`
     <h2>${isNew?'New schedule row':'Edit '+escH(seEdit.origKey.replace('||',' · '))}</h2>
     <div class="bomgrid">
-      <label>Month<input type="text" data-sf="month" list="seMonths" value="${escH(r.month)}" placeholder="e.g. December 2026"></label>
+      <label>Date<input type="date" data-sf="plan_date" value="${escH(r.plan_date||'')}" style="color-scheme:dark;"></label>
+      <label>Customer (optional)<input type="text" data-sf="customer" maxlength="60" value="${escH(r.customer||'')}" placeholder="shown on the Production Dashboard"></label>
       <label>List<select data-sf="section">${['MAIN','CARRYOVER','UNALLOCATED'].map(s=>`<option ${r.section===s?'selected':''}>${s}</option>`).join('')}</select></label>
       <label>MOD SKU<input type="text" data-sf="mod_sku" list="seSkus" value="${escH(r.mod_sku)}" placeholder="start typing a BOM SKU"></label>
       <label>Manufacturer<input type="text" data-sf="mfr" value="${escH(r.mfr||'')}"></label>
@@ -1414,7 +1479,6 @@ function renderSeEditor(){
       <label>Slides painted<select data-sf="slides">${yn(r.slides)}</select></label>
       <label>Controls / small parts<select data-sf="controls">${yn(r.controls)}</select></label>
     </div>
-    <datalist id="seMonths">${months.map(x=>`<option value="${escH(x)}">`).join('')}</datalist>
     <datalist id="seSkus">${APP.bom.map(b=>`<option value="${escH(b.sku)}">${escH((b.mfr||'')+' '+(b.model||'')+' — '+(b.design||''))}</option>`).join('')}</datalist>
     <label style="font-size:.7rem;color:var(--paper-dim);text-transform:uppercase;letter-spacing:.04em;">Comments (mention barrel / baseplate to add those parts)</label>
     <textarea class="bomdesc" style="min-height:70px;" data-sf="comments">${escH(r.comments||'')}</textarea>
@@ -1427,12 +1491,17 @@ function renderSeEditor(){
 }
 async function saveSeEditor(){
   const {origKey,row,origFlags}=seEdit;
-  row.mod_sku=String(row.mod_sku||'').trim(); row.month=String(row.month||'').trim();
-  if(!row.mod_sku || !row.month){ toast('Month and MOD SKU are required'); return; }
+  row.mod_sku=String(row.mod_sku||'').trim(); row.customer=String(row.customer||'').trim(); if(!row.customer) delete row.customer;
+  if(!row.mod_sku || !/^\d{4}-\d{2}-\d{2}$/.test(row.plan_date||'')){ toast('Date and MOD SKU are required'); return; }
+  row.month=ymLabel(row.plan_date.slice(0,7));
   const newKey=rsKey(row);
   const oldRow = origKey ? APP.schedule.find(r=>rsKey(r)===origKey) : null;
-  const moved = !oldRow || oldRow.month!==row.month || oldRow.mod_sku!==row.mod_sku;
-  if(moved && APP.schedule.some(r=>r!==oldRow && r.month===row.month && r.mod_sku===row.mod_sku)){ toast('That SKU is already on the schedule for that month'); return; }
+  if(!oldRow || oldRow.mod_sku!==row.mod_sku){           // not blocked: a heads-up if the SKU is already on the plan
+    const dups=APP.schedule.filter(r=>r!==oldRow && !r.archived && r.mod_sku===row.mod_sku);
+    if(dups.length){ const PL=planNow();
+      const tbl=`<table><tr><th>Date added</th><th>Ordered</th><th>Done</th><th>Left</th></tr>${dups.slice(0,4).map(r=>{ const ps=PL[rsKey(r)]||{}; return `<tr><td>${escH(fmtPD(planDate(r)))}</td><td>${ps.O==null?'—':ps.O}</td><td>${ps.O==null?'—':(ps.D||0)+(ps.L||0)}</td><td>${ps.O==null?'—':(ps.still||0)}</td></tr>`; }).join('')}</table>`;
+      if(!await headsUp('This SKU is already on the Build Plan', `<p><span class="code">${escH(row.mod_sku)}</span> · ${escH((dups[0].mfr||'')+' '+(dups[0].model||''))} · ${escH(dups[0].design||'')}</p>${tbl}<p>You can still add it, for example for a second order of the same design.</p>`, origKey?'Save anyway':'Add anyway')) return; }
+  }
   recomputeRow(row); row.site_edited=true; row.edited_by=userEmail(); if(!origKey){ row.site_created=true; row.added_at=new Date().toISOString(); }
   const skuChanged = oldRow && oldRow.mod_sku!==row.mod_sku;
   await commitScheduleChange(list=>{
@@ -1441,7 +1510,7 @@ async function saveSeEditor(){
       if(i>=0) list[i]={...list[i],...row};
       else list.push(row);
     }else{
-      let at=-1; list.forEach((r,i)=>{ if(r.month===row.month) at=i; });
+      let at=-1; list.forEach((r,i)=>{ if(planYm(r)===row.plan_date.slice(0,7)) at=i; });
       if(at>=0) list.splice(at+1,0,row); else list.push(row);
     }
     return list;
@@ -1475,12 +1544,14 @@ document.getElementById('seBody').addEventListener('click', e=>{ const b=e.targe
 document.getElementById('seBody').addEventListener('change', async e=>{
   const t=e.target, f=t.dataset.sef; if(!f) return;
   const key=t.closest('tr').dataset.key;
-  const val = f==='type' ? t.value : (t.value===''?null:+t.value);
+  if(f==='plan_date' && !/^\d{4}-\d{2}-\d{2}$/.test(t.value)){ toast('Pick a date'); renderSchedEditor(); return; }
+  const val = (f==='type'||f==='plan_date') ? t.value : (t.value===''?null:+t.value);
   const before=APP.schedule.find(r=>rsKey(r)===key);
   const typeChanged = f==='type' && before && String(before.type||'')!==val;
   await commitScheduleChange(list=>{
     const r=list.find(x=>rsKey(x)===key); if(!r) return list;
-    r[f]=val; recomputeRow(r); r.site_edited=true; r.edited_by=userEmail(); return list;
+    if(f==='plan_date'){ r.plan_date=val; r.month=ymLabel(val.slice(0,7)); } else r[f]=val;
+    recomputeRow(r); r.site_edited=true; r.edited_by=userEmail(); return list;
   });
   if(typeChanged){ dropPartsState(key); buildRowStates(); renderSchedule(); renderSchedEditor(); toast('Type changed — parts painted reset from the row flags'); }
 });
@@ -1819,8 +1890,8 @@ document.getElementById('bomLibBody').addEventListener('click', e=>{
 });
 function matchesFilters(rs){
   const r=rs.row, month=monthFilter.value;
-  if(!!r.archived !== !!APP.archView) return false;
-  if(month && r.month!==month) return false;
+  if(r.archived) return false;                      // lines archived before this update are moved to the archive table the first time a lead opens the page
+  if(month && planYm(r)!==month) return false;
   if(document.getElementById('unmatchedOnlyFilter').checked && rs.matchedSku) return false;
   const q = document.getElementById('tableSearch').value.trim().toLowerCase();
   if(q){ const hay=`${r.mod_sku} ${r.design||''} ${r.mfr||''} ${r.model||''}`.toLowerCase(); if(!hay.includes(q)) return false; }
@@ -1834,9 +1905,12 @@ function renderSchedule(){
   body.innerHTML = '';
   let visible=0;
   { const eb=document.getElementById('planExport'); if(eb) eb.style.display=(APP.role==='lead'||APP.role==='admin')?'':'none'; }
-  { const na=APP.schedule.filter(r=>r.archived).length; document.getElementById('archNOpen').textContent='('+(APP.schedule.length-na)+')'; document.getElementById('archNArch').textContent='('+na+')';
+  { const nOpen=APP.schedule.filter(r=>!r.archived).length; document.getElementById('archNOpen').textContent='('+nOpen+')'; document.getElementById('archNArch').textContent='';
     [...document.getElementById('archSeg').children].forEach(b=>b.classList.toggle('active',(b.dataset.a==='arch')===!!APP.archView));
-    const th=document.querySelectorAll('table.plan thead th'); if(th[7]) th[7].textContent=APP.archView?'Completed':'In jobs'; if(th[8]) th[8].textContent=APP.archView?'':'To release'; }
+    const tb=document.querySelector('table.plan'); tb.classList.toggle('arch',!!APP.archView);
+    const th=tb.querySelectorAll('thead th'); if(th[7]) th[7].textContent=APP.archView?'Archived':'In jobs'; if(th[8]) th[8].textContent='To release';
+    document.getElementById('unmatchedOnlyFilter').parentElement.style.display=APP.archView?'none':''; }
+  if(APP.archView){ renderArchiveView(body); return; }
   const jobDates={}; (APP.jobs||[]).forEach(j=>{ if(j.kind==='rework'||!j.created_at) return; const r=rowForJob(j); if(!r) return; (jobDates[rsKey(r)]=jobDates[rsKey(r)]||[]).push(j.created_at); });
   rowState.forEach(rs=>{
     if(!matchesFilters(rs)) return;
@@ -1847,7 +1921,7 @@ function renderSchedule(){
     const tr = document.createElement('tr');
     const td=(label,cls)=>{ const c=document.createElement('td'); c.dataset.label=label; if(cls) c.className=cls; tr.appendChild(c); return c; };
 
-    td('Design').innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${escH([r.month&&r.month.replace(/ \d{4}$/,''), r.mfr, r.model].filter(Boolean).join(' · '))}</div>`;
+    td('Design').innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${customerOf(r)?`<span class="cust-sub">${escH(customerOf(r))}</span> · `:''}${escH([r.mfr, r.model].filter(Boolean).join(' · '))}</div>`;
     td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}`;
 
     const tdMatch=td('BOM card');
@@ -1858,16 +1932,14 @@ function renderSchedule(){
     tdMatch.appendChild(sel);
     if(!rs.matchedSku){ const w=document.createElement('div'); w.className='no-match'; w.textContent='pick a card'; tdMatch.appendChild(w); }
 
-    td('Added','dt').innerHTML=r.added_at?escH(fmtDay(r.added_at)):'<span class="none">—</span>';
+    td('Date','dt').innerHTML=planDate(r)?escH(fmtPD(planDate(r))):'<span class="none">—</span>';
     { const ds=(jobDates[key]||[]).slice(); if(r.first_job_at) ds.push(r.first_job_at); ds.sort(); const cnt=Math.max((r.job_nums||[]).length, (jobDates[key]||[]).length);
       td('Job created','dt').innerHTML=ds.length?escH(fmtDay(ds[0]))+(cnt>1?`<div class="pl-sub" style="font-family:var(--sans)">+${cnt-1} more job${cnt>2?'s':''}</div>`:''):'<span class="none">—</span>'; }
 
     const num=(label,v,c)=>{ const c2=td(label,'num'+(c?' '+c:'')); c2.textContent=v==null?'—':v; return c2; };
     num('Ordered',ps.O);
     num('Done',ps.O==null?null:ps.D+ps.L);
-    if(APP.archView){ const c2=td('Completed','num'); const nums=(r.job_nums||[]).concat((APP.jobs||[]).filter(j=>j.kind!=='rework'&&rowForJob(j)===r).map(j=>j.num)).filter((x,i,a)=>a.indexOf(x)===i);
-      c2.innerHTML=(r.archived_at?escH(fmtDay(r.archived_at)):'—')+(nums.length?`<div class="pl-sub" style="font-family:var(--sans)">Job ${escH(nums.slice(0,3).join(', '))}${nums.length>3?' +'+(nums.length-3):''}</div>`:'')+(r.archived_by==='auto'?'':`<div class="pl-sub" style="font-family:var(--sans)">archived by hand</div>`); td('','num'); }
-    else { { const inJ=(ps.P||0)+(ps.R||0), c2=td('In jobs','num'); c2.innerHTML=`${inJ}`+(ps.R>0?`<div class="pl-sub" style="font-family:var(--sans)">${ps.P||0} running · ${ps.R} in rework</div>`:''); }
+    { { const inJ=(ps.P||0)+(ps.R||0), c2=td('In jobs','num'); c2.innerHTML=`${inJ}`+(ps.R>0?`<div class="pl-sub" style="font-family:var(--sans)">${ps.P||0} running · ${ps.R} in rework</div>`:''); }
       if(planComplete(ps)){ const c3=td('To release','num'); const left=r.complete_at?Math.max(ARCH_DAYS*864e5-(Date.now()-Date.parse(r.complete_at)),0):ARCH_DAYS*864e5, d=Math.ceil(left/864e5); c3.innerHTML=`<span class="pl-done">✓ Complete<small>archives in ${d} day${d===1?'':'s'}</small></span>`; }
       else num('To release',ps.still,'pl-todo'); }
 
@@ -1885,8 +1957,7 @@ function renderSchedule(){
     td('Paint (mL)','num').innerHTML=`<b>${Math.round(totalML*qty).toLocaleString()}</b> mL<div class="pl-sub">${totalML.toFixed(1)} mL/unit</div>`;
 
     { const tdAct=td('','no-print act'); const can=(APP.role==='lead'||APP.role==='admin');
-      if(APP.archView){ if(can){ const rb=document.createElement('button'); rb.className='btn'; rb.dataset.restore=key; rb.textContent='Restore'; tdAct.appendChild(rb); } }
-      else {
+      {
       if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job'; tdAct.appendChild(mb); }
       if(can){ const f=document.createElement('div'); f.className='addord'; f.innerHTML=`<input type="number" min="1" placeholder="Add qty" aria-label="Add to order" data-addq="${escH(key)}"><button class="btn-ghost" data-addo="${escH(key)}">Add to order</button>`; tdAct.appendChild(f);
         const ab=document.createElement('button'); ab.className='btn-ghost archbtn'; ab.dataset.arch=key; ab.textContent='Archive now'; ab.title='Move this line off the Build Plan now'; tdAct.appendChild(ab); } } }
@@ -1909,26 +1980,78 @@ document.getElementById('schedBody').addEventListener('keydown',e=>{ if(e.key===
 const ARCH_DAYS=3; APP.archView=false;
 const planComplete=ps=>!!ps && ps.O!=null && ps.O>0 && (ps.D+ps.L)>=ps.O && !(ps.P>0) && !(ps.R>0);
 let sweepBusy=false, sweepT=0;
+const ARCH_COL='schedule_archive', archId=r=>String(rsKey(r)).replace(/\//g,'_');
+APP.archRows={}; APP.archErr={};
+async function moveToArchive(rows, by){            // copy to the archive table first; only then take the lines off the live plan
+  if(!rows.length) return;
+  const PL=planNow(), nowIso=new Date().toISOString(), docs=[];
+  rows.forEach(r0=>{ const key=rsKey(r0), ps=PL[key]||{};
+    const nums=(r0.job_nums||[]).concat((APP.jobs||[]).filter(j=>j.kind!=='rework'&&rowForJob(j)===r0).map(j=>j.num)).filter((x,i,a)=>a.indexOf(x)===i);
+    const d=clean(r0); delete d.archived; d.archived_at=r0.archived_at||nowIso; d.archived_by=r0.archived_by||by; d.plan_date=planDate(r0); d.plan_ym=d.plan_date.slice(0,7); d.uid=r0.uid||key;
+    d.snap={O:ps.O==null?(r0.ordered==null?null:+r0.ordered):ps.O, D:ps.O==null?(r0.completed==null?null:+r0.completed):(ps.D||0)+(ps.L||0), jobs:nums};
+    docs.push({id:archId(r0), key, d}); });
+  for(let i=0;i<docs.length;i+=400){ const batch=writeBatch(db); docs.slice(i,i+400).forEach(x=>batch.set(doc(db,ARCH_COL,x.id),x.d)); await batch.commit(); }
+  const keys=new Set(docs.map(x=>x.key));
+  await commitScheduleChange(list=>list.filter(r=>!keys.has(rsKey(r))));
+  APP.archRows={};                                   // the archive is read again the next time it is opened
+}
 async function sweepArchive(){              // stamps the day a line became complete, clears it if it stops being complete, archives after the grace period
   const canW=(APP.role==='lead'||APP.role==='admin'); if(!canW||!appReady||sweepBusy||Date.now()-sweepT<60000) return; sweepT=Date.now(); sweepBusy=true;
-  try{ const PL=planNow(), now=Date.now(), nowIso=new Date().toISOString(), ch=new Map();
-    APP.schedule.forEach(r=>{ if(r.archived) return; const comp=planComplete(PL[rsKey(r)]), k=rsKey(r);
+  try{ const PL=planNow(), now=Date.now(), nowIso=new Date().toISOString(), ch=new Map(), move=[];
+    APP.schedule.forEach(r=>{ if(r.archived){ move.push(r); return; } const comp=planComplete(PL[rsKey(r)]), k=rsKey(r);       // r.archived: lines archived before the archive table existed
       if(comp && !r.complete_at) ch.set(k,{complete_at:nowIso});
       else if(!comp && r.complete_at) ch.set(k,{complete_at:null});
-      else if(comp && now-Date.parse(r.complete_at)>=ARCH_DAYS*864e5) ch.set(k,{archived:true, archived_at:nowIso, archived_by:'auto'}); });
+      else if(comp && now-Date.parse(r.complete_at)>=ARCH_DAYS*864e5){ r.archived_by='auto'; move.push(r); } });
     if(ch.size) await commitScheduleChange(list=>{ list.forEach(r=>{ const p=ch.get(rsKey(r)); if(p) Object.assign(r,p); }); return list; });
+    if(move.length) await moveToArchive(move.map(r=>APP.schedule.find(x=>rsKey(x)===rsKey(r))||r), 'auto');
   }catch(e){ console.error('archive sweep', e); }
   sweepBusy=false;
 }
 async function archiveRow(key, restore){
   const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return; const ps=planNow()[key]||{};
-  if(restore){ if(!confirm(`Put ${r0.design||r0.mod_sku} back on the Build Plan?`)) return; }
-  else { const msg=planComplete(ps)?`Archive ${r0.design||r0.mod_sku} now?`:`${r0.design||r0.mod_sku} is not complete: ${Math.max((ps.O||0)-(ps.D||0)-(ps.L||0),0)} still to finish. Archive it anyway?\n\nIts paint demand is dropped. You can restore it from the Archive.`; if(!confirm(msg)) return; }
-  await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ if(restore){ r.archived=false; r.archived_at=null; r.archived_by=null; r.complete_at=null; r.restored_at=new Date().toISOString(); } else { r.archived=true; r.archived_at=new Date().toISOString(); r.archived_by=userEmail(); } r.edited_by=userEmail(); } return list; });
-  toast(restore?'Back on the Build Plan':'Archived');
+  const msg=planComplete(ps)?`Archive ${r0.design||r0.mod_sku} now?`:`${r0.design||r0.mod_sku} is not complete: ${Math.max((ps.O||0)-(ps.D||0)-(ps.L||0),0)} still to finish. Archive it anyway?\n\nIts paint demand is dropped. You can restore it from the Archive.`; if(!confirm(msg)) return;
+  try{ r0.archived_by=userEmail(); r0.archived_at=new Date().toISOString(); await moveToArchive([r0], userEmail()); toast('Archived'); }
+  catch(e){ console.error(e); toast('Could not archive. Try again.'); }
 }
-document.getElementById('schedBody').addEventListener('click',e=>{ const a=e.target.closest('[data-arch]'), b=e.target.closest('[data-restore]'); if(a) archiveRow(a.dataset.arch,false); else if(b) archiveRow(b.dataset.restore,true); });
-document.getElementById('archSeg').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; APP.archView=b.dataset.a==='arch'; renderSchedule(); });
+async function restoreArchived(id){
+  const a=(APP.archRows[monthFilter.value]||[]).find(x=>archId(x)===id); if(!a) return;
+  if(!confirm(`Put ${a.design||a.mod_sku} back on the Build Plan?`)) return;
+  try{
+    const row=clean(a); ['archived','archived_at','archived_by','complete_at','plan_ym','snap'].forEach(k=>delete row[k]); row.restored_at=new Date().toISOString(); row.edited_by=userEmail();
+    await commitScheduleChange(list=>{ if(!list.some(x=>rsKey(x)===rsKey(row))) list.push(row); return list; });
+    const batch=writeBatch(db); batch.delete(doc(db,ARCH_COL,id)); await batch.commit();
+    APP.archRows[monthFilter.value]=(APP.archRows[monthFilter.value]||[]).filter(x=>archId(x)!==id); renderSchedule(); toast('Back on the Build Plan');
+  }catch(e){ console.error(e); toast('Could not restore. Try again.'); }
+}
+async function loadArchiveMonth(ym){
+  if(APP.archLoading===ym) return; APP.archLoading=ym; delete APP.archErr[ym];
+  try{ const rows=[]; const snap=await getDocs(query(collection(db,ARCH_COL), where('plan_ym','==',ym))); snap.forEach(d=>rows.push(d.data())); rows.sort((a,b)=>planDate(a).localeCompare(planDate(b))||String(a.mod_sku).localeCompare(String(b.mod_sku))); APP.archRows[ym]=rows; }
+  catch(e){ console.error('archive read', e); APP.archErr[ym]=true; }
+  APP.archLoading=null; if(APP.archView && monthFilter.value===ym) renderSchedule();
+}
+function renderArchiveView(body){
+  const ym=monthFilter.value, can=(APP.role==='lead'||APP.role==='admin'), vc=document.getElementById('visibleCount');
+  const note=t=>{ body.innerHTML=`<tr><td colspan="13" class="colornote" style="padding:18px;">${t}</td></tr>`; vc.textContent=''; };
+  if(APP.archErr[ym]){ note('Could not read the archive. Check your connection, then pick the month again.'); return; }
+  if(!APP.archRows[ym]){ note('Reading the archive for '+escH(ymLabel(ym))+'…'); loadArchiveMonth(ym); return; }
+  const q=document.getElementById('tableSearch').value.trim().toLowerCase();
+  const rows=APP.archRows[ym].filter(a=>!q || `${a.mod_sku} ${a.design||''} ${a.mfr||''} ${a.model||''} ${a.customer||''}`.toLowerCase().includes(q));
+  if(!rows.length){ note(APP.archRows[ym].length?'Nothing matches the filter.':'Nothing was archived for '+escH(ymLabel(ym))+'. Pick another month.'); vc.textContent='(0 shown)'; return; }
+  rows.forEach(a=>{ const tr=document.createElement('tr'), sn=a.snap||{}, td=(label,cls)=>{ const c=document.createElement('td'); c.dataset.label=label; if(cls) c.className=cls; tr.appendChild(c); return c; };
+    td('Design').innerHTML=`<div class="pl-design">${escH(a.design||'')}</div><div class="pl-sub">${customerOf(a)?`<span class="cust-sub">${escH(customerOf(a))}</span> · `:''}${escH([a.mfr,a.model].filter(Boolean).join(' · '))}</div>`;
+    td('MOD SKU').innerHTML=`<span class="code">${escH(a.mod_sku)}</span>${a.type?`<div class="pl-sub">${escH(a.type)}</div>`:''}`; td('BOM card');
+    td('Date','dt').textContent=fmtPD(planDate(a));
+    td('Job created','dt').innerHTML=a.first_job_at?escH(fmtDay(a.first_job_at)):'<span class="none">—</span>';
+    const num=(label,v)=>{ const c=td(label,'num'); c.textContent=v==null?'—':v; };
+    num('Ordered',sn.O); num('Done',sn.D);
+    { const nums=sn.jobs||a.job_nums||[]; td('Archived','num').innerHTML=(a.archived_at?escH(fmtDay(a.archived_at)):'—')+(nums.length?`<div class="pl-sub" style="font-family:var(--sans)">Job ${escH(nums.slice(0,3).join(', '))}${nums.length>3?' +'+(nums.length-3):''}</div>`:'')+(a.archived_by==='auto'?'':`<div class="pl-sub" style="font-family:var(--sans)">archived by hand</div>`); }
+    td('To release'); td('Parts painted'); td('Colors'); td('Paint (mL)');
+    { const act=td('','no-print act'); if(can){ const rb=document.createElement('button'); rb.className='btn'; rb.dataset.restore=archId(a); rb.textContent='Restore'; act.appendChild(rb); } }
+    body.appendChild(tr); });
+  vc.textContent=`(${rows.length} shown)`;
+}
+document.getElementById('schedBody').addEventListener('click',e=>{ const a=e.target.closest('[data-arch]'), b=e.target.closest('[data-restore]'); if(a) archiveRow(a.dataset.arch,false); else if(b) restoreArchived(b.dataset.restore); });
+document.getElementById('archSeg').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const v=b.dataset.a==='arch'; if(v===!!APP.archView) return; APP.archView=v; monthFilter.value=''; populateMonthFilter(); if(v){ APP.archRows={}; APP.archErr={}; } renderSchedule(); });
 
 // ---------- Build Plan export: Open and Archive tabs in one .xlsx (no library: a tiny zip + sheet XML written here) ----------
 const XL={ crcT:null,
@@ -1962,14 +2085,16 @@ const XL={ crcT:null,
       ...tabs.map((t,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:XL.sheet(t.head,t.rows,t.widths)}))];
     return XL.zip(files); }
 };
-function exportPlanXlsx(){
+async function exportPlanXlsx(){
   if(!(APP.role==='lead'||APP.role==='admin')) return;
-  const PLAN=planNow(), head=['Date added','Manufacturer','Model','Design','Mod SKU','Ordered','Done','In jobs'], widths=[13,20,26,34,26,10,10,10];
-  const serial=iso=>{ if(!iso) return null; const d=new Date(iso); if(isNaN(d)) return null; return {d: Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5)}; };   // the day as seen on the shop's clock
-  const mk=arch=>rowState.filter(rs=>!!rs.row.archived===arch).map(rs=>{ const r=rs.row, ps=PLAN[rsKey(r)]||{}; const inJ=arch?0:(ps.P||0)+(ps.R||0);
-    return [serial(r.added_at), r.mfr||'', r.model==null?'':String(r.model), r.design||'', r.mod_sku||'', ps.O==null?null:ps.O, ps.O==null?null:(ps.D||0)+(ps.L||0), inJ]; });
-  const open=mk(false), arch=mk(true);
-  const blob=XL.book([{name:'Open',head,rows:open,widths},{name:'Archive',head,rows:arch,widths}]);
+  let arch=[]; try{ const sn=await getDocs(collection(db,ARCH_COL)); sn.forEach(d=>arch.push(d.data())); }catch(e){ console.error(e); toast('Could not read the archive, so the Archive tab is empty in this file.'); }
+  const PLAN=planNow(), head=['Date','Manufacturer','Model','Design','Mod SKU','Ordered','Done','In jobs','Customer'], widths=[13,20,26,34,26,10,10,10,22];
+  const serial=ymd=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(ymd||'')) return null; const [y,m,d]=ymd.split('-').map(Number); return {d: Math.floor((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5)}; };
+  const open=rowState.filter(rs=>!rs.row.archived).map(rs=>{ const r=rs.row, ps=PLAN[rsKey(r)]||{}; const inJ=(ps.P||0)+(ps.R||0);
+    return [serial(planDate(r)), r.mfr||'', r.model==null?'':String(r.model), r.design||'', r.mod_sku||'', ps.O==null?null:ps.O, ps.O==null?null:(ps.D||0)+(ps.L||0), inJ, customerOf(r)]; });
+  arch.sort((a,b)=>planDate(a).localeCompare(planDate(b)));
+  const archRows=arch.map(r=>{ const sn=r.snap||{}; return [serial(planDate(r)), r.mfr||'', r.model==null?'':String(r.model), r.design||'', r.mod_sku||'', sn.O==null?null:sn.O, sn.D==null?null:sn.D, 0, customerOf(r)]; });
+  const blob=XL.book([{name:'Open',head,rows:open,widths},{name:'Archive',head,rows:archRows,widths}]);
   const dt=new Date(), ymd=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
   const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download='Build_Plan_'+ymd+'.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
@@ -1999,14 +2124,13 @@ function jobBoxSplit(j, boxes, flats){            // done = good guns in boxes w
 function jobDoneGuns(j, boxes, flats){ return jobBoxSplit(j,boxes,flats).done; }
 function rowForJob(j){                              // which plan row a job counts against
   if(!j || j.kind==='rework' || !feedsCompanyNumbers(j)) return null;
-  if(j.schedule_key){ const r=APP.schedule.find(x=>rsKey(x)===j.schedule_key); if(r) return r; }
-  const order={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>order[m]=i);
-  const c=APP.schedule.filter(r=>r.ordered!=null && (effSku(r)===j.sku || r.mod_sku===j.mod_sku || effSku(r)===j.mod_sku)).sort((a,b)=>(order[a.month]-order[b.month]));
+  if(j.schedule_key){ const r=APP.schedule.find(x=>rsKey(x)===j.schedule_key); if(r) return r; return null; }     // its line is archived (or deleted): it does not count against a newer line of the same SKU
+  const c=APP.schedule.filter(r=>r.ordered!=null && (effSku(r)===j.sku || r.mod_sku===j.mod_sku || effSku(r)===j.mod_sku)).sort(cmpPlanRows);
   return c.find(r=>(r.remaining||0)>0) || c[0] || null;
 }
 function rowForRework(j){                           // a rework job counts against the row of the job it came from
   const oj=(APP.jobs||[]).find(x=>x.num===(j.origJobs||[])[0] && x.kind!=='rework');
-  if(oj){ const r=rowForJob(oj); if(r) return r; }
+  if(oj){ const r=rowForJob(oj); if(r) return r; if(oj.schedule_key) return null; }
   return rowForJob({...j, kind:'production', schedule_key:''});
 }
 function planStats(){
@@ -2031,16 +2155,8 @@ async function applyCredit(j, boxes, flats, prev){
   }catch(e){ console.error('could not add finished guns to the plan', e); }
 }
 function activeDemandRows(){
-  const monthOrder={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>monthOrder[m]=i);
   const rows = rowState.filter(rs=>!rs.row.archived && rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
-  rows.sort((a,b)=>{
-    const ma=monthOrder[a.row.month], mb=monthOrder[b.row.month];
-    if(ma!==mb) return ma-mb;
-    const pa=(a.row.priority===null||a.row.priority===undefined)?9999:a.row.priority;
-    const pb=(b.row.priority===null||b.row.priority===undefined)?9999:b.row.priority;
-    if(pa!==pb) return pa-pb;
-    return a.idx-b.idx;
-  });
+  rows.sort((a,b)=>cmpPlanRows(a.row,b.row) || (a.idx-b.idx));          // by date added, then priority, then the order on the plan
   return rows;
 }
 
@@ -2101,11 +2217,11 @@ document.getElementById('exportBtn').addEventListener('click', ()=>{
   const codes=Object.keys(agg).sort((a,b)=>agg[b].mlTotal-agg[a].mlTotal);
   const paintSheet=[['Color Code','Name','Units Using It','Needed (mL)','In Stock (mL)','After Plan (mL)','Splatter','Mixed']];
   codes.forEach(code=>{ const c=agg[code]; paintSheet.push([code,c.name||'',c.units,Math.round(c.mlTotal),Math.round(invCurrent(code)),Math.round(invCurrent(code)-c.mlTotal),c.splatter?'Y':'',c.mixed?'Y':'']); });
-  const schedSheet=[['Month','Mfr','Model','Design','MOD SKU','Matched BOM SKU','Type','Qty','Parts Painted','mL/unit','mL (row)']];
+  const schedSheet=[['Date','Mfr','Model','Design','MOD SKU','Matched BOM SKU','Type','Qty','Parts Painted','mL/unit','mL (row)']];
   rowState.forEach(rs=>{
     const qty=computedQty(rs);
     const {totalML} = rs.matchedSku ? colorAllocationForSku(rs.matchedSku, rs.parts) : {totalML:0};
-    schedSheet.push([rs.row.month, rs.row.mfr, rs.row.model, rs.row.design, rs.row.mod_sku, rs.matchedSku||'',
+    schedSheet.push([planDate(rs.row), rs.row.mfr, rs.row.model, rs.row.design, rs.row.mod_sku, rs.matchedSku||'',
       rs.row.type||'', qty, [...rs.parts].map(p=>PART_LABELS[p]).join(', '), +totalML.toFixed(2), +(totalML*qty).toFixed(1)]);
   });
   const wb=XLSX.utils.book_new();
@@ -2149,7 +2265,7 @@ function depletionMap(){
     Object.entries(alloc).forEach(([code, mlPerUnit])=>{
       if(!(code in running) || result[code]) return;
       running[code] -= mlPerUnit*qty;
-      if(running[code] < 0) result[code] = `${rs.row.mod_sku} (${rs.row.month.replace(' 2026','')})`;
+      if(running[code] < 0) result[code] = `${rs.row.mod_sku} (${fmtPD(planDate(rs.row))})`;
     });
   });
   openReworkJobs().forEach(j=>Object.entries(reworkPaint(j)).forEach(([code,ml])=>{
@@ -3061,13 +3177,14 @@ function renderActiveProjects(){
                     : `<div class="imgbox"><div class="noimg">No Orion picture matched.<br>Choose one below.</div></div>`;
     const j0=((gr.jobs||[])[0]||{}).job||{}, own=!!gr.own;
     const title=own?(j0.proto_name||j0.design||gr.sku):b?b.design:(r0.design||gr.sku);
+    const custs=own?[]:[...new Set(APP.schedule.filter(r=>!r.archived && customerOf(r) && (effSku(r)===gr.sku || r.mod_sku===gr.mod || effSku(r)===gr.mod)).map(customerOf))], custTag=custs.length?`<span class="ap-cust" title="${escH(custs.join(', '))}">${escH(custs.slice(0,2).join(', '))}${custs.length>2?' +'+(custs.length-2):''}</span>`:'';
     const kinfo=!own?'':gr.kind==='prototype'
       ? `<div class="ap-kinfo">Colors: <b>${escH(j0.colors||'not set')}</b>${j0.sku&&!/^PROTO-/.test(j0.sku)?' · based on '+escH(j0.sku):''}</div>`
       : `<div class="ap-kinfo">SN <b>${escH(j0.serial||'')}</b>${j0.received?' · received '+escH(j0.received):''} · ${escH(j0.reason||'')}<br>${j0.work==='repair'?'Repair: <b>'+escH(j0.repair||'not described')+'</b>':'Match: <b>'+escH(j0.color||'not set')+'</b> · '+escH((j0.parts||[]).join(', '))}${j0.notes?'<br>Notes: '+escH(j0.notes):''}${j0.work_done?'<br>Work done: <b>'+escH(j0.work_done)+'</b>':''}</div>`;
     return `<div class="ap-card${own?' k-'+gr.kind:''}" data-sku="${escH(gr.sku)}">
       <div class="ap-pic">${pic}</div>
       <div class="ap-body">
-        <div class="ap-title">${escH(title)}${own?`<span class="tg ${gr.kind}">${gr.kind==='rma'?'RMA':'PROTOTYPE'}</span>`:''}</div>
+        <div class="ap-title">${escH(title)}${custTag}${own?`<span class="tg ${gr.kind}">${gr.kind==='rma'?'RMA':'PROTOTYPE'}</span>`:''}</div>
         <div class="ap-sub">${own&&/^(PROTO|RMA)-/.test(gr.sku)?'':`<span class="code">${escH(gr.sku)}</span> · `} ${escH(b?((b.mfr||'')+' '+(b.model||'')+' '+(b.caliber||'')).trim():((r0.mfr||'')+' '+(r0.model||'')+(own?'':' — no BOM card matched')).trim())}</div>
         <div class="ap-qty"><label class="colornote">Left</label><span class="apqty-n">${left}</span><span class="colornote">${doneG} finished · of ${qty}</span></div>
         ${apProgressHtml(gr)}
@@ -3174,11 +3291,10 @@ function effSku(row){ return ((APP.rowStateMap[rsKey(row)]||{}).matchedSku) || r
 function openJobsTab(){ populateJbSource(); renderJobForm(); renderJobsList(); }
 function populateJbSource(){
   const sel=document.getElementById('jbSource'), cur=sel.value;
-  const order={}; [...new Set(APP.schedule.map(r=>r.month))].forEach((m,i)=>order[m]=i);
   const PL=planStats();
-  const rows=APP.schedule.filter(r=>!r.archived && r.mod_sku && ((PL[rsKey(r)]||{}).still||0)>0).sort((a,b)=>(order[a.month]-order[b.month])||String(a.mod_sku).localeCompare(String(b.mod_sku)));
+  const rows=APP.schedule.filter(r=>!r.archived && r.mod_sku && ((PL[rsKey(r)]||{}).still||0)>0).sort((a,b)=>planDate(a).localeCompare(planDate(b))||String(a.mod_sku).localeCompare(String(b.mod_sku)));
   sel.innerHTML='<option value="">— choose —</option>'
-    +'<optgroup label="From the Build Plan (still to release)">'+rows.map(r=>`<option value="row:${escH(rsKey(r))}">${escH(String(r.month).replace(/ \d{4}$/,''))} · ${escH(r.mod_sku)} · ${escH(r.design||'')} · ${PL[rsKey(r)].still} to release</option>`).join('')+'</optgroup>'
+    +'<optgroup label="From the Build Plan (still to release)">'+rows.map(r=>`<option value="row:${escH(rsKey(r))}">${escH(fmtPD(planDate(r)))} · ${escH(r.mod_sku)} · ${escH(r.design||'')}${customerOf(r)?' · '+escH(customerOf(r)):''} · ${PL[rsKey(r)].still} to release</option>`).join('')+'</optgroup>'
     +'<optgroup label="Any BOM card">'+APP.bom.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))).map(b=>`<option value="sku:${escH(b.sku)}">${escH(b.sku)} — ${escH(b.design||'')}</option>`).join('')+'</optgroup>';
   sel.value=cur;
 }
@@ -3392,6 +3508,16 @@ async function createJob(){
   if(repair){ jb.parts=[]; jb.routes={}; if(!jb.disasm && !jb.assem){ msg.textContent='Tick at least one box step (Disassembly or Assembly) for a repair.'; return; } }
   else if(!jb.parts.length){ msg.textContent='Tick at least one part for the flats.'; return; }
   if(jb.parts.some(p=>!(jb.routes[p]||[]).length)){ msg.textContent='Every flat needs at least one step (CNC, Blast, Paint or Laser).'; return; }
+  if(kind==='production'){
+    const tot=jb.boxes.reduce((n,b)=>n+(+b.qty||0),0), same=(APP.jobs||[]).filter(j=>j.kind!=='rework' && j.kind!=='prototype' && j.kind!=='rma' && (j.sku===info.sku || (info.mod_sku && j.mod_sku===info.mod_sku)) && j.open!==false && j.status!=='stopped').map(j=>({j,pr:jobProgress(j)||{}})).filter(x=>!x.pr.complete);
+    const ps=info.schedule_key?(planNow()[info.schedule_key]||null):null, over=ps && ps.O!=null && tot>(ps.still||0);
+    if(same.length || over){
+      const tbl=same.length?`<table><tr><th>Job</th><th>Guns</th><th>Finished</th><th>Started</th></tr>${same.slice(0,5).map(x=>`<tr><td><span class="code">${escH(x.j.num)}</span></td><td>${x.j.total||''}</td><td>${x.pr.doneGuns||0} of ${x.j.total||''}${x.pr.now&&x.pr.now.length?'<br><span class="colornote">'+escH(x.pr.now[0])+'</span>':''}</td><td>${x.j.created_at?escH(fmtDay(x.j.created_at)):''}</td></tr>`).join('')}</table>`:'';
+      const cov=ps&&ps.O!=null?`<p>Build Plan line: <b>${ps.O} ordered · ${ps.still||0} left to release</b>${over?`. This job is ${tot} guns, which puts the line over its order.`:'.'}</p>`:'';
+      const ok=await headsUp(same.length?'This SKU already has a job running':'This job is more than the line has left', `<p><span class="code">${escH(info.mod_sku||info.sku)}</span> · ${escH(info.design||'')}</p>${tbl}${cov}`, same.length?'Create another job':'Create anyway');
+      if(!ok){ msg.textContent=''; return; }
+    }
+  }
   msg.textContent='Creating…';
   const groups=buildGroups(jb.boxes), parts=jb.parts.slice(), partRoutes={}; parts.forEach(p=>{ partRoutes[p]=fixRoute(jb.routes[p]); });
   const kx = kind==='prototype' ? {kind, proto_name:$v('jbPName').trim(), colors:$v('jbPColors').trim()}
@@ -3768,6 +3894,126 @@ document.getElementById('planModeSeg').addEventListener('click',e=>{ const b=e.t
 document.getElementById('schedBody').addEventListener('click',e=>{ const b=e.target.closest('[data-mkjob]'); if(!b) return;
   document.querySelector('.tabbtn[data-tab="jobs"]').click(); const sel=document.getElementById('jbSource'); sel.value='row:'+b.dataset.mkjob; sel.dispatchEvent(new Event('change')); window.scrollTo({top:0}); });
 
+
+// ---------------- Repairs: broken and missing-part units on the shelf ----------------
+const RP={units:[], status:'shelf', loaded:false, err:false, edit:null};
+const RP_COL='shelf_units';
+const rpWho=()=>({by:userEmail(), name:APP.myName||userEmail()});
+const rpDT=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); };
+const rpLines=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
+const rpUrl=id=>new URL('shelf.html', location.href).href+'?u='+encodeURIComponent(id);
+const rpNewId=()=>'R'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
+const rpCmp=(a,b)=>String(a.brand).toLowerCase().localeCompare(String(b.brand).toLowerCase())||String(a.model).toLowerCase().localeCompare(String(b.model).toLowerCase())||String(a.serial).localeCompare(String(b.serial),undefined,{numeric:true});
+async function rpFetch(status){
+  const rows=[]; const sn=await getDocs(query(collection(db,RP_COL), where('status','==',status))); sn.forEach(d=>rows.push(d.data())); rows.sort(rpCmp); return rows;
+}
+async function rpLoad(){
+  RP.loaded=false; RP.err=false; rpRender();
+  try{ RP.units=await rpFetch(RP.status); RP.loaded=true; }catch(e){ console.error('repairs read',e); RP.err=true; }
+  rpRender();
+}
+function rpOpen(){ rpLoad(); }
+function rpRender(){
+  const body=document.getElementById('rpBody'), meta=document.getElementById('rpMeta');
+  const note=t=>{ body.innerHTML=`<tr><td colspan="5" class="colornote" style="padding:18px;">${t}</td></tr>`; };
+  if(RP.err){ note('Could not read the shelf. Check your connection, then press Refresh.'); return; }
+  if(!RP.loaded){ note('Reading the shelf…'); return; }
+  const bsel=document.getElementById('rpBrand'), keep=bsel.value, brands=[...new Set(RP.units.map(u=>u.brand))].sort((a,b)=>a.localeCompare(b));
+  bsel.innerHTML='<option value="">All brands</option>'+brands.map(b=>`<option>${escH(b)}</option>`).join(''); if(brands.includes(keep)) bsel.value=keep;
+  const q=document.getElementById('rpSearch').value.trim().toLowerCase(), br=bsel.value;
+  const list=RP.units.filter(u=>(!br||u.brand===br) && (!q || [u.brand,u.model,u.serial,u.notes,...(u.missing||[]).map(m=>m.text),...(u.taken||[]).map(t=>t.parts)].join(' ').toLowerCase().includes(q)));
+  meta.textContent=RP.status==='shelf'?`${RP.units.length} unit${RP.units.length===1?'':'s'} on the shelf`:`${RP.units.length} completed`;
+  if(!list.length){ note(RP.units.length?'Nothing matches the filter.':(RP.status==='shelf'?'Nothing is on the shelf. Press + Add unit when a unit comes in.':'No completed units.')); return; }
+  let last=''; body.innerHTML=list.map(u=>{
+    const g=u.brand+'||'+u.model; let h='';
+    if(g!==last){ last=g; const n=list.filter(x=>x.brand===u.brand&&x.model===u.model).length; h=`<tr class="rpgrp"><td colspan="5">${escH(u.brand)} · ${escH(u.model)}<small>${n}</small></td></tr>`; }
+    const tk=(u.taken||[]).length;
+    return h+`<tr data-rp="${escH(u.id)}" style="cursor:pointer;"><td><span class="code">${escH(u.serial)}</span></td><td>${(u.missing||[]).length?escH((u.missing||[]).map(m=>m.text).join(', ')):'<span class="none">nothing listed</span>'}${u.notes?`<div class="pl-sub" style="font-family:var(--sans)">${escH(u.notes)}</div>`:''}</td><td>${tk?`<span class="rppill">${tk} taken</span><div class="pl-sub" style="font-family:var(--sans)">${escH((u.taken||[]).map(t=>t.parts).join('; ').slice(0,70))}</div>`:'<span class="none">—</span>'}</td><td>${escH(fmtDay(u.added_at))}<div class="pl-sub" style="font-family:var(--sans)">${escH(u.added_name||u.added_by||'')}</div></td><td><button class="btn-ghost" data-rpopen="${escH(u.id)}">Open</button></td></tr>`; }).join('');
+}
+function rpBrandModelLists(){
+  const b=new Set(), m=new Set(); (RP.units||[]).forEach(u=>{ b.add(u.brand); m.add(u.model); }); (APP.bom||[]).forEach(x=>{ if(x.mfr) b.add(String(x.mfr).trim()); if(x.model) m.add(String(x.model).trim()); });
+  return {b:[...b].sort(), m:[...m].sort()};
+}
+function rpForm(u){                      // u = null for a new unit
+  RP.edit=u?u.id:null; const f=document.getElementById('rpForm'), L=rpBrandModelLists(), isNew=!u, done=u&&u.status==='done';
+  f.style.display='block';
+  f.innerHTML=`<h2 style="margin-top:0;">${isNew?'Add a unit to the shelf':'Unit '+escH(u.serial)}${done?' <span class="rppill">completed</span>':''}</h2>
+    <div class="rpgrid"><div><label>Brand</label><input type="text" id="rpfBrand" list="rpBrandsDl" value="${escH(u?u.brand:'')}" placeholder="e.g. Glock"></div>
+    <div><label>Model</label><input type="text" id="rpfModel" list="rpModelsDl" value="${escH(u?u.model:'')}" placeholder="e.g. 19 Gen5"></div>
+    <div><label>Serial number</label><input type="text" id="rpfSerial" value="${escH(u?u.serial:'')}" placeholder="exactly as stamped" ${isNew?'':''}></div></div>
+    <datalist id="rpBrandsDl">${L.b.map(x=>`<option value="${escH(x)}">`).join('')}</datalist><datalist id="rpModelsDl">${L.m.map(x=>`<option value="${escH(x)}">`).join('')}</datalist>
+    <label>Missing or broken parts (one per line)</label><textarea id="rpfMissing" placeholder="Slide&#10;Barrel&#10;2 magazines">${escH(u?(u.missing||[]).map(m=>m.text).join('\n'):'')}</textarea>
+    <label>Notes (optional)</label><input type="text" id="rpfNotes" value="${escH(u?u.notes||'':'')}" placeholder="e.g. frame cracked at the rail">
+    ${u?`<h2 style="margin-top:14px;">Parts taken for other projects</h2>${(u.taken||[]).length?(u.taken||[]).map(t=>`<div class="rplog"><b>${escH(t.parts)}</b> · ${escH(t.for||'no job given')}<br>${escH(rpDT(t.at))} · ${escH(t.name||t.by)}</div>`).join(''):'<div class="colornote">Nothing taken yet.</div>'}
+      <h2 style="margin-top:14px;">History</h2>${[...(u.history||[])].reverse().map(h=>`<div class="rplog">${escH(rpDT(h.at))} · ${escH(h.name||h.by)} · ${escH(h.text)}</div>`).join('')}`:''}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;"><button class="btn" id="rpfSave">${isNew?'Add to shelf':'Save changes'}</button><button class="btn-ghost" id="rpfClose">Close</button>
+      ${u&&!done?'<button class="btn-ghost" id="rpfDone" style="margin-left:auto;">Mark completed (remove from shelf)</button>':''}${done?'<button class="btn-ghost" id="rpfRestore" style="margin-left:auto;">Put back on the shelf</button>':''}</div>
+    <div class="colornote" id="rpfMsg" style="margin-top:8px;"></div>`;
+  f.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function rpSave(){
+  const msg=document.getElementById('rpfMsg'), brand=document.getElementById('rpfBrand').value.trim(), model=document.getElementById('rpfModel').value.trim(), serial=document.getElementById('rpfSerial').value.trim();
+  const texts=rpLines(document.getElementById('rpfMissing').value), notes=document.getElementById('rpfNotes').value.trim();
+  if(!brand||!model||!serial){ msg.textContent='Brand, model and serial number are all needed.'; return; }
+  const w=rpWho(), now=new Date().toISOString();
+  try{
+    if(!RP.edit){
+      let others=[]; try{ others=(await rpFetch('shelf')).filter(x=>x.serial.toLowerCase()===serial.toLowerCase()); }catch(e){}
+      if(others.length && !await headsUp('That serial number is already on the shelf', `<p><span class="code">${escH(serial)}</span> · ${escH(others[0].brand)} ${escH(others[0].model)} · on the shelf since ${escH(fmtDay(others[0].added_at))}</p><p>You can still add it, for example if it came back a second time.</p>`, 'Add anyway')) return;
+      const id=rpNewId(), d={id, brand, model, serial, missing:texts.map(t=>({text:t,at:now,by:w.by})), taken:[], notes, status:'shelf', added_at:now, added_by:w.by, added_name:w.name, updated_at:now,
+        history:[{at:now,by:w.by,name:w.name,text:'Put on the shelf'+(texts.length?'. Missing: '+texts.join(', '):'')}]};
+      await setDoc(doc(db,RP_COL,id), clean(d)); toast('Added. Print the sheet to get its QR code.');
+    } else {
+      await runTransaction(db, async tx=>{
+        const ref=doc(db,RP_COL,RP.edit), sn=await tx.get(ref); if(!sn.exists()) throw new Error('gone'); const u=sn.data(), ev=[];
+        const old=(u.missing||[]), oldT=old.map(m=>m.text), add=texts.filter(t=>!oldT.includes(t)), rem=oldT.filter(t=>!texts.includes(t));
+        const missing=texts.map(t=>old.find(m=>m.text===t)||{text:t,at:now,by:w.by});
+        if(add.length) ev.push('Added to missing: '+add.join(', ')); if(rem.length) ev.push('Removed from missing: '+rem.join(', '));
+        if(brand!==u.brand||model!==u.model||serial!==u.serial) ev.push(`Details changed to ${brand} ${model} · ${serial}`);
+        if(notes!==(u.notes||'')) ev.push(notes?'Note: '+notes:'Note cleared');
+        if(!ev.length) return;
+        tx.update(ref,{brand,model,serial,missing,notes,updated_at:now,history:[...(u.history||[]),...ev.map(t=>({at:now,by:w.by,name:w.name,text:t}))]});
+      }); toast('Saved');
+    }
+    document.getElementById('rpForm').style.display='none'; await rpLoad();
+  }catch(e){ console.error(e); msg.textContent='Could not save. Check your connection and try again.'; }
+}
+async function rpSetStatus(status){
+  const w=rpWho(), now=new Date().toISOString(), msg=document.getElementById('rpfMsg');
+  if(status==='done' && !confirm('Mark this unit completed and take it off the shelf? The history is kept.')) return;
+  try{ await runTransaction(db, async tx=>{ const ref=doc(db,RP_COL,RP.edit), sn=await tx.get(ref); if(!sn.exists()) throw new Error('gone'); const u=sn.data();
+      tx.update(ref, status==='done'?{status:'done',done_at:now,done_by:w.by,updated_at:now,history:[...(u.history||[]),{at:now,by:w.by,name:w.name,text:'Completed. Removed from the shelf'}]}
+                                    :{status:'shelf',updated_at:now,history:[...(u.history||[]),{at:now,by:w.by,name:w.name,text:'Put back on the shelf'}]}); });
+    toast(status==='done'?'Completed. Off the shelf':'Back on the shelf'); document.getElementById('rpForm').style.display='none'; await rpLoad();
+  }catch(e){ console.error(e); msg.textContent='Could not save. Try again.'; }
+}
+async function rpPrintSheet(){
+  let units; try{ units=await rpFetch('shelf'); }catch(e){ toast('Could not read the shelf'); return; }
+  const br=document.getElementById('rpBrand').value; if(br) units=units.filter(u=>u.brand===br);
+  if(!units.length){ toast('Nothing on the shelf to print'); return; }
+  let h=`<h1>Broken &amp; Missing Parts Shelf</h1><div class="sub">Printed ${escH(new Date().toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}))} · ${units.length} unit${units.length===1?'':'s'}${br?' · '+escH(br):''} · scan a code to see what is missing, take parts or complete the unit</div>`;
+  const card=u=>{ const miss=(u.missing||[]).map(m=>m.text).join(', '), tk=(u.taken||[]).map(t=>t.parts).join(', ');
+    return `<div class="rcard">${QRX.svg(rpUrl(u.id),{level:'M'})}<div><div class="sn">${escH(u.serial)}</div><div class="mi">${miss?'Missing: '+escH(miss):'Nothing listed'}</div>${tk?`<div class="tk">Taken: ${escH(tk)}</div>`:''}</div></div>`; };
+  [...new Set(units.map(u=>u.brand))].forEach(b=>{
+    h+=`<div class="rbr">${escH(b.toUpperCase())}</div>`;
+    [...new Set(units.filter(u=>u.brand===b).map(u=>u.model))].forEach(m=>{
+      h+=`<div class="rmd">${escH(m)}</div><div class="rcards">${units.filter(u=>u.brand===b&&u.model===m).map(card).join('')}</div>`; }); });
+  document.getElementById('repairSheet').innerHTML=h;
+  const st=document.createElement('style'); st.id='repairPageStyle'; st.textContent='@page{size:letter;margin:.45in}'; document.head.appendChild(st);
+  document.body.classList.add('repairprint');
+  const done=()=>{ document.body.classList.remove('repairprint'); const x=document.getElementById('repairPageStyle'); if(x) x.remove(); window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done); window.print();
+}
+document.getElementById('rpSeg').addEventListener('click',e=>{ const b=e.target.closest('button[data-s]'); if(!b||b.dataset.s===RP.status) return; RP.status=b.dataset.s; [...document.getElementById('rpSeg').children].forEach(x=>x.classList.toggle('active',x===b)); document.getElementById('rpForm').style.display='none'; rpLoad(); });
+document.getElementById('rpRefresh').addEventListener('click',rpLoad);
+document.getElementById('rpBrand').addEventListener('change',rpRender); document.getElementById('rpSearch').addEventListener('input',rpRender);
+document.getElementById('rpAdd').addEventListener('click',()=>rpForm(null));
+document.getElementById('rpPrint').addEventListener('click',rpPrintSheet);
+document.getElementById('rpBody').addEventListener('click',e=>{ const r=e.target.closest('tr[data-rp]'); if(!r) return; const u=RP.units.find(x=>x.id===r.dataset.rp); if(u) rpForm(u); });
+document.getElementById('rpForm').addEventListener('click',e=>{ const t=e.target.closest('button'); if(!t) return;
+  if(t.id==='rpfSave') rpSave(); else if(t.id==='rpfClose') document.getElementById('rpForm').style.display='none';
+  else if(t.id==='rpfDone') rpSetStatus('done'); else if(t.id==='rpfRestore') rpSetStatus('shelf'); });
+
 // ---------------- tabs ----------------
 document.querySelectorAll('.tabbtn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
@@ -3780,6 +4026,7 @@ document.querySelectorAll('.tabbtn').forEach(btn=>{
     if(btn.dataset.tab==='active') renderActiveProjects();
     if(btn.dataset.tab==='jobs') openJobsTab();
     if(btn.dataset.tab==='history') histOpen();
+    if(btn.dataset.tab==='repairs') rpOpen();
   });
 });
 
@@ -3852,7 +4099,8 @@ async function startApp(){
   initial.push(single('qty_basis', v=>{ APP.qtyBasis = v || 'remaining'; }));
   initial.push(single('inventory_raw', v=>{ if(v!==undefined) APP.invRaw = v; }));
   const results = await Promise.all(initial);
-  try{ const sd=await getDoc(doc(db,'staff',String(userEmail()).toLowerCase())); APP.role = sd.exists() ? (sd.data().role||'operator') : ''; }catch(e){ APP.role=''; }
+  try{ const sd=await getDoc(doc(db,'staff',String(userEmail()).toLowerCase())); APP.role = sd.exists() ? (sd.data().role||'operator') : ''; APP.myName = sd.exists() ? (sd.data().name||'') : ''; }catch(e){ APP.role=''; }
+  document.getElementById('rpTabBtn').style.display=(APP.role==='lead'||APP.role==='admin')?'':'none';
   document.getElementById('histTabBtn').style.display=(APP.role==='lead'||APP.role==='admin')?'':'none';
   await migrateOpenFlags();
   attachJobListeners();
@@ -3941,6 +4189,7 @@ function boot(){
 boot();
 </script>
 <div id="labelSheet"></div>
+<div id="repairSheet"></div>
 <div id="rwOv"></div>
 <div id="reOv"></div>
 <div id="edOv"></div>

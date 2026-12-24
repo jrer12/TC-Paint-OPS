@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1c1f">
+<title>TC Repairs Shelf</title>
+<style>
+  :root{ --bg:#1a1c1f; --card:#212327; --card2:#2a2d32; --line:#383c42; --paper:#f2efe9; --dim:#c9c4b8; --safety:#e8590c; --ok:#5c8a5c; --warn:#c99a2e; --bad:#c0605a; --mono:'SFMono-Regular',Consolas,Menlo,monospace; }
+  [hidden]{display:none !important;}
+  *{box-sizing:border-box;} html,body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;}
+  body{padding:env(safe-area-inset-top) 0 40px;-webkit-tap-highlight-color:transparent;} button,a{touch-action:manipulation;}
+  .wrap{max-width:640px;margin:0 auto;padding:12px 14px;}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:3px solid var(--safety);padding:10px 14px;max-width:640px;margin:0 auto;}
+  .top a{color:var(--paper);text-decoration:none;font-size:1.15rem;font-weight:700;padding:6px 0;} .top button{background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:8px;padding:9px 12px;font-size:.9rem;min-height:44px;}
+  h2{font-size:1.05rem;margin:18px 0 6px;} .dim{color:var(--dim);font-size:.9rem;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;}
+  .code{font-family:var(--mono);color:var(--safety);}
+  .center{min-height:70vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;}
+  form.login{width:100%;max-width:360px;text-align:left;} form.login h1{font-size:1.3rem;} label{display:block;font-size:.85rem;color:var(--dim);margin:10px 0 4px;}
+  input,textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--paper);border-radius:8px;padding:12px;font-size:1rem;font-family:inherit;} textarea{min-height:84px;}
+  .big{width:100%;min-height:52px;border:none;border-radius:10px;background:var(--safety);color:#fff;font-size:1.05rem;font-weight:700;margin-top:12px;} .big.alt{background:var(--card2);border:1px solid var(--line);color:var(--paper);}
+  .big.done{background:var(--card2);border:1px solid var(--ok);color:#bfe3bf;}
+  .msg{color:var(--bad);font-size:.9rem;margin-top:8px;min-height:1.2em;}
+  .item{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card2);margin:6px 0;}
+  .pill{font-size:.7rem;font-weight:700;border-radius:10px;padding:2px 9px;border:1px solid var(--warn);color:var(--warn);white-space:nowrap;} .pill.ok{border-color:var(--ok);color:#bfe3bf;}
+  .log{font-size:.82rem;color:var(--dim);border-left:2px solid var(--line);padding:2px 0 2px 10px;margin:6px 0;}
+  .grp{font-weight:800;margin:16px 0 2px;} .grp small{color:var(--dim);font-weight:600;}
+  a.unit{display:block;text-decoration:none;color:var(--paper);} #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2e3238;border:1px solid var(--line);border-radius:10px;padding:12px 18px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;} #toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div id="loading" class="center"><div class="dim">Loading…</div></div>
+<div id="login" class="center" hidden><form class="login" id="loginForm">
+  <h1>Taylor Customs · Repairs shelf</h1>
+  <label>Email<input type="email" id="lgEmail" autocomplete="username" required></label>
+  <label>Password<input type="password" id="lgPass" autocomplete="current-password" required></label>
+  <button class="big" type="submit">Sign in</button><div class="msg" id="lgMsg"></div>
+</form></div>
+<div id="noaccess" class="center" hidden><div><b>Not set up for the shop floor yet</b><p id="naEmail" class="dim"></p><p class="dim">Ask an admin to add this email to the staff list.</p><button class="big alt" id="naOut">Sign out</button></div></div>
+<div id="app" hidden>
+  <div class="top"><a href="shelf.html">TC Repairs shelf</a><button id="outBtn">Sign out</button></div>
+  <div class="wrap" id="view"></div>
+</div>
+<div id="toast"></div>
+<script>setTimeout(function(){ if(!window.__tcCommon){ var d=document.createElement("div"); d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#c92a2a;color:#fff;padding:10px;font:600 14px Arial,sans-serif;text-align:center"; d.textContent="Could not load common.js. Upload it next to this page, then refresh."; document.body.appendChild(d); } },4000);</script>
+<script type="module">
+import { doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { db, auth, needCommon, getDoc, getDocs, runTransaction } from "./common.js?v=5";
+needCommon(5);
+const $=id=>document.getElementById(id), COL='shelf_units';
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const DT=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); };
+const DAY=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}); };
+const toast=m=>{ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400); };
+const show=w=>['loading','login','noaccess','app'].forEach(k=>{ $(k).hidden=k!==w; });
+let me=null, U=null;
+const uid=new URLSearchParams(location.search).get('u');
+
+$('loginForm').addEventListener('submit', async e=>{ e.preventDefault(); $('lgMsg').textContent='';
+  try{ await signInWithEmailAndPassword(auth,$('lgEmail').value.trim(),$('lgPass').value); }
+  catch(err){ $('lgMsg').textContent=/invalid|wrong|user-not-found|credential/i.test(err.code||'')?'Email or password is incorrect.':'Could not sign in. Check your connection.'; } });
+const out=()=>signOut(auth); $('outBtn').addEventListener('click',out); $('naOut').addEventListener('click',out);
+
+onAuthStateChanged(auth, async user=>{
+  me=null; if(!user){ show('login'); return; }
+  const email=String(user.email||'').toLowerCase(); let sd=null;
+  try{ sd=await getDoc(doc(db,'staff',email)); }catch(e){ console.error(e); }
+  if(!sd||!sd.exists()){ $('naEmail').textContent=email; show('noaccess'); return; }
+  me={email, name:sd.data().name||email, role:sd.data().role||'operator'};
+  show('app'); uid?await openUnit():await openList();
+});
+
+async function openList(){
+  const v=$('view'); v.innerHTML='<div class="dim" style="padding:16px 0">Reading the shelf…</div>';
+  let rows=[]; try{ const sn=await getDocs(query(collection(db,COL),where('status','==','shelf'))); sn.forEach(d=>rows.push(d.data())); }catch(e){ console.error(e); v.innerHTML='<div class="card">Could not read the shelf. Check your connection and refresh.</div>'; return; }
+  rows.sort((a,b)=>String(a.brand).toLowerCase().localeCompare(String(b.brand).toLowerCase())||String(a.model).toLowerCase().localeCompare(String(b.model).toLowerCase())||String(a.serial).localeCompare(String(b.serial),undefined,{numeric:true}));
+  v.innerHTML=`<h2 style="margin-top:6px">Units on the shelf <span class="dim">· ${rows.length}</span></h2><div class="dim">Scan a unit's QR code, or find it here.</div><input id="q" placeholder="Search serial, model or part…" style="margin-top:10px"><div id="lst"></div>`;
+  const draw=()=>{ const q=$('q').value.trim().toLowerCase(), L=rows.filter(u=>!q||[u.brand,u.model,u.serial,...(u.missing||[]).map(m=>m.text)].join(' ').toLowerCase().includes(q)); let last='';
+    $('lst').innerHTML=L.length?L.map(u=>{ const g=u.brand+'||'+u.model; let h=''; if(g!==last){ last=g; h=`<div class="grp">${esc(u.brand)} · ${esc(u.model)}</div>`; }
+      return h+`<a class="unit item" href="?u=${encodeURIComponent(u.id)}"><span class="code">${esc(u.serial)}</span> <span class="dim">· ${esc((u.missing||[]).map(m=>m.text).join(', ')||'nothing listed')}</span></a>`; }).join(''):'<div class="card dim">Nothing matches.</div>'; };
+  $('q').addEventListener('input',draw); draw();
+}
+
+async function openUnit(){
+  const v=$('view'); v.innerHTML='<div class="dim" style="padding:16px 0">Loading…</div>';
+  try{ const sn=await getDoc(doc(db,COL,uid)); if(!sn.exists()){ v.innerHTML='<div class="card"><b>That unit was not found.</b><p class="dim">Its code may be from a deleted entry. <a href="shelf.html" style="color:var(--safety)">See the shelf list</a></p></div>'; return; } U=sn.data(); }
+  catch(e){ console.error(e); v.innerHTML='<div class="card">Could not load the unit. Check your connection and refresh.</div>'; return; }
+  draw();
+}
+function draw(){
+  const u=U, v=$('view'), done=u.status==='done';
+  v.innerHTML=`<div class="dim" style="margin-top:6px">Repairs shelf unit</div><div style="font-size:1.35rem;font-weight:700">${esc(u.brand)} ${esc(u.model)}</div><div class="code" style="font-size:1.1rem">${esc(u.serial)}</div>
+    <div class="dim">On the shelf since ${esc(DAY(u.added_at))} · put there by ${esc(u.added_name||u.added_by||'')}</div>
+    ${done?`<div class="card" style="border-color:var(--ok)"><span class="pill ok">COMPLETED</span> Taken off the shelf ${esc(DAY(u.done_at))}. Ask a lead if it needs to go back.</div>`:''}
+    ${u.notes?`<div class="card">${esc(u.notes)}</div>`:''}
+    <h2>Still missing or broken</h2>${(u.missing||[]).length?(u.missing||[]).map(m=>`<div class="item">${esc(m.text)}</div>`).join(''):'<div class="dim">Nothing listed.</div>'}
+    ${(u.taken||[]).length?`<h2>Parts already taken for other projects</h2>${(u.taken||[]).map(t=>`<div class="item"><b>${esc(t.parts)}</b><div class="dim">${esc(t.for||'no job given')} · ${esc(DT(t.at))} · ${esc(t.name||t.by)}</div></div>`).join('')}`:''}
+    ${done?'':`<h2>Taking parts for another project?</h2>
+      <label for="tkParts">Which parts are you taking? (type them)</label><textarea id="tkParts" placeholder="e.g. slide, barrel&#10;or one part per line"></textarea>
+      <label for="tkFor">What are they for? (job number or note)</label><input id="tkFor" placeholder="e.g. job 00231">
+      <button class="big" id="tkBtn">Save: I took these parts</button>
+      <h2>Something else is missing?</h2><input id="addMiss" placeholder="Type the part, for example: recoil spring"><button class="big alt" id="addBtn">Add to missing list</button>
+      <h2>Add a note</h2><input id="noteIn" placeholder="e.g. barrel has a crack"><button class="big alt" id="noteBtn">Save note</button>
+      <button class="big done" id="doneBtn" style="margin-top:22px">Mark completed (remove from shelf)</button>`}
+    <div class="msg" id="msg"></div>
+    <h2>History</h2>${[...(u.history||[])].reverse().map(h=>`<div class="log">${esc(DT(h.at))} · ${esc(h.name||h.by)} · ${esc(h.text)}</div>`).join('')}
+    <p style="margin-top:24px"><a href="shelf.html" style="color:var(--safety)">All units on the shelf</a></p>`;
+  if(!done){ $('tkBtn').onclick=takeParts; $('addBtn').onclick=addMissing; $('noteBtn').onclick=addNote; $('doneBtn').onclick=complete; }
+}
+async function change(mut){          // one safe read-change-write; it always starts from the latest copy so two people don't overwrite each other
+  const now=new Date().toISOString(); let res=null;
+  await runTransaction(db, async tx=>{ const ref=doc(db,COL,uid), sn=await tx.get(ref); if(!sn.exists()) throw new Error('gone'); const u=sn.data();
+    if(u.status==='done') throw new Error('done'); const r=mut(u,now,{by:me.email,name:me.name}); if(!r) return;
+    const ev=r.events.map(t=>({at:now,by:me.email,name:me.name,text:t})); tx.update(ref,{...r.set,updated_at:now,history:[...(u.history||[]),...ev]}); res={...u,...r.set,history:[...(u.history||[]),...ev]}; });
+  return res;
+}
+async function run(fn,okMsg){ $('msg').textContent=''; try{ const r=await fn(); if(r){ U=r; draw(); toast(okMsg); } }
+  catch(e){ console.error(e); if(e&&e.message==='done'){ await openUnit(); toast('Someone already completed this unit'); } else $('msg').textContent='Could not save. Check your connection and try again.'; } }
+const lines=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
+function takeParts(){ const parts=lines($('tkParts').value).join(', '), why=$('tkFor').value.trim(); if(!parts){ $('msg').textContent='Type the parts you are taking.'; return; }
+  run(()=>change((u,now,w)=>({set:{taken:[...(u.taken||[]),{parts,for:why,at:now,by:w.by,name:w.name}]}, events:[`Took ${parts}`+(why?' for '+why:'')]})),'Saved. Parts logged'); }
+function addMissing(){ const t=lines($('addMiss').value); if(!t.length){ $('msg').textContent='Type the missing part.'; return; }
+  run(()=>change((u,now,w)=>{ const have=(u.missing||[]).map(m=>m.text.toLowerCase()), add=t.filter(x=>!have.includes(x.toLowerCase())); if(!add.length) return null;
+    return {set:{missing:[...(u.missing||[]),...add.map(x=>({text:x,at:now,by:w.by}))]}, events:['Added to missing: '+add.join(', ')]}; }),'Added'); }
+function addNote(){ const t=$('noteIn').value.trim(); if(!t){ $('msg').textContent='Type the note.'; return; }
+  run(()=>change((u,now,w)=>({set:{notes:t}, events:['Note: '+t]})),'Note saved'); }
+function complete(){ if(!confirm('Mark this unit completed and take it off the shelf?')) return;
+  run(()=>change((u,now,w)=>({set:{status:'done',done_at:now,done_by:w.by}, events:['Completed. Removed from the shelf']})),'Completed. Off the shelf'); }
+</script>
+</body>
+</html>
