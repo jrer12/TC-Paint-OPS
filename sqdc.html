@@ -46,6 +46,7 @@
   .login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;} .login input{width:100%;margin:6px 0;}
   .msg{color:#e3a09b;font-size:.84rem;margin-top:6px;} .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:8px 14px;border-radius:8px;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .2s;} .toast.show{opacity:1;}
   svg text{fill:var(--dim);font-size:10px;} .leg{display:flex;gap:12px;font-size:.72rem;color:var(--dim);margin:4px 0;} .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
+  #pTr{grid-column:1/-1;} #pTr table.t{font-size:.84rem;} #pTr.full table.t{font-size:1.25rem;} #pTr table.t .lft{text-align:left;} #pTr .tb{position:relative;height:13px;min-width:120px;background:var(--card2);border-radius:3px;} #pTr .tb i{display:block;height:13px;border-radius:3px;} #pTr .tb u{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--paper);} #pTr .tag.r{background:rgba(192,96,90,.28);color:#f0b3ad;}
   .x{background:none;border:none;color:var(--dim);cursor:pointer;font-size:.9rem;}
   .xp{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:2px 8px;font-size:.72rem;cursor:pointer;}
   .panel.full{position:fixed;inset:0;z-index:50;overflow:auto;border-radius:0;padding:18px 28px 40px;background:var(--bg);}
@@ -90,6 +91,7 @@
   </div>
   <h3 style="margin-top:18px">More views</h3>
   <div class="grid g3">
+    <div class="panel" id="pTr"></div>
     <div class="panel" id="pDept"></div>
     <div class="panel" id="pF"></div>
     <div class="panel" id="pT"></div>
@@ -156,7 +158,7 @@ async function load(force){
   $('status').textContent='Loading…'; READS=0;
   try{
     const yStart=s.slice(0,4)+'-01-01';
-    const [daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting,mmOpen]=await Promise.all([
+    const [daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting,mmOpen,defects]=await Promise.all([
       listQ('daily',where('date','>=',s),where('date','<=',e)),
       listQ('sqdc_days',where('date','>=',s),where('date','<=',e)),
       listQ('jobs',where('ended_at','>=',s),where('ended_at','<=',e+'T23:59:59.999Z')),
@@ -166,8 +168,9 @@ async function load(force){
       listQ('jobs',where('kind','==','prototype')),
       listQ('inv_log',where('at','>=',addD(s,-1)),where('at','<=',addD(e,1)+'T23:59:59.999Z')),
       listQ('split_requests',where('status','==','waiting')),
-      listQ('split_requests',where('mm_state','==','open'))]);
-    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting,mmOpen,reads:READS}; CACHE[key]=D;
+      listQ('split_requests',where('mm_state','==','open')),
+      listQ('defects',where('at','>=',pd(s).toISOString()),where('at','<',pd(addD(e,1)).toISOString())).catch(err=>{ console.error('defects not loaded',err); return null; })]);   // the training tile only; the rest of the page still loads without it
+    D={t:Date.now(),s,e,daily,days,jobs,safety,actions,rmaJobs,protoJobs,rwLog,splitsWaiting,mmOpen,defects,reads:READS}; CACHE[key]=D;
   }catch(err){ console.error(err); $('status').textContent=(err&&err.code==='permission-denied')?'Not allowed. Check that your account is an admin and the latest rules are published.':'Could not load. Try Reload.'; return; }
   $('status').textContent=''; render();
 }
@@ -332,6 +335,42 @@ function renderC(M){
    <details class="entry"><summary>Log indirect hours</summary><div class="tiny">Paid hours that are not on a gun: supervision, meetings and training, cleanup, material handling. Saved for the day; the Job costing page uses them to show where the paid hours go.</div><div class="row"><label class="f">Date<input type="date" id="inD" value="${V.anchor}"></label>${INDIRECT.map(([k,l])=>`<label class="f">${l} (hours)<input type="number" step="0.25" min="0" id="in_${k}" style="width:100px"></label>`).join('')}<button class="b p" id="inSave">Save</button></div></details>`;
   fillIndirect();
 }
+// ---------- paint training focus ----------
+// Only these reasons count against a painter (agreed with Joey, Dec 29 2026). The words are matched loosely, so a small rewording of the saved reason list still counts.
+const PAINT_REASONS=[['Chipped in flat',/chip.*flat/i],['Not cured',/cured|catalyst/i],['Missing paint',/missing paint|fully painted/i],['Runs',/heavy paint|\bruns?\b|too thick/i],['Masking blowout',/blow-?\s?out/i],
+  ['Masking incorrect',/(stencil|mask).*(incorrect|wrong)/i],['Dry spray',/dry.?spray/i],['Wrong color',/wrong colou?r/i],['Chips off',/paint chip|chips? off/i],['Overspray',/over-?\s?spray/i]];
+const paintReason=r=>(PAINT_REASONS.find(([,x])=>x.test(String(r||'')))||[])[0]||'';
+const pkey=e=>String(e||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');   // same person key the scan page writes in the daily summary
+function trainCalc(A){
+  const skip=new Set(); [...(D.rmaJobs||[]),...(D.protoJobs||[])].forEach(j=>{ skip.add(String(j.id)); if(j.num) skip.add(String(j.num)); });
+  const P={}, all={}; let traced=0, untraced=0;
+  Object.entries(A.ppl).forEach(([k,p])=>{ const x=p.st.Paint, n=x?x.g+x.b:0; if(n>0) P[k]={name:p.name||k,parts:n,bad:0,rs:{}}; });
+  (D.defects||[]).forEach(d=>{
+    const q=+d.qty_bad||0, why=paintReason(d.reason); if(!(q>0)||!why||d.rework==='dismissed'||d.rework==='converted'||skip.has(String(d.job))) return;
+    const by={}; (d.made_by||[]).forEach(m=>{ if(m&&m.station==='Paint'&&m.by) by[pkey(m.by)]=m.byName||m.by; });
+    const ks=Object.keys(by); if(!ks.length){ untraced+=q; return; }
+    traced+=q; all[why]=(all[why]||0)+q;
+    ks.forEach(k=>{ const t=P[k]=P[k]||{name:by[k],parts:0,bad:0,rs:{}}; t.bad+=q; t.rs[why]=(t.rs[why]||0)+q; });
+  });
+  const L=Object.values(P), parts=sum(L,x=>x.parts), marks=sum(L.filter(x=>x.parts>0),x=>x.bad), avg=pct(marks,parts);
+  L.forEach(x=>{ x.rate=pct(x.bad,x.parts); x.over=x.parts>0?x.bad-x.parts*avg/100:null; x.top=Object.entries(x.rs).sort((a,b)=>b[1]-a[1]); });
+  L.sort((a,b)=>(b.parts>0)-(a.parts>0)||(b.over-a.over)||b.bad-a.bad||a.name.localeCompare(b.name));
+  let first=true;
+  L.forEach(x=>{ if(!(x.parts>0)) x.f='none'; else if(!(marks>0)) x.f='clean'; else if(x.rate>=avg*1.25){ x.f=first?'first':'next'; first=false; } else x.f=x.rate<=avg*.75?'better':'near'; });
+  return {L,parts,traced,untraced,avg,shared:sum(L,x=>x.bad)>traced,top:Object.entries(all).sort((a,b)=>b[1]-a[1])[0]};
+}
+function renderTrain(M){
+  const head='<div class="ph"><h2>Paint training focus</h2><span class="tag a" style="margin-left:auto">from scans · admins only</span></div>';
+  if(!D.defects){ $('pTr').innerHTML=head+'<div class="dim">Could not load the defect records. Try Reload.</div>'; return; }
+  const T=trainCalc(M.A), mx=Math.max(1,(T.avg||0)*1.5,...T.L.filter(x=>x.parts>0).map(x=>Math.min(100,x.rate)))*1.08;
+  const F={first:['r','Train first'],next:['m','Train next'],near:['','Near average'],better:['a','Better than average'],clean:['a','No paint defects'],none:['','No parts painted in this range']};
+  const sg=v=>{ const r=Math.round(v); return r>0?'+'+n0(r):r<0?'−'+n0(-r):'0'; };
+  $('pTr').innerHTML=head+`<div class="tiny" style="margin-bottom:8px">This tile follows the Day, Week or Month picked at the top. Month is best for training decisions.</div>
+   ${T.L.length?`<div class="kp"><div class="k"><span>Parts through Paint</span><b>${n0(T.parts)}</b></div><div class="k r"><span>Paint defects traced back</span><b>${n0(T.traced)}</b></div><div class="k y"><span>Department average</span><b>${pcts(T.avg)}</b></div><div class="k"><span>Most common reason</span><b>${T.top?esc(T.top[0]):'—'}</b></div></div>
+   <div class="scroll"><table class="t"><tr><th>Person</th><th>Parts painted</th><th>Traced bad</th><th>Traced %</th><th class="lft" style="width:20%">Against average (dashed)</th><th>Bad above average</th><th class="lft">Top reasons</th><th class="lft">Focus</th></tr>
+   ${T.L.map(x=>`<tr><td>${esc(x.name)}</td><td>${n0(x.parts)}</td><td>${n0(x.bad)}</td><td><b>${pcts(x.rate)}</b></td><td>${x.parts>0?`<div class="tb"><i style="width:${Math.min(100,x.rate/mx*100)}%;background:${x.f==='first'||x.f==='next'?RED:GREEN}"></i><u style="left:${T.avg/mx*100}%"></u></div>`:''}</td><td>${x.over==null?'—':sg(x.over)}</td><td class="lft">${x.top.slice(0,2).map(([r,n])=>esc(r)+' '+n0(n)).join(' · ')||'—'}</td><td class="lft"><span class="tag ${F[x.f][0]}">${F[x.f][1]}</span></td></tr>`).join('')}</table></div>`:'<div class="dim">No Paint scans in this range yet.</div>'}
+   <div class="tiny" style="margin-top:6px">Traced bad = paint defects on parts this person painted, wherever they were found (Paint, Assembly or QC). Only paint reasons count. Bad above average = how many fewer bad parts there would be at the department average; the list is sorted by it. Defects count on the day they were reported, and each coat or stencil step counts as parts painted.${T.shared?' If two people painted the same flat, both are listed, so the rows add up to more than the total.':''}${T.untraced?` <b>${n0(T.untraced)}</b> more bad with a paint reason could not be traced to a painter (found at Laser, or entered for the whole gun).`:''}</div>`;
+}
 function renderDept(M){
   const {A,cols}=M, rows=[]; let any=false;
   STATIONS.forEach(s=>{
@@ -449,7 +488,7 @@ function render(){
   $('reads').textContent=D?`${D.reads} reads for this view`:'';
   if(!D) return; const M=calc(); window.__M=M;
   const R=(id,fn)=>{ BIG=FULL===id; fn(M); BIG=false; };
-  R('pS',m=>{ renderS(m); renderFives(); }); R('pQ',renderQ); R('pD',renderD); R('pC',renderC); R('pDept',renderDept); renderMore(M); renderCfg();
+  R('pS',m=>{ renderS(m); renderFives(); }); R('pQ',renderQ); R('pD',renderD); R('pC',renderC); renderTrain(M); R('pDept',renderDept); renderMore(M); renderCfg();
   document.querySelectorAll('.panel[id]').forEach(p=>{ if(p.id==='pCfg') return; const h=p.querySelector('.ph'); if(h && !h.querySelector('.xp')){ const b=document.createElement('button'); b.className='xp'; b.dataset.xp=p.id; b.textContent='Full screen'; h.appendChild(b); } });
   applyFull();
 }
