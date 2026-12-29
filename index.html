@@ -92,6 +92,13 @@
   #rwOv h3,#reOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt,#reOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
   #rwOv .rt button,#reOv .rt button{padding:1px 8px;}
   body.apdash .rw-btn,body.apdash .rw-panel .colornote{display:none;}
+  /* new SKU: make one gun first */
+  .fr{display:inline-block;margin-top:4px;border-radius:5px;padding:2px 7px;font-size:.68rem;font-weight:700;line-height:1.3;} .fr.new{background:#3a2c0c;border:1px solid #c98a10;color:#f5c04a;} .fr.laser,.fr.bad{background:#3a1b1a;border:1px solid #c8453a;color:#f0b6b2;} .fr.run{background:#14283c;border:1px solid #4a90e2;color:#a9cdf5;} .fr.ok{background:#1a3320;border:1px solid #5c8a5c;color:#a6cfa6;}
+  .fr-box{border:2px solid #c98a10;background:#2d2410;border-radius:10px;padding:10px 14px;margin:4px 0;font-size:.84rem;line-height:1.5;} .fr-box.laser{border-color:#c8453a;background:#2e1c1b;} .fr-box b.h{display:block;font-size:.95rem;color:#f5c04a;} .fr-box.laser b.h{color:#f0b6b2;} .fr-box .jb-btnrow{margin-top:8px;}
+  table.plan td.act .fr-b{display:block;width:100%;margin-bottom:4px;}
+  #frOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #frOv.on{display:flex;} #frOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:16px;} #frOv h3{margin:0 0 4px;}
+  #frOv .fr-l{display:flex;gap:9px;align-items:center;padding:7px 2px;border-top:1px solid var(--steel-700);font-size:.84rem;cursor:pointer;} #frOv .fr-l span.d{flex:1;min-width:0;} #frOv .fr{margin:0;} #frOv .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;position:sticky;bottom:-16px;background:var(--steel-800);padding:10px 0;}
+  body.apdash .ap-title .fr{font-size:1.15rem;padding:3px 12px;} .ap-title .fr{margin:0 0 0 8px;vertical-align:middle;} .ap-sum .ready b{color:#8fc48f;}
   /* dashboard (TV) mode */
   #apDashBar,#apLightbox{display:none;}
   body.apdash header.top,body.apdash .tabs,body.apdash .ap-add,body.apdash #tab-active .panel>h2,body.apdash #tab-active .footnote,body.apdash .ap-tools,body.apdash #toast{display:none !important;}
@@ -436,6 +443,7 @@
       <h2>Schedule <span class="h2sub" id="visibleCount"></span></h2>
       <div class="toolbar no-print">
         <div class="seg" id="archSeg" title="Finished rows move to the archive 3 days after they are complete"><button data-a="open" class="active">Open <span id="archNOpen"></span></button><button data-a="arch">Archive <span id="archNArch"></span></button></div>
+        <button class="btn-ghost no-print" id="frListBtn" type="button" style="display:none" title="SKUs that have never been on a job. Clear the ones you already approved."></button>
         <button class="btn no-print" id="planExport" type="button" title="Download the Open and Archive lists as one Excel file (this reads the whole archive)">⬇ Export to Excel</button>
         <label>Month</label>
         <select id="monthFilter"><option value="">All</option></select>
@@ -621,6 +629,7 @@
         <label class="jb-wide"><span id="jbSrcLbl">What are we running?</span>
           <select id="jbSource"></select></label>
         <div class="jb-wide colornote" id="jbInfo">Pick a schedule row (or any BOM card) to begin.</div>
+        <div class="jb-wide" id="jbFirst" style="display:none"></div>
         <label>Total guns<input type="number" id="jbTotal" min="1" placeholder="e.g. 47"></label>
         <label id="jbBinSizeLbl">Guns per box<input type="number" id="jbBinSize" min="1" value="10"></label>
         <div class="jb-btnrow" id="jbSplitRow"><button class="btn-ghost" id="jbSplit">Split into boxes</button></div>
@@ -1924,7 +1933,8 @@ function renderSchedule(){
     const td=(label,cls)=>{ const c=document.createElement('td'); c.dataset.label=label; if(cls) c.className=cls; tr.appendChild(c); return c; };
 
     td('Design').innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${customerOf(r)?`<span class="cust-sub">${escH(customerOf(r))}</span> · `:''}${escH([r.mfr, r.model].filter(Boolean).join(' · '))}</div>`;
-    td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}`;
+    const fr=firstInfo(effSku(r), r), frOn=fr.s!=='ok' && !planComplete(ps) && (fr.s==='run'||fr.s==='done'||(ps.still||0)>0);
+    td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}${frOn?firstTag(fr):''}`;
 
     const tdMatch=td('BOM card');
     const sel=document.createElement('select');
@@ -1960,14 +1970,111 @@ function renderSchedule(){
 
     { const tdAct=td('','no-print act'); const can=(APP.role==='lead'||APP.role==='admin');
       {
-      if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job'; tdAct.appendChild(mb); }
+      if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job';
+        if(frOn){ mb.classList.add('fr-b'); if(fr.s==='new') mb.textContent='Create first gun'; else { mb.className='btn-ghost fr-b'; mb.textContent=fr.s==='run'?'Waiting on first gun':'Create job'; } }
+        tdAct.appendChild(mb); }
+      if(can && frOn){ const add=(act,cls,txt,ttl)=>{ const b=document.createElement('button'); b.className=cls+' fr-b'; b.dataset.fract=act; b.dataset.frsku=effSku(r); b.textContent=txt; b.title=ttl; tdAct.insertBefore(b, act==='skip'?null:tdAct.firstChild); };
+        if(fr.s==='done'){ add('redo','btn-ghost','Not right','Make another first gun before the full run'); add('approve','btn','Approve full run','The first gun was checked and is right'); }
+        else add('skip','btn-ghost','Already approved','This design was made and approved before. Removes the flag for good.'); }
       if(can){ const f=document.createElement('div'); f.className='addord'; f.innerHTML=`<input type="number" min="1" placeholder="Add qty" aria-label="Add to order" data-addq="${escH(key)}"><button class="btn-ghost" data-addo="${escH(key)}">Add to order</button>`; tdAct.appendChild(f);
         const ab=document.createElement('button'); ab.className='btn-ghost archbtn'; ab.dataset.arch=key; ab.textContent='Archive now'; ab.title='Move this line off the Build Plan now'; tdAct.appendChild(ab); } } }
     body.appendChild(tr);
   });
   document.getElementById('visibleCount').textContent = `(${visible} shown)`;
+  { const fb=document.getElementById('frListBtn'), n=firstList().length; fb.style.display=((APP.role==='lead'||APP.role==='admin')&&APP.skuRoutesReady)?'':'none'; fb.textContent='New SKUs ('+n+')'; }
   renderAggregate();
 }
+// ---------- new SKU: make one gun first ----------
+// sku_routes holds one record per SKU, saved whenever a production job is created. No record = never on a job.
+// record.first = {state:'run'|'ok'|'new', ...}. Records saved before this feature have no `first` and count as already made.
+const isLeadHere=()=>APP.role==='lead'||APP.role==='admin';
+const FIRST_JOBS={};                                   // first-gun jobs that are no longer open, read once per visit
+function firstLaser(sku,row){
+  const rec=APP.skuRoutes[sku]||{}, card=APP.bomBySku[sku]||{};
+  return /LASER/i.test((row&&row.type)||'') || /\blaser/i.test(card.description||'') || Object.values(rec.partRoutes||{}).some(l=>(l||[]).some(x=>stationOf(x)==='Laser'));
+}
+function firstInfo(sku,row){
+  const ok={s:'ok'}; if(!sku||!APP.skuRoutesReady) return ok;      // never flag before the records have loaded
+  const rec=APP.skuRoutes[sku], f=rec&&rec.first, laser=firstLaser(sku,row);
+  if(rec && (!f||f.state==='ok')) return ok;
+  if(f&&f.state==='run'){
+    const j=APP.jobs.find(x=>x.num===f.job); if(j){ delete FIRST_JOBS[f.job]; const p=jobProgress(j); return {s:p&&p.complete?'done':'run', job:f.job, laser}; }
+    const c=FIRST_JOBS[f.job];
+    if(c===undefined){ FIRST_JOBS[f.job]=null; getDoc(doc(db,'jobs',f.job)).then(x=>{ FIRST_JOBS[f.job]=x.exists()?x.data():{gone:true}; scheduleRefresh(); }).catch(e=>{ delete FIRST_JOBS[f.job]; console.warn('first gun job not read',e); }); }
+    if(!c) return {s:'run', job:f.job, laser};
+    if(c.gone||c.status==='stopped') return {s:'new', laser};      // that job was deleted or stopped, so the first gun still has to be made
+    return {s:'done', job:f.job, laser, bad:c.credited_qty===0};
+  }
+  if(!f){ if(APP.schedule.some(r=>effSku(r)===sku && ((+r.completed||0)>0||r.first_job_at||(r.job_nums||[]).length))) return ok;
+    if(APP.jobs.some(j=>j.sku===sku && feedsCompanyNumbers(j))) return ok; }
+  return {s:'new', laser};
+}
+function firstTag(fr){
+  const t = fr.s==='new' ? [fr.laser?'laser':'new', 'NEW SKU'+(fr.laser?' · LASER':'')+' · make 1 first'] : fr.s==='run' ? ['run','FIRST GUN RUNNING · JOB '+fr.job] : fr.bad ? ['bad','FIRST GUN WAS BAD · JOB '+fr.job] : ['ok','FIRST GUN DONE · check it'];
+  return `<div><span class="fr ${t[0]}">${escH(t[1])}</span></div>`;
+}
+function firstToApprove(){                              // finished first guns a lead still has to check: the same lines that show "FIRST GUN DONE" on the Build Plan
+  const ps=planNow(), m=new Set(); APP.schedule.forEach(r=>{ if(r.archived||planComplete(ps[rsKey(r)]||{})) return; const k=effSku(r); if(!m.has(k)&&firstInfo(k,r).s==='done') m.add(k); }); return m.size;
+}
+function firstCardTag(gr){                              // dashboard card of a SKU whose first gun is on the floor
+  const f=(APP.skuRoutes[gr.sku]||{}).first; if(gr.own||!f||f.state!=='run'||!(gr.jobs||[]).some(x=>x.job.num===f.job)) return '';
+  const laser=firstLaser(gr.sku,APP.schedule.find(r=>effSku(r)===gr.sku)); return `<span class="fr ${laser?'laser':'new'}">FIRST GUN${laser?' · LASER':''}</span>`;
+}
+function firstList(){                                   // open plan lines with guns left whose SKU is flagged, one entry per SKU
+  const ps=planNow(), m={}; APP.schedule.forEach(r=>{ if(r.archived||!(((ps[rsKey(r)]||{}).still||0)>0)) return; const k=effSku(r); if(m[k]) return; const fr=firstInfo(k,r); if(fr.s==='new') m[k]={sku:k,design:r.design||'',mfr:[r.mfr,r.model].filter(Boolean).join(' '),laser:fr.laser}; });
+  return Object.values(m).sort((a,b)=>(b.laser-a.laser)||a.sku.localeCompare(b.sku));
+}
+async function firstSave(skus, first){                  // merge: the SKU's saved parts and steps are left alone
+  const by=userEmail(), at=new Date().toISOString();
+  for(let i=0;i<skus.length;i+=400){ const b=writeBatch(db); skus.slice(i,i+400).forEach(k=>b.set(doc(db,'sku_routes',encodeURIComponent(k)),{sku:k, first:{...first,by,at}},{merge:true})); await b.commit(); }
+  skus.forEach(k=>{ APP.skuRoutes[k]={...(APP.skuRoutes[k]||{}), sku:k, first:{...first,by,at}}; });
+}
+const firstErr=e=>{ console.error(e); toast(e&&e.code==='permission-denied'?'Only a lead or admin can do this':'Could not save. Check your connection and try again.'); };
+async function firstAct(act, sku){
+  if(!isLeadHere()){ toast('Only a lead or admin can do this'); return false; }
+  const f=(APP.skuRoutes[sku]||{}).first||{}, name=`<p><span class="code">${escH(sku)}</span></p>`;
+  const q={ skip:['Already approved?', name+'<p>The new SKU flag goes away for good and the full order can be released.</p>','Yes, already approved'],
+    approve:['Approve the full run?', name+`<p>You checked the first gun from job ${escH(f.job||'')} and it is right.</p>`,'Approve full run'],
+    redo:['First gun not right?', name+'<p>The SKU goes back to "make 1 first" so another first gun is made.</p>','Make another first gun'] }[act];
+  if(!q || !await headsUp(...q)) return false;
+  try{ await firstSave([sku], act==='skip'?{state:'ok',how:'before'}:act==='approve'?{state:'ok',how:'gun',job:f.job||''}:{state:'new',last_job:f.job||''}); }catch(e){ firstErr(e); return false; }
+  toast(act==='redo'?'Make another first gun':'Full run is open for '+sku); renderSchedule(); return true;
+}
+document.getElementById('schedBody').addEventListener('click', e=>{ const b=e.target.closest('[data-fract]'); if(b) firstAct(b.dataset.fract, b.dataset.frsku); });
+function firstOpenList(){
+  const ov=document.getElementById('frOv'), L=firstList(), sk=Object.values(APP.skuRoutes).filter(r=>r.first&&r.first.how==='before').sort((a,b)=>String(b.first.at).localeCompare(String(a.first.at)));
+  ov.innerHTML=`<div class="box"><h3>New SKUs on the Build Plan</h3><div class="colornote">These have never been on a job here. Tick the designs you already made and approved, and their flag goes away for good.</div>
+    ${L.length?`<label class="fr-l"><input type="checkbox" id="frAll"><span class="d"><b>Select all ${L.length}</b></span></label>${L.map(x=>`<label class="fr-l"><input type="checkbox" data-frpick="${escH(x.sku)}"><span class="d"><b>${escH(x.design||x.sku)}</b><br><span class="code">${escH(x.sku)}</span> <span class="colornote">${escH(x.mfr)}</span></span>${x.laser?'<span class="fr laser">LASER</span>':''}</label>`).join('')}`:'<p>No new SKUs right now.</p>'}
+    ${sk.length?`<details style="margin-top:12px"><summary>Marked already approved (${sk.length})</summary>${sk.slice(0,200).map(r=>`<div class="fr-l" style="cursor:default"><span class="d"><span class="code">${escH(r.sku)}</span> <span class="colornote">${escH(r.first.by||'')} · ${escH(fmtDay(r.first.at))}</span></span><button class="btn-ghost" data-frback="${escH(r.sku)}">Flag again</button></div>`).join('')}</details>`:''}
+    <div class="foot"><button class="btn-ghost" id="frClose">Close</button>${L.length?'<button class="btn" id="frSave" disabled>Mark already approved</button>':''}</div></div>`;
+  ov.classList.add('on');
+}
+document.getElementById('frListBtn').addEventListener('click', firstOpenList);
+document.getElementById('frOv').addEventListener('change', e=>{ const ov=e.currentTarget, P=[...ov.querySelectorAll('[data-frpick]')]; if(e.target.id==='frAll') P.forEach(x=>x.checked=e.target.checked);
+  const n=P.filter(x=>x.checked).length, b=document.getElementById('frSave'); if(b){ b.disabled=!n; b.textContent=n?'Mark '+n+' already approved':'Mark already approved'; } const a=document.getElementById('frAll'); if(a) a.checked=n===P.length; });
+document.getElementById('frOv').addEventListener('click', async e=>{ const ov=e.currentTarget, back=e.target.dataset.frback;
+  if(e.target===ov||e.target.id==='frClose'){ ov.classList.remove('on'); return; }
+  if(back){ e.target.disabled=true; try{ await firstSave([back],{state:'new'}); toast(back+' is flagged again'); renderSchedule(); firstOpenList(); }catch(x){ e.target.disabled=false; firstErr(x); } return; }
+  if(e.target.id==='frSave'){ const k=[...ov.querySelectorAll('[data-frpick]:checked')].map(x=>x.dataset.frpick); if(!k.length) return; e.target.disabled=true;
+    try{ await firstSave(k,{state:'ok',how:'before'}); ov.classList.remove('on'); toast(k.length+' SKU'+(k.length===1?'':'s')+' marked already approved'); renderSchedule(); }catch(x){ e.target.disabled=false; firstErr(x); } } });
+// Create a job: a flagged SKU starts at 1 gun
+function jobFirst(){ const i=jb.info; if(jb.kind!=='production'||!i||!i.sku) return {s:'ok'}; const f=firstInfo(i.sku,{type:i.type}); if(f.s!=='ok'&&!f.laser) f.laser=Object.values(jb.routes).some(l=>(l||[]).some(x=>stationOf(x)==='Laser')); return f; }
+function renderJobFirst(){
+  const el=document.getElementById('jbFirst'), btn=document.getElementById('jbCreate'), fr=jobFirst(), i=jb.info||{}, on=fr.s!=='ok'; el.style.display=on?'':'none'; btn.textContent=on&&!jb.over&&fr.s==='new'?'Create first gun & labels':'Create job & labels'; if(!on){ el.innerHTML=''; return; }
+  const rest=Math.max((i.qty||0)-1,0), L=fr.laser?' laser':'';
+  el.innerHTML = jb.over ? `<div class="fr-box${L}"><b class="h">Full run allowed without a checked first gun</b>${jb.over.reason?'Reason: '+escH(jb.over.reason):'You chose to skip the first gun for this job.'}</div>`
+    : `<div class="fr-box${L}"><b class="h">${fr.s==='new'?(fr.laser?'New SKU with laser work. Make 1 gun first.':'New SKU. Make 1 gun first.'):fr.s==='run'?'The first gun is still running on job '+escH(fr.job)+'.':'The first gun from job '+escH(fr.job)+' is done and has not been approved.'}</b>
+      ${fr.s==='new'?`This SKU has never been on a job. The total is set to 1.${rest?` The other ${rest} stay on the Build Plan until a lead checks the first gun and approves the full run.`:''}`:'Wait for the full run to be approved on the Build Plan.'}
+      ${isLeadHere()?`<div class="jb-btnrow">${fr.s==='done'?'<button class="btn" data-jbfr="approve">Approve full run</button>':''}<button class="btn-ghost" data-jbfr="skip">Already approved</button><button class="btn-ghost" data-jbfr="over">Run the full order anyway</button></div>`:''}</div>`;
+}
+function jobFullQty(){ const q=(jb.info&&jb.info.qty)||0; document.getElementById('jbTotal').value=q||''; splitBoxes(); renderJobForm(); }
+document.getElementById('jbFirst').addEventListener('click', async e=>{ const a=e.target.dataset.jbfr, i=jb.info; if(!a||!i) return; const src=jb.source;
+  if(a!=='over'){ if(await firstAct(a,i.sku) && jb.source===src) jobFullQty(); return; }
+  const fr=jobFirst(); let reason='';
+  if(fr.laser){ if(APP.role!=='admin'){ toast('Laser work: only an admin can run the full order before the first gun is approved'); return; }
+    reason=prompt('This SKU has laser work and no approved first gun.\n\nWhy run the full order now? (required)',''); if(reason===null) return; reason=reason.trim(); if(!reason){ toast('Type a reason to go past the first gun'); return; } }
+  else if(!await headsUp('Run the full order without a first gun?', `<p><span class="code">${escH(i.sku)}</span> has no approved first gun.</p>`,'Run the full order')) return;
+  if(jb.source!==src) return; jb.over={sku:i.sku,reason}; jobFullQty(); });
 async function addToOrder(key, n){
   n=Math.floor(+n||0); if(n<1){ toast('Enter how many to add'); return; }
   const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return;
@@ -3160,8 +3267,8 @@ function renderActiveProjects(){
   document.getElementById('apMeta').textContent = `${groups.length} project${groups.length===1?'':'s'} · ${total} guns`;
   document.getElementById('apDashTitle').textContent = `In production now · ${groups.length} project${groups.length===1?'':'s'} · ${groups.reduce((n,g)=>n+Math.max(g.qty-(g.jobs||[]).reduce((m,x)=>m+(x.job.kind==='rework'&&!g.rwOnly?0:Math.min(x.pr.doneGuns||0,x.job.total||0)),0),0),0)} guns left`;
   { const jobs=groups.flatMap(g=>g.jobs||[]), inprog=jobs.reduce((n,j)=>n+j.pr.now.length,0), rew=jobs.reduce((n,j)=>n+j.pr.rework,0), blk=(APP.events||[]).filter(e=>e.type==='blocked').length, bad=jobs.reduce((n,j)=>n+j.pr.bad,0);
-    apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList(); const stk=stuckSteps(), stkRed=stk.some(x=>x.level==='red'); if(!stk.length) apStuckOpen=false; renderStuckList();
-    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad parts, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:''); }
+    apRwJobs=new Set(jobs.map(j=>j.job.num)); if(!rew) apReworkOpen=false; renderBlockedList(); renderReworkList(); const stk=stuckSteps(), stkRed=stk.some(x=>x.level==='red'); if(!stk.length) apStuckOpen=false; renderStuckList(); const fga=firstToApprove();
+    document.getElementById('apSummary').innerHTML=`<div><b>${jobs.length}</b>open jobs</div><div><b>${inprog}</b>steps in progress</div><div class="${rew?'alert clickable':''}${rew&&apReworkOpen?' on':''}" ${rew?'data-aprework="1" title="Tap to see what needs rework and who scanned it"':''}><b>${rew}</b>waiting for rework${rew?(apReworkOpen?' ▴':' ▾'):''}</div><div class="${blk?'alert clickable':''}" ${blk?'data-apblocked="1" title="Tap to see who and why"':''}><b>${blk}</b>blocked scans (24h)${blk?' ▾':''}</div><div><b>${bad}</b>bad parts, open jobs</div>`+(stk.length?`<div class="${stkRed?'alert':'warn'} clickable${apStuckOpen?' on':''}" data-apstuck="1" title="Tap to see which steps are waiting too long"><b>${stk.length}</b>stuck steps${apStuckOpen?' ▴':' ▾'}</div>`:'')+(fga?`<div class="ready" title="Approve them on the Build Plan"><b>${fga}</b>first gun${fga===1?'':'s'} to approve</div>`:''); }
   if(!groups.length){ list.innerHTML='<div class="ap-empty">Nothing is in production. Create a job in Jobs &amp; Labels (or press <b>Create job</b> on the Build Plan) and it shows up here.</div>'; apFit(); return; }
   const orionOpts='<option value="">Auto-match</option><option value="none">No picture</option>'+Object.keys(ORION_MAP).sort().map(k=>`<option value="${escH(k)}">${escH(k)} — ${escH(ORION_MAP[k].n.slice(0,34))}</option>`).join('');
   list.innerHTML=groups.map(gr=>{
@@ -3186,7 +3293,7 @@ function renderActiveProjects(){
     return `<div class="ap-card${own?' k-'+gr.kind:''}" data-sku="${escH(gr.sku)}">
       <div class="ap-pic">${pic}</div>
       <div class="ap-body">
-        <div class="ap-title">${escH(title)}${custTag}${own?`<span class="tg ${gr.kind}">${gr.kind==='rma'?'RMA':'PROTOTYPE'}</span>`:''}</div>
+        <div class="ap-title">${escH(title)}${custTag}${firstCardTag(gr)}${own?`<span class="tg ${gr.kind}">${gr.kind==='rma'?'RMA':'PROTOTYPE'}</span>`:''}</div>
         <div class="ap-sub">${own&&/^(PROTO|RMA)-/.test(gr.sku)?'':`<span class="code">${escH(gr.sku)}</span> · `} ${escH(b?((b.mfr||'')+' '+(b.model||'')+' '+(b.caliber||'')).trim():((r0.mfr||'')+' '+(r0.model||'')+(own?'':' — no BOM card matched')).trim())}</div>
         <div class="ap-qty"><label class="colornote">Left</label><span class="apqty-n">${left}</span><span class="colornote">${doneG} finished · of ${qty}</span></div>
         ${apProgressHtml(gr)}
@@ -3273,7 +3380,7 @@ function setJobKind(k){
   jb.kind=k; document.querySelectorAll('#jbTypes button').forEach(b=>b.classList.toggle('on',b.dataset.jbkind===k));
   document.getElementById('jbProtoBox').style.display=k==='prototype'?'':'none'; document.getElementById('jbRmaBox').style.display=k==='rma'?'':'none';
   document.getElementById('jbSrcLbl').textContent = k==='production'?'What are we running?':k==='prototype'?'Base it on a design (optional, copies its parts and steps)':'Which design is the unit? (optional, copies its parts and steps)';
-  jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent='';
+  jb.source=''; jb.over=null; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent='';
   if(k==='rma'){ document.getElementById('jbTotal').value=1; if(!$v('jbRRecv')) document.getElementById('jbRRecv').value=new Date().toLocaleDateString('en-CA'); splitBoxes(); } else document.getElementById('jbTotal').value='';
   renderJobForm();
 }
@@ -3291,7 +3398,7 @@ function attachJobListeners(){
   arrQ(query(collection(db,'split_requests'), where('mm_state','==','open')), a=>{ APP.mmOpen=a; });
   try{ const since=new Date(Date.now()-86400000).toISOString();
     unsubs.push(onSnapshot(query(collection(db,'blocked_scans'), where('at','>=',since)), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); APP.events=a; if(appReady) scheduleRefresh(); }, ()=>{ APP.events=[]; })); }catch(e){}
-  unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; }, note));
+  unsubs.push(onSnapshot(collection(db,'sku_routes'), snap=>{ const m={}; snap.forEach(d=>{ const r=d.data(); m[r.sku]=r; }); APP.skuRoutes=m; APP.skuRoutesReady=true; if(appReady) scheduleRefresh(); }, note));
 }
 function defaultFlatRoute(type){
   const t=String(type||'').toUpperCase(), r=[];
@@ -3361,6 +3468,7 @@ function renderJobForm(){
     document.getElementById('jbBulkRow').style.display=prod?'':'none'; { const bk=prod&&jb.bulk; document.getElementById('jbFlatsTtl').textContent=bk?'Parts to count':'Flats in every box'; document.getElementById('jbFlatsSub').textContent=bk?'one flat per part ticked, counted for the whole job':'one flat per part ticked'; } document.getElementById('jbBulk').checked=!!jb.bulk;
     ['jbBinSizeLbl','jbSplitRow','jbBoxSec'].forEach(id=>{ document.getElementById(id).style.display=jb.bulk?'none':''; });
     if(jb.bulk) jb.pool={}; }
+  renderJobFirst();
   const groups=buildGroups(jb.boxes);
   // each box row is labelled from the group it belongs to (1, or 2A / 2B when combined)
   const labels=[]; groups.forEach(g=>(g.cases||[]).forEach(c=>labels.push(c.label)));
@@ -3390,7 +3498,7 @@ function renderJobForm(){
   renderRecipes();
 }
 function pickSource(val){
-  jb.source=val; const info=sourceInfo(val);
+  jb.source=val; jb.over=null; const info=sourceInfo(val);
   if(info){
     const saved=APP.skuRoutes[info.sku];
     if(saved && saved.parts && saved.parts.length){
@@ -3404,6 +3512,7 @@ function pickSource(val){
   }else{ jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent=''; }
   jb.parts.forEach(p=>{ if(jb.routes[p]) jb.routes[p]=fixRoute(jb.routes[p]); });
   document.getElementById('jbTotal').value = (jb.kind==='production' && info && info.qty) ? info.qty : (jb.kind==='rma'?1:'');
+  jb.info=jb.kind==='production'?info:jb.info; if(jobFirst().s==='new') document.getElementById('jbTotal').value=1;      // never on a job: one gun first
   splitBoxes(); renderJobForm();
 }
 function splitBoxes(){
@@ -3531,6 +3640,14 @@ async function createJob(){
   if(repair){ jb.parts=[]; jb.routes={}; if(!jb.disasm && !jb.assem){ msg.textContent='Tick at least one box step (Disassembly or Assembly) for a repair.'; return; } }
   else if(!jb.parts.length){ msg.textContent='Tick at least one part for the flats.'; return; }
   if(jb.parts.some(p=>!(jb.routes[p]||[]).length)){ msg.textContent='Every flat needs at least one step (CNC, Blast, Paint or Laser).'; return; }
+  let first=null;      // what to save on the SKU about its first gun
+  if(kind==='production'){
+    const fr=jobFirst(), n=jb.boxes.reduce((a,b)=>a+(+b.qty||0),0), old=(APP.skuRoutes[info.sku]||{}).first;
+    if(fr.s==='ok') first=old||null;
+    else if(jb.over&&jb.over.sku===info.sku) first={state:'ok',how:'override',reason:jb.over.reason||''};
+    else if(fr.s==='new'&&n===1) first={state:'run'};
+    else { renderJobFirst(); msg.textContent=fr.s==='new'?'New SKU: this job can only be 1 gun until the first gun is approved. Set the total to 1 and split again, or use the buttons in the box at the top.':'The first gun is not approved yet. Approve it, or use the buttons in the box at the top.'; return; }
+  }
   if(kind==='production'){
     const tot=jb.boxes.reduce((n,b)=>n+(+b.qty||0),0), same=(APP.jobs||[]).filter(j=>j.kind!=='rework' && j.kind!=='prototype' && j.kind!=='rma' && (j.sku===info.sku || (info.mod_sku && j.mod_sku===info.mod_sku)) && j.open!==false && j.status!=='stopped').map(j=>({j,pr:jobProgress(j)||{}})).filter(x=>!x.pr.complete);
     const ps=info.schedule_key?(planNow()[info.schedule_key]||null):null, over=ps && ps.O!=null && tot>(ps.still||0);
@@ -3550,11 +3667,12 @@ async function createJob(){
   if(kind==='production') parts.forEach((p,i)=>{ const cap=jb.pool[p]; if(!(cap>=2)) return; poolMax[p]=cap; const pl=buildPools(groups,cap); if(!pl.length) return;
     pools[p]=pl.map(x=>{ const id=''; return {...x, head:null, members:[], id}; }); poolOf[p]={}; pools[p].forEach(x=>x.boxes.forEach(b=>{ poolOf[p][b]=x; })); });
   const bulk=!!(jb.bulk && kind==='production');
+  if(first&&!first.at) first={...first,by,at};
   let jobDoc=null;
   try{
     const num = await runTransaction(db, async tx=>{
       const cref=doc(db,'counters','job'), cs=await tx.get(cref);
-      const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n);
+      const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n); if(first&&first.state==='run') first.job=num;
       tx.set(cref,{n});
       const sku = info.sku || (kind==='prototype'?'PROTO-'+num:'RMA-'+num);
       parts.forEach((p,i)=>{ (pools[p]||[]).forEach(x=>{ x.id=num+'-P'+(i+1)+'-'+x.idx; x.members=x.boxes.map(b=>num+'-'+b+'-'+(i+1)); x.head=x.members[0]; }); });
@@ -3566,13 +3684,13 @@ async function createJob(){
           tx.set(doc(db,'flats',num+'-'+g.idx+'-'+(i+1)),{id:num+'-'+g.idx+'-'+(i+1), job:num, box:g.idx, boxLabel:g.label, n:i+1, of:parts.length, part:p, qty:g.qty, route:partRoutes[p], kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(bulk?{bulk:true}:{}), ...(kind!=='production'?{jkind:kind}:{}),
             ...(px?{pool_id:px.id, pool:{id:px.id, idx:px.idx, of:px.of, range:px.range, qty:px.qty, head:px.head, members:px.members}}:{})}); });
       });
-      if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, poolMax, updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
+      if(kind==='production') tx.set(doc(db,'sku_routes',encodeURIComponent(info.sku)),{sku:info.sku, parts, partRoutes, boxStages, poolMax, ...(first?{first}:{}), updated_by:by, updated_at:at});      // prototypes and RMAs never overwrite a design's saved steps
       return num;
     });
     msg.textContent=''; toast('Job '+num+' created');
     if(kind==='production' && jobDoc && jobDoc.schedule_key){ const sk=jobDoc.schedule_key, at0=jobDoc.created_at||new Date().toISOString(); commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===sk); if(r){ if(!r.first_job_at||r.first_job_at>at0) r.first_job_at=at0; r.job_nums=[...new Set([...(r.job_nums||[]), num])]; } return list; }).catch(e=>console.error('could not stamp the job date on the plan row', e)); }
-    if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax};
-    jb.source=''; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; jb.bulk=false; document.getElementById('jbTotal').value=kind==='rma'?1:'';
+    if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax, ...(first?{first}:{})};
+    jb.source=''; jb.over=null; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; jb.bulk=false; document.getElementById('jbTotal').value=kind==='rma'?1:'';
     ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
     if(kind==='rma'){ splitBoxes(); }
     renderJobForm(); showLabels(jobDoc);
@@ -4216,6 +4334,7 @@ boot();
 <div id="rwOv"></div>
 <div id="reOv"></div>
 <div id="edOv"></div>
+<div id="frOv"></div>
 <div id="apLightbox"><img alt=""><div></div></div>
 </body>
 </html>
