@@ -92,6 +92,7 @@
   #rwOv h3,#reOv h3{margin:0 0 4px;} #rwOv .def{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;padding:4px 0;} #rwOv .rt,#reOv .rt{display:flex;gap:6px;align-items:center;margin:3px 0;}
   #rwOv .rt button,#reOv .rt button{padding:1px 8px;}
   body.apdash .rw-btn,body.apdash .rw-panel .colornote{display:none;}
+  #ccOv{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:14px;} #ccOv.on{display:flex;} #ccOv .box{background:var(--steel-800);border:1px solid var(--steel-600);border-radius:12px;max-width:720px;width:100%;max-height:92vh;overflow:auto;padding:16px;} #ccOv h3{margin:0 0 4px;} #ccOv table{width:100%;border-collapse:collapse;font-size:.84rem;margin:10px 0;} #ccOv td,#ccOv th{padding:6px;border-bottom:1px solid var(--steel-700);text-align:left;} #ccOv .num{text-align:right;} #ccOv .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;}
   /* new SKU: make one gun first */
   .fr{display:inline-block;margin-top:4px;border-radius:5px;padding:2px 7px;font-size:.68rem;font-weight:700;line-height:1.3;} .fr.new{background:#3a2c0c;border:1px solid #c98a10;color:#f5c04a;} .fr.laser,.fr.bad{background:#3a1b1a;border:1px solid #c8453a;color:#f0b6b2;} .fr.run{background:#14283c;border:1px solid #4a90e2;color:#a9cdf5;} .fr.ok{background:#1a3320;border:1px solid #5c8a5c;color:#a6cfa6;}
   .fr-box{border:2px solid #c98a10;background:#2d2410;border-radius:10px;padding:10px 14px;margin:4px 0;font-size:.84rem;line-height:1.5;} .fr-box.laser{border-color:#c8453a;background:#2e1c1b;} .fr-box b.h{display:block;font-size:.95rem;color:#f5c04a;} .fr-box.laser b.h{color:#f0b6b2;} .fr-box .jb-btnrow{margin-top:8px;}
@@ -628,7 +629,7 @@
       <div class="jb-grid">
         <label class="jb-wide"><span id="jbSrcLbl">What are we running?</span>
           <select id="jbSource"></select></label>
-        <div class="jb-wide colornote" id="jbInfo">Pick a schedule row (or any BOM card) to begin.</div>
+        <div class="jb-wide colornote" id="jbInfo">Pick a Build Plan line to begin.</div>
         <div class="jb-wide" id="jbFirst" style="display:none"></div>
         <label>Total guns<input type="number" id="jbTotal" min="1" placeholder="e.g. 47"></label>
         <label id="jbBinSizeLbl">Guns per box<input type="number" id="jbBinSize" min="1" value="10"></label>
@@ -1312,7 +1313,7 @@ function headsUp(title, bodyHtml, okLabel){
   return new Promise(res=>{ const ov=document.createElement('div'); ov.className='hu-ov';
     ov.innerHTML=`<div class="hu" role="dialog" aria-modal="true"><h3><span class="hu-tag">HEADS UP</span>${title}</h3>${bodyHtml}<div class="hu-btns"><button class="btn-ghost" data-hu="0">Cancel</button><button class="btn" data-hu="1">${okLabel}</button></div></div>`;
     const done=v=>{ ov.remove(); document.removeEventListener('keydown',kd); res(v); }, kd=e=>{ if(e.key==='Escape') done(false); };
-    ov.addEventListener('click',e=>{ const b=e.target.closest('[data-hu]'); if(b) done(b.dataset.hu==='1'); else if(e.target===ov) done(false); });
+    ov.addEventListener('click',e=>{ const b=e.target.closest('[data-hu]'); if(b) done(b.dataset.hu==='1'?true:b.dataset.hu==='0'?false:b.dataset.hu); else if(e.target===ov) done(false); });
     document.addEventListener('keydown',kd); document.body.appendChild(ov); ov.querySelector('[data-hu="0"]').focus(); });
 }
 
@@ -1507,6 +1508,7 @@ async function saveSeEditor(){
   row.month=ymLabel(row.plan_date.slice(0,7));
   const newKey=rsKey(row);
   const oldRow = origKey ? APP.schedule.find(r=>rsKey(r)===origKey) : null;
+  { const why=planLimit(oldRow?(planNow()[origKey]||{}):{}, row.ordered, row.completed, oldRow?oldRow.ordered:null, oldRow?oldRow.completed:0); if(why){ headsUp('Not saved', `<p>${escH(why)}</p>`, 'OK'); return; } }
   if(!oldRow || oldRow.mod_sku!==row.mod_sku){           // not blocked: a heads-up if the SKU is already on the plan
     const dups=APP.schedule.filter(r=>r!==oldRow && !r.archived && r.mod_sku===row.mod_sku);
     if(dups.length){ const PL=planNow();
@@ -1558,6 +1560,7 @@ document.getElementById('seBody').addEventListener('change', async e=>{
   if(f==='plan_date' && !/^\d{4}-\d{2}-\d{2}$/.test(t.value)){ toast('Pick a date'); renderSchedEditor(); return; }
   const val = (f==='type'||f==='plan_date') ? t.value : (t.value===''?null:+t.value);
   const before=APP.schedule.find(r=>rsKey(r)===key);
+  if(before && (f==='ordered'||f==='completed')){ const why=planLimit(planNow()[key]||{}, f==='ordered'?val:before.ordered, f==='completed'?val:before.completed, before.ordered, before.completed); if(why){ renderSchedEditor(); headsUp('Not saved', `<p>${escH(why)}</p>`, 'OK'); return; } }
   const typeChanged = f==='type' && before && String(before.type||'')!==val;
   await commitScheduleChange(list=>{
     const r=list.find(x=>rsKey(x)===key); if(!r) return list;
@@ -1934,7 +1937,7 @@ function renderSchedule(){
 
     td('Design').innerHTML=`<div class="pl-design">${escH(r.design||'')}</div><div class="pl-sub">${customerOf(r)?`<span class="cust-sub">${escH(customerOf(r))}</span> · `:''}${escH([r.mfr, r.model].filter(Boolean).join(' · '))}</div>`;
     const fr=firstInfo(effSku(r), r), frOn=fr.s!=='ok' && !planComplete(ps) && (fr.s==='run'||fr.s==='done'||(ps.still||0)>0);
-    td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}${frOn?firstTag(fr):''}`;
+    td('MOD SKU').innerHTML=`<span class="code">${escH(r.mod_sku)}</span>${r.type?`<div class="pl-sub">${escH(r.type)}</div>`:''}${frOn?firstTag(fr):''}${overBy(ps)?`<div><span class="fr bad">OVER ORDER BY ${overBy(ps)}</span></div>`:''}`;
 
     const tdMatch=td('BOM card');
     const sel=document.createElement('select');
@@ -1973,6 +1976,7 @@ function renderSchedule(){
       if((ps.still||0)>0){ const mb=document.createElement('button'); mb.className='btn'; mb.dataset.mkjob=key; mb.textContent='Create job';
         if(frOn){ mb.classList.add('fr-b'); if(fr.s==='new') mb.textContent='Create first gun'; else { mb.className='btn-ghost fr-b'; mb.textContent=fr.s==='run'?'Waiting on first gun':'Create job'; } }
         tdAct.appendChild(mb); }
+      if(can && overBy(ps)){ const b=document.createElement('button'); b.className='btn fr-b'; b.dataset.ccheck=key; b.textContent='Check count'; tdAct.insertBefore(b,tdAct.firstChild); }
       if(can && frOn){ const add=(act,cls,txt,ttl)=>{ const b=document.createElement('button'); b.className=cls+' fr-b'; b.dataset.fract=act; b.dataset.frsku=effSku(r); b.textContent=txt; b.title=ttl; tdAct.insertBefore(b, act==='skip'?null:tdAct.firstChild); };
         if(fr.s==='done'){ add('redo','btn-ghost','Not right','Make another first gun before the full run'); add('approve','btn','Approve full run','The first gun was checked and is right'); }
         else add('skip','btn-ghost','Already approved','This design was made and approved before. Removes the flag for good.'); }
@@ -2075,6 +2079,42 @@ document.getElementById('jbFirst').addEventListener('click', async e=>{ const a=
     reason=prompt('This SKU has laser work and no approved first gun.\n\nWhy run the full order now? (required)',''); if(reason===null) return; reason=reason.trim(); if(!reason){ toast('Type a reason to go past the first gun'); return; } }
   else if(!await headsUp('Run the full order without a first gun?', `<p><span class="code">${escH(i.sku)}</span> has no approved first gun.</p>`,'Run the full order')) return;
   if(jb.source!==src) return; jb.over={sku:i.sku,reason}; jobFullQty(); });
+// ---------- check count: the jobs behind a line's Done ----------
+let ccState=null;
+async function checkCount(key){
+  const r=APP.schedule.find(x=>rsKey(x)===key), ov=document.getElementById('ccOv'); if(!r) return; const sku=effSku(r);
+  ov.innerHTML='<div class="box"><h3>Check count</h3><div class="colornote">Reading the jobs…</div></div>'; ov.classList.add('on');
+  try{
+    const all=new Map(); for(const k of [...new Set([sku,r.mod_sku])]) (await getDocs(query(collection(db,'jobs'), where('sku','==',k)))).forEach(d=>all.set(d.data().num,d.data()));
+    for(const n of r.job_nums||[]) if(!all.has(n)){ const x=await getDoc(doc(db,'jobs',n)); if(x.exists()) all.set(n,x.data()); }
+    const lines=APP.schedule.filter(x=>!x.archived&&(effSku(x)===sku||x.mod_sku===r.mod_sku)), prod=[], loose=[];
+    all.forEach(j=>{ if(!feedsCompanyNumbers(j)||j.kind==='rework') return; if(j.schedule_key===key||(r.job_nums||[]).includes(j.num)) prod.push(j); else if(!j.schedule_key) loose.push(j); });
+    const other=[...all.values()].filter(j=>j.kind!=='rework'&&feedsCompanyNumbers(j)&&!prod.includes(j)&&!loose.includes(j)).map(j=>j.num); const mine=[...prod,...loose].sort((a,b)=>String(a.num).localeCompare(String(b.num))), rows=[], ids=new Set(mine.map(j=>j.num)), rwc={};
+    const root=(n,d=0)=>{ const x=all.get(n); return x&&x.kind==='rework'&&d<5?root((x.origJobs||[])[0],d+1):n; };
+    const got=j=>j.open===false?(+j.credited_qty||0):(+(j.plan_credited??j.credited_qty)||0);
+    all.forEach(j=>{ if(j.kind!=='rework') return; const k=root(j.num); if(ids.has(k)) (rwc[k]=rwc[k]||[]).push(j); });
+    let sum=0; const fix={};
+    mine.forEach(j=>{ const g=Math.min(got(j),+j.total||0), rw=(rwc[j.num]||[]).reduce((n,x)=>n+got(x),0), use=Math.min(rw,Math.max((+j.total||0)-g,0)); sum+=g+use; fix[j.num]=use; rows.push({j,g,rw,use,loose:!j.schedule_key}); });
+    ccState={key,sum,fix,done:+r.completed||0}; const ps=planNow()[key]||{}, inJ=(ps.L||0)+(ps.P||0)+(ps.R||0), diff=ccState.done-sum, hint=diff>0&&rows.find(x=>x.g+x.use===diff), O=ps.O, after=O==null?0:Math.max(sum+inJ-O,0);
+    ov.innerHTML=`<div class="box"><h3>Check count</h3><div><span class="code">${escH(r.mod_sku)}</span> · ${escH(r.design||'')} · ${O??'—'} ordered</div>
+      ${rows.length?`<div class="table-scroll"><table><tr><th>Job</th><th></th><th class="num">Guns in job</th><th class="num">Finished good</th><th class="num">Finished in rework</th></tr>${rows.map(x=>`<tr><td class="code">${escH(x.j.num)}</td><td class="colornote">${x.j.open===false?(x.j.status==='stopped'?'stopped':'finished'):'running'}${x.loose?' · not made from a Build Plan line':''}</td><td class="num">${x.j.total||0}</td><td class="num">${x.g}</td><td class="num">${x.use}${x.rw>x.use?` <span class="fr bad" style="margin:0">${x.rw-x.use} counted extra</span>`:''}</td></tr>`).join('')}</table></div>`:'<p>No jobs on the site belong to this line.</p>'}
+      <p>Done on the plan is <b>${ccState.done}</b>. These jobs add up to <b>${sum}</b>.${hint?` The extra ${diff} matches job ${escH(hint.j.num)}, so that job was most likely counted twice.`:''}</p>
+      ${rows.some(x=>x.loose)&&lines.length>1?'<p class="colornote">This SKU has more than one line on the plan. Jobs marked "not made from a Build Plan line" could belong to another one.</p>':''}
+      ${other.length?`<p class="colornote">Not counted, because they belong to another or an archived line: ${escH(other.join(', '))}</p>`:''}
+      ${ps.L+ps.P+ps.R>0?`<p>Still in jobs: <b>${inJ}</b>${after?`. With Done at ${sum} the line is still <b>${after}</b> over, because the jobs hold more guns than were ordered. Add to the order, or stop a job.`:'.'}</p>`:''}
+      <label>Correct Done to <input type="number" min="0" id="ccDone" value="${sum}" style="width:90px"></label> <span class="colornote">If some guns were finished before the site tracked them, add them to this number.</span>
+      <div class="foot"><button class="btn-ghost" data-cc="0">Leave it</button><button class="btn" data-cc="1">Save Done</button></div></div>`;
+  }catch(e){ console.error(e); ov.classList.remove('on'); toast('Could not read the jobs. Try again.'); }
+}
+document.getElementById('ccOv').addEventListener('click', async e=>{ const ov=e.currentTarget, a=e.target.dataset.cc; if(e.target===ov||a==='0'){ ov.classList.remove('on'); ccState=null; return; } if(a!=='1'||!ccState) return;
+  const c=ccState, el=document.getElementById('ccDone'), v=Math.floor(+el.value); if(el.value===''||!(v>=0)){ toast('Enter a number'); return; } const row=APP.schedule.find(x=>rsKey(x)===c.key); if(!row) return;
+  if(row.ordered!=null && v>row.ordered && v>=c.done){ toast('Done can not be more than '+row.ordered+' ordered'); return; } e.target.disabled=true;
+  try{ await runTransaction(db, async tx=>{ const ref=doc(db,'schedule_rows',encId(c.key)), s=await tx.get(ref); if(!s.exists()) throw new Error('gone'); const R=s.data(); if((+R.completed||0)!==c.done) throw new Error('moved');
+      tx.update(ref,{completed:v, remaining:R.ordered!=null?Math.max(R.ordered-v,0):null, complete_at:null, edited_by:userEmail(), done_fixed:{from:c.done,to:v,by:userEmail(),at:new Date().toISOString()}});
+      Object.entries(c.fix).forEach(([n,x])=>tx.update(doc(db,'jobs',n),{rework_credited:x})); });
+    Object.keys(c.fix).forEach(n=>delete ORIG[n]); ov.classList.remove('on'); ccState=null; toast('Done corrected to '+v); }
+  catch(x){ console.error(x); e.target.disabled=false; if(x&&x.message==='moved'){ toast('Done just changed. Checking again.'); checkCount(c.key); } else toast(x&&x.code==='permission-denied'?'Only a lead or admin can do this':'Could not save. Try again.'); } });
+document.getElementById('schedBody').addEventListener('click', e=>{ const b=e.target.closest('[data-ccheck]'); if(b) checkCount(b.dataset.ccheck); });
 async function addToOrder(key, n){
   n=Math.floor(+n||0); if(n<1){ toast('Enter how many to add'); return; }
   const r0=APP.schedule.find(r=>rsKey(r)===key); if(!r0) return;
@@ -2242,26 +2282,58 @@ function rowForRework(j){                           // a rework job counts again
   if(oj){ const r=rowForJob(oj); if(r) return r; if(oj.schedule_key) return null; }
   return rowForJob({...j, kind:'production', schedule_key:''});
 }
+// production jobs that are closed but still have guns in rework: read once, and again only when that rework changes
+const ORIG={};
+function origJob(num, sig){
+  const live=(APP.jobs||[]).find(x=>x.num===num); if(live){ delete ORIG[num]; return live; }
+  const c=ORIG[num]; if(c && (sig===undefined||c.sig===sig)) return c.job; if(sig===undefined&&!c) sig='';
+  ORIG[num]={sig, job:c?c.job:null}; getDoc(doc(db,'jobs',num)).then(x=>{ if(ORIG[num]){ ORIG[num].job=x.exists()?x.data():null; scheduleRefresh(); } }).catch(e=>{ delete ORIG[num]; console.warn('original job not read',e); });
+  return ORIG[num].job;
+}
+const overBy=ps=>!ps||ps.O==null?0:Math.max((ps.D||0)+(ps.L||0)+(ps.P||0)+(ps.R||0)-ps.O,0);
+function planLimit(ps, o, c, wasO, wasC){               // why a new ordered or done number is not allowed ('' = fine)
+  const jobs=(ps.L||0)+(ps.P||0)+(ps.R||0), O=o==null||o===''?null:+o, C=+c||0; if(O==null) return '';
+  if((C>(+wasC||0) || O<(wasO==null?Infinity:+wasO)) && C+jobs>O) return `${C} done${jobs?' and '+jobs+' in jobs':''} is more than ${O} ordered. ${jobs||C?'Raise the order first.':''}`;
+  return '';
+}
 function planStats(){
   const m={}; const get=r=>m[rsKey(r)]||(m[rsKey(r)]={O:r.ordered,D:r.completed||0,L:0,P:0,R:0,T:0,still:null});
   APP.schedule.forEach(get);
-  const jobR={}, jobLost={};                                  // guns waiting on or in rework, by the job they came from
-  const addR=(jn,n,sku)=>{ if(n>0) (jobR[jn]=jobR[jn]||{n:0,sku}).n+=n; };
-  (APP.defects||[]).filter(d=>d.rework==='waiting').forEach(d=>addR(d.job,+d.qty_bad||0,d.sku));
-  (APP.jobs||[]).filter(j=>j.kind==='rework' && j.open!==false).forEach(j=>addR((j.origJobs||[])[0],+j.total||0,j.sku));
-  APP.jobs.forEach(j=>{ if(j.open===false||!j.groups||j.kind==='rework') return; const r=rowForJob(j); if(!r) return; const e=get(r), c=j.credited_qty||0, sp=jobBoxSplit(j), live=Math.max(sp.done-c,0);
-    e.L+=live; e.P+=sp.pending; e.T+=sp.pending+live; jobLost[j.num]=sp.lost;
-    if(jobR[j.num]){ e.R+=Math.min(jobR[j.num].n, sp.lost); jobR[j.num].used=true; } });          // the cap keeps guns still counted in a running box from being counted twice
-  Object.entries(jobR).forEach(([jn,o])=>{ if(o.used) return; const r=rowForJob({sku:o.sku, kind:'production', schedule_key:''}); if(r) get(r).R+=o.n; });       // the original job is closed: every gun is out of its box already
+  const items=[], cap={}, left={}, sig={};                    // guns waiting on or in rework, by the production job they came from
+  const roots=(n,d=0)=>{ if(!/^R/i.test(n)||d>5) return [n]; const j=origJob(n); return j&&(j.origJobs||[]).length?j.origJobs.flatMap(x=>roots(x,d+1)):[n]; };
+  const openR=new Set((APP.jobs||[]).filter(j=>j.kind==='rework'&&j.open!==false).map(j=>j.num));
+  (APP.defects||[]).filter(d=>d.rework==='waiting'&&!openR.has(d.job)).forEach(d=>items.push({from:[d.job],n:+d.qty_bad||0,sku:d.sku,id:d.id}));      // a rework still open already counts all of its guns
+  (APP.jobs||[]).filter(j=>openR.has(j.num)).forEach(j=>items.push({from:(j.origJobs||[]).length?j.origJobs:[j.num],n:+j.total||0,sku:j.sku,id:j.num}));
+  items.forEach(o=>o.from.forEach(n=>{ sig[n]=(sig[n]||'')+'|'+o.id; })); Object.entries(sig).forEach(([n,k])=>origJob(n,k));
+  items.forEach(o=>{ o.roots=[...new Set(o.from.flatMap(n=>roots(n)))]; });
+  APP.jobs.forEach(j=>{ if(j.open===false||!j.groups||j.kind==='rework') return; const sp=jobBoxSplit(j); cap[j.num]=Math.max(sp.lost-(j.rework_credited||0),0); const r=rowForJob(j); if(!r) return; const e=get(r), c=j.credited_qty||0, live=Math.max(sp.done-c,0);
+    e.L+=live; e.P+=sp.pending; e.T+=sp.pending+live; });
+  // a job can never have more guns in rework than it is missing: a gun with two bad parts is one gun
+  items.forEach(o=>{ let n=o.n; o.roots.forEach(k=>{ if(n<=0) return; const oj=origJob(k); if(!(k in left)) left[k]=k in cap?cap[k]:oj?Math.max((+oj.total||0)-(oj.plan_credited??oj.credited_qty??0)-(oj.rework_credited||0),0):Infinity;
+    const t=Math.min(n,left[k]); left[k]-=t; n-=t; if(!t) return; const r=oj&&oj.kind!=='rework'?rowForJob(oj):rowForJob({sku:o.sku, kind:'production', schedule_key:''}); if(r) get(r).R+=t; }); });
   APP.schedule.forEach(r=>{ const e=get(r); e.still = e.O==null ? null : Math.max(e.O-e.D-e.T-e.R,0); });
   return m;
 }
 // guns a job has finished get added to its plan row's Done when it finishes or is stopped (only the part not credited before)
-async function applyCredit(j, boxes, flats, prev){
-  try{ const row=j.kind==='rework' ? rowForRework(j) : rowForJob(j); if(!row) return; const good=jobDoneGuns(j,boxes,flats), delta=Math.max(good-(prev==null?(j.credited_qty||0):prev),0); if(delta<=0) return;
-    const key=rsKey(row);
-    await commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===key); if(r){ r.completed=(r.completed||0)+delta; recomputeRow(r); r.edited_by=userEmail(); } return list; });
-  }catch(e){ console.error('could not add finished guns to the plan', e); }
+async function rootJobs(j){                             // the production jobs a rework came from, also through a rework of a rework
+  const out=new Map(), walk=async(n,d)=>{ if(out.has(n)||d>5) return; const x=await getDoc(doc(db,'jobs',n)); if(!x.exists()) return; const o=x.data(); if(o.kind==='rework'){ for(const k of o.origJobs||[]) await walk(k,d+1); } else out.set(n,o); };
+  for(const n of j.origJobs||[]) await walk(n,0); return out;
+}
+// One transaction, so a job is added to Done once however many planners are open. `close` also closes the job; if another screen already closed it, nothing happens.
+async function applyCredit(j, boxes, flats, prev, close){
+  const good=jobDoneGuns(j,boxes,flats), rw=j.kind==='rework', roots=rw?await rootJobs(j):new Map(), r0=[...roots.values()][0], row=rw?(r0?rowForJob(r0):rowForRework(j)):rowForJob(j), rref=row?doc(db,'schedule_rows',encId(rsKey(row))):null;
+  return runTransaction(db, async tx=>{
+    const jref=doc(db,'jobs',j.num), js=await tx.get(jref); if(!js.exists()) return 0; const J=js.data(); if(close && J.open===false) return 0;
+    const base=J.plan_credited??(prev==null?(J.credited_qty||0):prev), up=[]; let delta=Math.max(good-base,0);
+    if(rw && roots.size){ let need=delta; for(const n of roots.keys()){ const os=await tx.get(doc(db,'jobs',n)); if(!os.exists()) continue; const o=os.data(), t=Math.min(need,Math.max((+o.total||0)-(o.plan_credited??o.credited_qty??0)-(o.rework_credited||0),0)); if(t>0){ up.push([n,(o.rework_credited||0)+t]); need-=t; } } delta-=need; }
+    else if(!rw) delta=Math.min(delta, Math.max((+J.total||0)-base-(J.rework_credited||0),0));      // never more than the job holds
+    const rs=rref?await tx.get(rref):null;
+    if(rs&&rs.exists()&&delta>0){ const R=rs.data(), C=(+R.completed||0)+delta; tx.update(rref,{completed:C, remaining:R.ordered!=null?Math.max(R.ordered-C,0):null, edited_by:userEmail()}); }
+    up.forEach(([n,v])=>tx.update(doc(db,'jobs',n),{rework_credited:v}));
+    tx.update(jref,{...(close||{}), plan_credited:rw?Math.max(good,base):base+delta});
+    if(close){ boxes.forEach(b=>tx.update(doc(db,'boxes',b.id),{open:false})); flats.forEach(f=>tx.update(doc(db,'flats',f.id),{open:false})); }
+    return delta;
+  });
 }
 function activeDemandRows(){
   const rows = rowState.filter(rs=>!rs.row.archived && rs.matchedSku && (rs.row.type||'').toUpperCase().includes('PAINT'));
@@ -2666,7 +2738,7 @@ async function autoCloseJobs(){                    // finished jobs get open:fal
     if(boxes.length!==j.groups.length || flats.length!==j.groups.length*(j.parts||[]).length) return;      // wait until everything has arrived
     done.push({j,boxes,flats,prev:j.credited_qty||0}); });
   for(const {j,boxes,flats,prev} of done){
-    try{ const batch=writeBatch(db); batch.update(doc(db,'jobs',j.num),{open:false, credited_qty:Math.max(jobDoneGuns(j,boxes,flats),j.credited_qty||0), ...(()=>{ const u=jobSummary(boxes,flats); if(!u.ended_at) u.ended_at=new Date().toISOString(); return u; })()}); boxes.forEach(b=>batch.update(doc(db,'boxes',b.id),{open:false})); flats.forEach(f=>batch.update(doc(db,'flats',f.id),{open:false})); await batch.commit(); await applyCredit(j,boxes,flats,prev); }
+    try{ const u=jobSummary(boxes,flats); if(!u.ended_at) u.ended_at=new Date().toISOString(); await applyCredit(j,boxes,flats,prev,{open:false, credited_qty:Math.max(jobDoneGuns(j,boxes,flats),prev), ...u}); }
     catch(e){ if(e && e.code==='permission-denied'){ autoCloseOff=true; return; } console.error(e); }
   }
 }
@@ -3380,7 +3452,7 @@ function setJobKind(k){
   jb.kind=k; document.querySelectorAll('#jbTypes button').forEach(b=>b.classList.toggle('on',b.dataset.jbkind===k));
   document.getElementById('jbProtoBox').style.display=k==='prototype'?'':'none'; document.getElementById('jbRmaBox').style.display=k==='rma'?'':'none';
   document.getElementById('jbSrcLbl').textContent = k==='production'?'What are we running?':k==='prototype'?'Base it on a design (optional, copies its parts and steps)':'Which design is the unit? (optional, copies its parts and steps)';
-  jb.source=''; jb.over=null; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent='';
+  jb.source=''; jb.over=null; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; document.getElementById('jbRouteNote').textContent=''; populateJbSource();
   if(k==='rma'){ document.getElementById('jbTotal').value=1; if(!$v('jbRRecv')) document.getElementById('jbRRecv').value=new Date().toLocaleDateString('en-CA'); splitBoxes(); } else document.getElementById('jbTotal').value='';
   renderJobForm();
 }
@@ -3425,7 +3497,7 @@ function populateJbSource(){
   const rows=APP.schedule.filter(r=>!r.archived && r.mod_sku && ((PL[rsKey(r)]||{}).still||0)>0).sort((a,b)=>planDate(a).localeCompare(planDate(b))||String(a.mod_sku).localeCompare(String(b.mod_sku)));
   sel.innerHTML='<option value="">— choose —</option>'
     +'<optgroup label="From the Build Plan (still to release)">'+rows.map(r=>`<option value="row:${escH(rsKey(r))}">${escH(fmtPD(planDate(r)))} · ${escH(r.mod_sku)} · ${escH(r.design||'')}${customerOf(r)?' · '+escH(customerOf(r)):''} · ${PL[rsKey(r)].still} to release</option>`).join('')+'</optgroup>'
-    +'<optgroup label="Any BOM card">'+APP.bom.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))).map(b=>`<option value="sku:${escH(b.sku)}">${escH(b.sku)} — ${escH(b.design||'')}</option>`).join('')+'</optgroup>';
+    +(jb.kind==='production'?'':'<optgroup label="Any BOM card">'+APP.bom.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))).map(b=>`<option value="sku:${escH(b.sku)}">${escH(b.sku)} — ${escH(b.design||'')}</option>`).join('')+'</optgroup>');      // production jobs come from the Build Plan only
   sel.value=cur;
 }
 function sourceInfo(val){
@@ -3463,7 +3535,7 @@ function renderJobForm(){
   document.getElementById('jbSource').value=jb.source;
   document.getElementById('jbInfo').innerHTML = (jb.kind!=='production') ? (sourceInfo(jb.source)?`<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}`:'No base design: parts and steps are picked by hand below.') : info
     ? `<span class="code">${escH(info.sku)}</span> · ${escH(info.design)} · ${escH((info.mfr+' '+info.model).trim())}${info.type?` · Type: ${escH(info.type)}`:''}${APP.bomBySku[info.sku]?'':' · <span class="no-match">no BOM card for this SKU</span>'}`
-    : 'Pick a schedule row (or any BOM card) to begin.';
+    : jb.kind==='production'?'Pick a Build Plan line to begin. If the SKU is not listed, add it to the Build Plan first, or add to its order.':'Pick a schedule row (or any BOM card) to begin.';
   { const prod=jb.kind==='production'; if(!prod) jb.bulk=false;
     document.getElementById('jbBulkRow').style.display=prod?'':'none'; { const bk=prod&&jb.bulk; document.getElementById('jbFlatsTtl').textContent=bk?'Parts to count':'Flats in every box'; document.getElementById('jbFlatsSub').textContent=bk?'one flat per part ticked, counted for the whole job':'one flat per part ticked'; } document.getElementById('jbBulk').checked=!!jb.bulk;
     ['jbBinSizeLbl','jbSplitRow','jbBoxSec'].forEach(id=>{ document.getElementById(id).style.display=jb.bulk?'none':''; });
@@ -3632,6 +3704,8 @@ document.getElementById('rcBody').addEventListener('click', async e=>{
 async function createJob(){
   const info=jb.info, msg=document.getElementById('jbMsg'), kind=jb.kind, repair=isRepairRma();
   if(kind==='production' && !info){ msg.textContent='Choose what you are running first.'; return; }
+  const planRow=kind==='production'&&info.schedule_key?APP.schedule.find(r=>rsKey(r)===info.schedule_key&&!r.archived):null;
+  if(kind==='production' && !planRow){ msg.textContent='This SKU is not on the Build Plan. Add it there first. Only prototypes and RMAs can be made without a plan line.'; return; }
   if(kind==='prototype' && !$v('jbPName').trim()){ msg.textContent='Give the prototype a name.'; return; }
   if(kind==='rma' && (!$v('jbRNo').trim() || !$v('jbRSerial').trim())){ msg.textContent='An RMA needs the RMA number and the serial number.'; return; }
   if(kind==='rma' && !info.design){ msg.textContent='Pick the design, or type it in.'; return; }
@@ -3650,11 +3724,17 @@ async function createJob(){
   }
   if(kind==='production'){
     const tot=jb.boxes.reduce((n,b)=>n+(+b.qty||0),0), same=(APP.jobs||[]).filter(j=>j.kind!=='rework' && j.kind!=='prototype' && j.kind!=='rma' && (j.sku===info.sku || (info.mod_sku && j.mod_sku===info.mod_sku)) && j.open!==false && j.status!=='stopped').map(j=>({j,pr:jobProgress(j)||{}})).filter(x=>!x.pr.complete);
-    const ps=info.schedule_key?(planNow()[info.schedule_key]||null):null, over=ps && ps.O!=null && tot>(ps.still||0);
-    if(same.length || over){
-      const tbl=same.length?`<table><tr><th>Job</th><th>Guns</th><th>Finished</th><th>Started</th></tr>${same.slice(0,5).map(x=>`<tr><td><span class="code">${escH(x.j.num)}</span></td><td>${x.j.total||''}</td><td>${x.pr.doneGuns||0} of ${x.j.total||''}${x.pr.now&&x.pr.now.length?'<br><span class="colornote">'+escH(x.pr.now[0])+'</span>':''}</td><td>${x.j.created_at?escH(fmtDay(x.j.created_at)):''}</td></tr>`).join('')}</table>`:'';
-      const cov=ps&&ps.O!=null?`<p>Build Plan line: <b>${ps.O} ordered · ${ps.still||0} left to release</b>${over?`. This job is ${tot} guns, which puts the line over its order.`:'.'}</p>`:'';
-      const ok=await headsUp(same.length?'This SKU already has a job running':'This job is more than the line has left', `<p><span class="code">${escH(info.mod_sku||info.sku)}</span> · ${escH(info.design||'')}</p>${tbl}${cov}`, same.length?'Create another job':'Create anyway');
+    const ps=planNow()[info.schedule_key]||{}, left=ps.still||0;
+    if(ps.O==null){ msg.textContent='This Build Plan line has no ordered quantity. Enter it first.'; return; }
+    if(tot>left){                                    // hard stop: a job can never be more than the line has left
+      const add=tot-left, a=await headsUp(left?`Only ${left} gun${left===1?' is':'s are'} left to release`:'Nothing is left to release on this line', `<p><span class="code">${escH(info.mod_sku||info.sku)}</span> · ${escH(info.design||'')}</p><p>Ordered <b>${ps.O}</b>, done <b>${(ps.D||0)+(ps.L||0)}</b>, in jobs <b>${(ps.P||0)+(ps.R||0)}</b>. This job is <b>${tot}</b> guns.</p><p>${left?'Lower the total, or add':'Add'} to the order first if more were ordered.</p>${left?`<p><button class="btn-ghost" data-hu="add">Add ${add} to the order</button></p>`:''}`, left?`Set the total to ${left}`:`Add ${add} to the order`);
+      msg.textContent=''; if(a==='add'||(a===true&&!left)){ await addToOrder(info.schedule_key, add); if(jb.info) jb.info.qty=((planNow()[info.schedule_key]||{}).still)||0; }
+      else if(a===true){ document.getElementById('jbTotal').value=left; splitBoxes(); renderJobForm(); }
+      return;
+    }
+    if(same.length){
+      const tbl=`<table><tr><th>Job</th><th>Guns</th><th>Finished</th><th>Started</th></tr>${same.slice(0,5).map(x=>`<tr><td><span class="code">${escH(x.j.num)}</span></td><td>${x.j.total||''}</td><td>${x.pr.doneGuns||0} of ${x.j.total||''}${x.pr.now&&x.pr.now.length?'<br><span class="colornote">'+escH(x.pr.now[0])+'</span>':''}</td><td>${x.j.created_at?escH(fmtDay(x.j.created_at)):''}</td></tr>`).join('')}</table>`;
+      const ok=await headsUp('This SKU already has a job running', `<p><span class="code">${escH(info.mod_sku||info.sku)}</span> · ${escH(info.design||'')}</p>${tbl}<p>Build Plan line: <b>${ps.O} ordered · ${left} left to release</b>.</p>`, 'Create another job');
       if(!ok){ msg.textContent=''; return; }
     }
   }
@@ -3672,12 +3752,16 @@ async function createJob(){
   try{
     const num = await runTransaction(db, async tx=>{
       const cref=doc(db,'counters','job'), cs=await tx.get(cref);
+      const pref=planRow?doc(db,'schedule_rows',encId(info.schedule_key)):null, prs=pref?await tx.get(pref):null, pr=prs&&prs.exists()?prs.data():null;
+      if(planRow){ const known=new Set([...((APP.schedule.find(r=>rsKey(r)===info.schedule_key)||{}).job_nums||[]), ...APP.jobs.map(x=>x.num)]);       // another lead's job, or a changed order, that this screen has not seen yet
+        if(!pr || (+pr.ordered||0)!==(+planRow.ordered||0) || (+pr.completed||0)!==(+planRow.completed||0) || (pr.job_nums||[]).some(x=>!known.has(x))) throw new Error('planmoved'); }
       const n=(cs.exists()?cs.data().n:0)+1, num=padJob(n); if(first&&first.state==='run') first.job=num;
       tx.set(cref,{n});
       const sku = info.sku || (kind==='prototype'?'PROTO-'+num:'RMA-'+num);
       parts.forEach((p,i)=>{ (pools[p]||[]).forEach(x=>{ x.id=num+'-P'+(i+1)+'-'+x.idx; x.members=x.boxes.map(b=>num+'-'+b+'-'+(i+1)); x.head=x.members[0]; }); });
       jobDoc={num, ...(bulk?{bulk:true}:{}), sku, mod_sku:info.mod_sku||sku, design:info.design, mfr:info.mfr, model:info.model, type:info.type, total, parts, partRoutes, boxStages, groups, schedule_key:info.schedule_key, open:true, created_by:by, created_at:at, ...(Object.keys(pools).length?{pools}:{}), ...kx};
       tx.set(doc(db,'jobs',num),jobDoc);
+      if(pref) tx.update(pref,{job_nums:[...new Set([...(pr.job_nums||[]),num])], first_job_at:pr.first_job_at&&pr.first_job_at<at?pr.first_job_at:at});      // saved with the job, so two leads can not release the same guns
       groups.forEach(g=>{
         tx.set(doc(db,'boxes',num+'-'+g.idx),{id:num+'-'+g.idx, job:num, idx:g.idx, label:g.label, cases:g.cases, qty:g.qty, goodQty:g.qty, nFlats:parts.length, boxStages, kind:'normal', status:'new', stages:{}, open:true, created_by:by, created_at:at, ...(bulk?{bulk:true}:{}), ...(kind!=='production'?{jkind:kind}:{})});
         parts.forEach((p,i)=>{ const px=(poolOf[p]||{})[g.idx];
@@ -3688,13 +3772,12 @@ async function createJob(){
       return num;
     });
     msg.textContent=''; toast('Job '+num+' created');
-    if(kind==='production' && jobDoc && jobDoc.schedule_key){ const sk=jobDoc.schedule_key, at0=jobDoc.created_at||new Date().toISOString(); commitScheduleChange(list=>{ const r=list.find(x=>rsKey(x)===sk); if(r){ if(!r.first_job_at||r.first_job_at>at0) r.first_job_at=at0; r.job_nums=[...new Set([...(r.job_nums||[]), num])]; } return list; }).catch(e=>console.error('could not stamp the job date on the plan row', e)); }
     if(kind==='production') APP.skuRoutes[info.sku]={sku:info.sku, parts, partRoutes, boxStages, poolMax, ...(first?{first}:{})};
     jb.source=''; jb.over=null; jb.boxes=[]; jb.parts=[]; jb.routes={}; jb.pool={}; jb.bulk=false; document.getElementById('jbTotal').value=kind==='rma'?1:'';
     ['jbPName','jbPColors','jbRNo','jbRSerial','jbRColor','jbRRepair','jbRNotes','jbRDesign'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
     if(kind==='rma'){ splitBoxes(); }
     renderJobForm(); showLabels(jobDoc);
-  }catch(e){ console.error(e); msg.textContent='Could not create the job: '+(e && e.code==='permission-denied'?'not allowed':'check your connection and try again'); }
+  }catch(e){ console.error(e); msg.textContent=e&&e.message==='planmoved'?'This Build Plan line just changed on another screen. Nothing was created. Check what is left and press Create again.':'Could not create the job: '+(e && e.code==='permission-denied'?'not allowed':'check your connection and try again'); }
 }
 document.getElementById('jbCreate').addEventListener('click', createJob);
 
@@ -3855,13 +3938,16 @@ const jobDocIds = j => { const boxes=[], flats=[]; if(j.groups){ const n=(j.part
 const findJob = num => APP.jobs.find(x=>x.num===num) || (APP.oldJobs||[]).find(x=>x.num===num);
 async function commitOps(ops){ for(let i=0;i<ops.length;i+=400){ const batch=writeBatch(db); ops.slice(i,i+400).forEach(f=>f(batch)); await batch.commit(); } }
 async function setJobStopped(num, stop){
-  const j=findJob(num); if(!j) return; const ids=jobDocIds(j), at=new Date().toISOString(), by=userEmail(), ops=[];
+  const j=findJob(num); if(!j) return;
+  if(!stop){ const pr=rowForJob(j), ps=pr?planNow()[rsKey(pr)]:null, back=Math.max((+j.total||0)-(j.plan_credited??j.credited_qty??0)-(j.rework_credited||0),0);
+    if(ps&&ps.O!=null&&back>(ps.still||0)){ await headsUp('This job can not be resumed yet', `<p>JOB ${escH(num)} still has <b>${back}</b> guns to finish, and its Build Plan line has <b>${ps.still||0}</b> left to release.</p><p>Add to the order first if more were ordered.</p>`,'OK'); return; } }
+   const ids=jobDocIds(j), at=new Date().toISOString(), by=userEmail(), ops=[];
   let reason=''; if(stop){ reason=(prompt('Stop JOB '+num+'?\nIts history is kept, it leaves the dashboard, and its labels can no longer be scanned.\n\nReason (optional):','')); if(reason===null) return; reason=reason.trim(); }
   const stopBoxes=APP.boxes.filter(x=>x.job===num).map(x=>({...x})), stopFlats=APP.flats.filter(x=>x.job===num).map(x=>({...x})), prevCred=j.credited_qty||0, goodNow=jobDoneGuns(j,stopBoxes,stopFlats);
   ops.push(b=>b.update(doc(db,'jobs',num), stop?{open:false,status:'stopped',stopped_at:at,ended_at:at,stopped_by:by,stop_reason:reason,credited_qty:Math.max(goodNow,j.credited_qty||0)}:{open:true,status:'active',stopped_at:null,ended_at:null,stopped_by:null,stop_reason:null}));
   ids.boxes.forEach(id=>ops.push(b=>b.update(doc(db,'boxes',id),{open:!stop, stopped:!!stop})));
   ids.flats.forEach(id=>ops.push(b=>b.update(doc(db,'flats',id),{open:!stop, stopped:!!stop})));
-  try{ await commitOps(ops); if(stop){ APP.oldJobs=[...(APP.oldJobs||[]).filter(x=>x.num!==num), {...j,open:false,status:'stopped',stop_reason:reason}]; } else { APP.oldJobs=(APP.oldJobs||[]).filter(x=>x.num!==num); } renderJobsList(); if(stop) await applyCredit(j,stopBoxes,stopFlats,prevCred); renderActiveProjects(); toast(stop?'Job stopped':'Job resumed'); }
+  try{ await commitOps(ops); if(stop){ APP.oldJobs=[...(APP.oldJobs||[]).filter(x=>x.num!==num), {...j,open:false,status:'stopped',stop_reason:reason}]; } else { APP.oldJobs=(APP.oldJobs||[]).filter(x=>x.num!==num); } renderJobsList(); if(stop) await applyCredit(j,stopBoxes,stopFlats,prevCred).catch(e=>{ console.error('could not add finished guns to the plan', e); toast('Stopped, but Done was not updated. Use Check count on the Build Plan.'); }); renderActiveProjects(); toast(stop?'Job stopped':'Job resumed'); }
   catch(err){ console.error(err); toast(err&&err.code==='permission-denied'?'Only leads and admins can do that':'Could not update the job'); }
 }
 async function removeJob(num, everything){
@@ -4335,6 +4421,7 @@ boot();
 <div id="reOv"></div>
 <div id="edOv"></div>
 <div id="frOv"></div>
+<div id="ccOv"></div>
 <div id="apLightbox"><img alt=""><div></div></div>
 </body>
 </html>
